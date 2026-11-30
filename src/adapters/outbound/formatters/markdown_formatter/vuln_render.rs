@@ -936,7 +936,7 @@ Malicious code in evil-pkg (PyPI) |\n"
     fn test_render_vulnerabilities_empty_report_ja() {
         let output = render(Messages::for_locale(Locale::Ja), &report(vec![], vec![]));
         assert!(output.contains("## 脆弱性レポート"));
-        assert!(output.contains("### ⚠️警告 閾値を超える脆弱性は見つかりませんでした。"));
+        assert!(output.contains("### ⚠️警告 しきい値を超える脆弱性は見つかりませんでした。"));
         assert!(output.contains(
             "*脆弱性データは [OSV](https://osv.dev) より CC-BY 4.0 ライセンスの下で提供されています*"
         ));

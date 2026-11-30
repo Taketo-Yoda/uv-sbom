@@ -233,7 +233,7 @@ mod tests {
         ]));
 
         assert!(out.contains("#### メンバー: api"));
-        assert!(out.contains("- **判定**: 影響あり — 修正版リリース済み"));
+        assert!(out.contains("- **判定**: 影響あり — 修正バージョンリリース済み"));
         assert!(out.contains("影響対象パッケージ（requests）はこのメンバーから到達しません。"));
         assert!(out.contains("**1 / 2 メンバーが影響あり**: api"));
         assert_no_english_labels(&out);
