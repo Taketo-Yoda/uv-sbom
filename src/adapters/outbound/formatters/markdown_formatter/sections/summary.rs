@@ -581,7 +581,7 @@ mod tests {
     #[test]
     fn test_abandoned_check_skipped_ja() {
         let output = render_summary(Locale::Ja, &[], None, None);
-        assert!(output.contains("_廃止パッケージチェックはスキップされました。_"));
+        assert!(output.contains("_放置パッケージチェックはスキップされました。_"));
     }
 
     #[test]
@@ -604,7 +604,7 @@ mod tests {
     fn test_abandoned_nonzero_shows_warning_ja() {
         let report = make_abandoned_report(2);
         let output = render_summary_with_abandoned(Locale::Ja, &[], None, None, Some(report));
-        assert!(output.contains("| 廃止パッケージ | 2 | ⚠️ |"));
+        assert!(output.contains("| 放置パッケージ | 2 | ⚠️ |"));
         assert!(output.contains("**総合判定: 注意が必要です**"));
     }
 

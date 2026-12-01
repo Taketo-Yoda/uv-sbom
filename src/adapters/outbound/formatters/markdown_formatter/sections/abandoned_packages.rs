@@ -95,8 +95,8 @@ mod tests {
     fn test_empty_report_renders_no_packages_message_ja() {
         let report = AbandonedPackagesReport::default();
         let output = render_ja(&report);
-        assert!(output.contains("## 廃止パッケージ"));
-        assert!(output.contains("廃止パッケージは検出されませんでした。"));
+        assert!(output.contains("## 放置パッケージ"));
+        assert!(output.contains("放置パッケージは検出されませんでした。"));
         assert!(!output.contains("| パッケージ |"));
     }
 
@@ -119,7 +119,7 @@ mod tests {
             threshold_days: 730,
         };
         let output = render_ja(&report);
-        assert!(output.contains("## 廃止パッケージ"));
+        assert!(output.contains("## 放置パッケージ"));
         assert!(
             output.contains("| パッケージ | バージョン | 最終リリース | 非アクティブ日数 | 種別 |")
         );

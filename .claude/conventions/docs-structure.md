@@ -104,8 +104,8 @@ When a new `docs/<file>.md` is created:
 
 ## Japanese Writing Style
 
-Applies to `README-JP.md` and `docs/ja/*.md`. The `src/i18n/` message catalog
-is not covered by this section.
+Applies to `README-JP.md` and `docs/ja/*.md`. Only "Terminology" also applies to
+the `src/i18n/` message catalog.
 
 ### Approach
 
@@ -196,4 +196,5 @@ Applies to `README.md` and `docs/*.md`.
 - `/pr` Step 4.6 — CLI Flag Documentation Backstop (sub-checks A and B)
 - `CLAUDE.md` → "README Update Checklist" (links here)
 - `.claude/agents/i18n.md` → Surface 2 — reviews `README-JP.md` and `docs/ja/*.md` against "Japanese Writing Style"
+- `.claude/agents/i18n.md` → Surface 1 — reviews `src/i18n/` Japanese terms against "Japanese Writing Style" → "Terminology"
 - `.claude/agents/devrel.md` → Responsibilities — reviews `README.md` and `docs/*.md` against "English Writing Style"
