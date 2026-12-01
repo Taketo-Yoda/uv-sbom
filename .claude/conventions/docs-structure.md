@@ -120,7 +120,7 @@ is not covered by this section.
 - Use 「、」 and 「。」 in Japanese sentences.
 - No em dash (—) in Japanese text, including list items. Break the sentence,
   use parentheses, or, for a name + description list item, separate with 「：」
-  (`` **ライセンスコンプライアンス** (`--check-license`)：ワイルドカード対応の許可/拒否リスト。 ``).
+  (`` **ライセンスコンプライアンス** (`--check-license`)：ワイルドカード対応の許可/拒否リスト ``).
 - No colon (「：」 or `:`) at the end of a line that introduces a list, table,
   or code block. End the sentence with 「。」 instead (「次のように設定します。」).
   Bold labels drop the colon (「**出力例**」, not 「**出力例:**」). A colon inside a
@@ -135,6 +135,26 @@ is not covered by this section.
 - Avoid katakana calques when a plain Japanese term exists (「実用的」, not
   「アクション可能」). Established loanwords (ライセンス, ワークスペース) are fine;
   "Terminology" decides contested cases.
+- Register: write running prose (paragraphs, notes, and the sentence that
+  introduces a list, table, or code block) in です・ます. Do not mix in
+  である/だ, and do not end a prose sentence with a noun (体言止め). When the
+  lint's repeated-ending warning fires (the same sentence ending three times
+  in a row), vary the ending (〜です／〜ます／〜できます／〜ません) instead of
+  switching register.
+- Register in list items, table cells, and headings. A name + description
+  item applies the list-item rules below to the text after 「：」.
+  - Full-sentence list item: です・ます, every sentence ending in 「。」
+    (「OSV API へのクエリにはインターネット接続が必要です。」).
+  - Fragment list item: 体言止め or plain form (〜する／〜される), never
+    です・ます (「進捗追跡：ライセンス情報取得中にリアルタイムの進捗を表示」).
+    A list of single fragments has no 「。」. When any item in the list holds
+    two or more fragments, or a fragment followed by a link (「[詳細 →]」),
+    end every fragment in every item of that list with 「。」.
+  - If one item needs a full sentence, write every item in that list as full
+    sentences.
+  - Table cell: the fragment rules, applied per column instead of per list.
+    Never です・ます.
+  - Heading: a noun phrase, with no です・ます and no 「。」.
 - Keep parallel lists grammatically parallel: every item ends in the same form.
 - Do not address the reader as 「あなた」; omit the subject. Do not personify
   tools (「uv-sbom が教えてくれます」 → 「uv-sbom は〜を表示します」).
