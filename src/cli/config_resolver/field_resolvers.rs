@@ -1,4 +1,5 @@
 use crate::application::dto::OutputFormat;
+use crate::i18n::Locale;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::shared::Result;
 use pep440_rs::Version;
@@ -141,6 +142,37 @@ pub(super) fn resolve_baseline_file(
     config: Option<&String>,
 ) -> Option<String> {
     cli.or(config).cloned()
+}
+
+/// Validates that a config-file `lang` value is a known locale code.
+///
+/// Returns `Ok(())` when the value is `None` (absent from config) or matches
+/// a known locale. Returns `Err(ConfigError::InvalidLang)` otherwise.
+/// Called from `merge_config` before `resolve_lang`, so an invalid config
+/// value surfaces as a typed `ConfigError` rather than silently falling back
+/// to the default.
+pub(super) fn validate_config_lang(
+    config_value: Option<&str>,
+) -> std::result::Result<(), ConfigError> {
+    if let Some(value) = config_value {
+        if Locale::from_str(value).is_none() {
+            return Err(ConfigError::InvalidLang {
+                value: value.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Resolve `lang`: CLI > config > default (en).
+///
+/// `cli` is `None` when the user passed no `--lang` flag and `Some` when they
+/// explicitly chose a locale. Config values are validated by
+/// `validate_config_lang` before this function is called; the safety-net
+/// fallback is kept for defence-in-depth.
+pub(crate) fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
+    cli.or_else(|| config.and_then(Locale::from_str))
+        .unwrap_or(Locale::En)
 }
 
 /// Resolve `exclude_groups`: CLI overrides config entirely (not merged/deduplicated
@@ -441,5 +473,62 @@ mod tests {
     #[test]
     fn test_validate_config_severity_threshold_accepts_none() {
         assert!(validate_config_severity_threshold(None).is_ok());
+    }
+
+    // --- validate_config_lang ---
+
+    #[test]
+    fn test_validate_config_lang_accepts_valid_values() {
+        for value in ["en", "ja"] {
+            assert!(
+                validate_config_lang(Some(value)).is_ok(),
+                "rejected valid lang: {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validate_config_lang_rejects_invalid_values() {
+        for value in ["fr", "EN", "JA", "", " en"] {
+            assert!(
+                matches!(
+                    validate_config_lang(Some(value)),
+                    Err(ConfigError::InvalidLang { .. })
+                ),
+                "accepted invalid lang: {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validate_config_lang_accepts_none() {
+        assert!(validate_config_lang(None).is_ok());
+    }
+
+    // --- resolve_lang ---
+
+    #[test]
+    fn test_resolve_lang_no_cli_no_config_defaults_to_en() {
+        assert_eq!(resolve_lang(None, None), Locale::En);
+    }
+
+    #[test]
+    fn test_resolve_lang_no_cli_uses_config() {
+        assert_eq!(resolve_lang(None, Some("ja")), Locale::Ja);
+    }
+
+    #[test]
+    fn test_resolve_lang_cli_wins_over_config() {
+        assert_eq!(resolve_lang(Some(Locale::En), Some("ja")), Locale::En);
+    }
+
+    #[test]
+    fn test_resolve_lang_cli_without_config() {
+        assert_eq!(resolve_lang(Some(Locale::Ja), None), Locale::Ja);
+    }
+
+    #[test]
+    fn test_resolve_lang_unparseable_config_falls_back_to_default() {
+        assert_eq!(resolve_lang(None, Some("not-a-lang")), Locale::En);
     }
 }

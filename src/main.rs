@@ -26,7 +26,7 @@ use application::read_models::incident_report::IncidentVerdictView;
 use application::read_models::SbomReadModelBuilder;
 use application::use_cases::{GenerateDiffUseCase, GenerateSbomUseCase, RespondToIncidentUseCase};
 use clap::Parser;
-use cli::config_resolver::{load_config, merge_config, MergedConfig};
+use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use cli::error_display::{render_config_error, render_error_chain};
 use cli::exclude_groups::resolve_exclude_groups;
 use cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
@@ -456,9 +456,11 @@ async fn main() {
         }
     };
 
-    // Captured before `args` is moved into run_workspace/run_diff/run below, so
-    // the error and --init messages can still be localized.
-    let msgs = Messages::for_locale(args.lang);
+    // Early locale: before the config file is loaded, use the CLI value or the
+    // default (en). The resolved locale (CLI > config > default) is computed
+    // inside each run_* function after the config file is loaded.
+    let early_locale = args.lang.unwrap_or(Locale::En);
+    let msgs = Messages::for_locale(early_locale);
 
     // Classify and validate --incident here rather than in a clap value parser,
     // so a malformed value is reported in the --lang locale (#963). Runs before
@@ -569,8 +571,7 @@ async fn run(args: Args) -> Result<bool> {
     // Display startup banner
     display_banner();
 
-    let locale = args.lang;
-    let msgs = Messages::for_locale(locale);
+    let early_locale = args.lang.unwrap_or(Locale::En);
 
     // Validate project directory
     let project_dir = args.path.as_deref().unwrap_or(".");
@@ -579,7 +580,11 @@ async fn run(args: Args) -> Result<bool> {
     validate_project_path(&project_path)?;
 
     // Load config file (explicit path or auto-discovery)
-    let config = load_config(&args, &project_path, locale)?;
+    let config = load_config(&args, &project_path, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
 
     // Merge CLI and config values
     let merged = merge_config(&args, &config)?;
@@ -715,12 +720,16 @@ async fn run(args: Args) -> Result<bool> {
 async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<()> {
     display_banner();
 
-    let locale = args.lang;
+    let early_locale = args.lang.unwrap_or(Locale::En);
+    let early_msgs = Messages::for_locale(early_locale);
+
+    let members = load_workspace_members(&workspace_root, early_msgs)?;
+
+    let config = load_config(&args, &workspace_root, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
-
-    let members = load_workspace_members(&workspace_root, msgs)?;
-
-    let config = load_config(&args, &workspace_root, locale)?;
     let merged = merge_config(&args, &config)?;
     warn_if_format_defaulted(
         args.format,
@@ -865,11 +874,15 @@ async fn run_workspace_incident(
 ) -> Result<IncidentVerdictView> {
     display_banner();
 
-    let locale = args.lang;
-    let msgs = Messages::for_locale(locale);
-    let members = load_workspace_members(&workspace_root, msgs)?;
+    let early_locale = args.lang.unwrap_or(Locale::En);
+    let early_msgs = Messages::for_locale(early_locale);
+    let members = load_workspace_members(&workspace_root, early_msgs)?;
 
-    let config = load_config(&args, &workspace_root, locale)?;
+    let config = load_config(&args, &workspace_root, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
@@ -927,13 +940,16 @@ async fn run_workspace_incident(
 async fn run_diff(args: Args, source: DiffSource) -> Result<bool> {
     display_banner();
 
-    let locale = args.lang;
-    let msgs = Messages::for_locale(locale);
+    let early_locale = args.lang.unwrap_or(Locale::En);
     let project_dir = args.path.as_deref().unwrap_or(".");
     let project_path = PathBuf::from(project_dir);
     validate_project_path(&project_path)?;
 
-    let config = load_config(&args, &project_path, locale)?;
+    let config = load_config(&args, &project_path, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
     warn_if_format_defaulted(
         args.format,
@@ -994,12 +1010,15 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<bool> {
 async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerdictView> {
     display_banner();
 
-    let locale = args.lang;
+    let early_locale = args.lang.unwrap_or(Locale::En);
     let project_dir = args.path.as_deref().unwrap_or(".");
     let project_path = PathBuf::from(project_dir);
     validate_project_path(&project_path)?;
 
-    let config = load_config(&args, &project_path, locale)?;
+    let config = load_config(&args, &project_path, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let merged = merge_config(&args, &config)?;
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),

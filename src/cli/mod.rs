@@ -118,8 +118,8 @@ pub struct Args {
     pub diff: Option<String>,
 
     /// Output language for human-readable formats: en (default) or ja
-    #[arg(long, default_value = "en", value_parser = parse_lang)]
-    pub lang: Locale,
+    #[arg(long, value_parser = parse_lang)]
+    pub lang: Option<Locale>,
 
     /// Exclude packages reachable only through the specified dependency groups (comma-separated).
     /// Example: --exclude-groups dev,test,lint
