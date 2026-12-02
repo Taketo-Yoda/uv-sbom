@@ -27,22 +27,38 @@ A single run produces a component inventory, a vulnerability report with resolut
 |------|-------|--------|
 | Direct dependencies | 2 | ✅ |
 | Transitive dependencies | 9 | ✅ |
-| Vulnerabilities (above threshold) | 32 | ❌ |
+| Vulnerabilities (CRITICAL) | 6 | ❌ |
+| Vulnerabilities (HIGH) | 13 | ⚠️ |
+| Vulnerabilities (MEDIUM) | 20 | ⚠️ |
+| Vulnerabilities (LOW) | 1 | ⚠️ |
+| License violations | 0 | ✅ |
+
+_Abandoned package check skipped._
+
+_Yanked package check skipped._
+
+**Overall: Action required**
 
 ## Vulnerability Report
 
+**Found 40 vulnerabilities in 6 packages.**
+
+### ⚠️Warning Found 40 vulnerabilities in 6 packages.
+
 | Package | Current Version | Fixed Version | CVSS | Severity | Vulnerability ID |
 |---------|-----------------|---------------|------|----------|------------------|
-| urllib3 | 2.0.4 | 2.6.3 | 7.5 | 🟠 HIGH | GHSA-38jv-5279-wg99 |
-| h11 | 0.14.0 | 0.16.0 | 9.1 | 🔴 CRITICAL | GHSA-vqfr-h8mv-ghfj |
+| [anyio](https://pypi.org/project/anyio/) | 4.0.0 | 4.14.2 | 9.3 | 🔴 CRITICAL | [GHSA-82r6-8w77-94w6](https://github.com/advisories/GHSA-82r6-8w77-94w6) |
 | ...
 
 ## Vulnerability Resolution Guide
 
-| Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action |
-|--------------------|---------|---------------|----------|---------------------------|-------------------|
-| urllib3 | 2.0.4 | 2.0.6 | 🟡 MEDIUM | requests (2.31.0) | ⬆️ Upgrade requests → 2.32.3 |
-| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 |
+The following transitive dependencies have known vulnerabilities. The table shows which direct dependency introduces each vulnerable package.
+
+| Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action | Vulnerability ID |
+|--------------------|---------|---------------|----------|----------------------------|--------------------|------------------|
+| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.29.0 (resolves h11 to 0.16.0) | [GHSA-vqfr-h8mv-ghfj](https://github.com/advisories/GHSA-vqfr-h8mv-ghfj) |
+| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.29.0 (resolves h11 to 0.16.0) | [PYSEC-2026-348](https://osv.dev/vulnerability/PYSEC-2026-348) |
+| ...
 ```
 
 ## Why uv-sbom?
