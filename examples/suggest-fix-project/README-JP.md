@@ -4,11 +4,11 @@
 
 ## 目的
 
-このプロジェクトには**意図的に古い直接依存関係**が含まれており、ロックされたバージョンが**脆弱な推移的パッケージ**を引き起こします。以下の挙動を示すよう設計されています：
+このプロジェクトには**意図的に古い直接依存関係**が含まれており、ロックされたバージョンが**脆弱な間接依存パッケージ**を引き起こします。以下の挙動を示すよう設計されています：
 
-- 直接依存関係（`httpx`）のアップグレードで推移的脆弱性が**解消できる**
+- 直接依存関係（`httpx`）のアップグレードで間接依存の脆弱性が**解消できる**
   → `--suggest-fix` の出力に **Upgradable（アップグレード可能）** 推奨が表示される
-- 別の直接依存関係（`requests`）のアップグレードでは推移的脆弱性が**解消できない**
+- 別の直接依存関係（`requests`）のアップグレードでは間接依存の脆弱性が**解消できない**
   → 出力に **Unresolvable（解消不可）** の警告が表示される
 
 どちらも、内部で `uv lock --upgrade-package` を実行した実際の結果です。
@@ -17,7 +17,7 @@
 
 ## 依存関係の構成
 
-| 直接依存関係 | ロックバージョン | 推移的依存関係 | 推移的バージョン | CVE |
+| 直接依存関係 | ロックバージョン | 間接依存 | 間接依存のバージョン | CVE |
 |-------------|----------------|--------------|----------------|-----|
 | `httpx` | 0.24.1 | `h11`（`httpcore` 経由） | 0.14.0 | [GHSA-vqfr-h8mv-ghfj](https://github.com/advisories/GHSA-vqfr-h8mv-ghfj) CRITICAL |
 | `requests` | 2.31.0 | `urllib3` | 2.0.4 | 複数の HIGH/MEDIUM CVE |
@@ -58,7 +58,7 @@ uv-sbom -p examples/suggest-fix-project -f markdown
 
 **表示される内容:**
 - `h11`、`urllib3`、`requests` の CVE を一覧表示する Vulnerability Report テーブル
-- どの直接依存関係が各推移的 CVE を引き起こしているかを示す Vulnerability Resolution Guide
+- どの直接依存関係が各間接依存の CVE を引き起こしているかを示す Vulnerability Resolution Guide
 - **「Recommended Action」列は表示されない**（--suggest-fix 未使用）
 
 ### ステップ 2: アップグレードアドバイザー（`--suggest-fix`）の使用
@@ -89,7 +89,7 @@ uv-sbom -p examples/suggest-fix-project --suggest-fix -f cyclonedx
 **表示される内容:**
 - 追加の `properties` を含む脆弱性エントリ:
   - `uv-sbom:recommended-action`: 人間が読める推奨アクション
-  - `uv-sbom:resolved-version`: シミュレートされたアップグレード後の推移的依存関係バージョン
+  - `uv-sbom:resolved-version`: シミュレートされたアップグレード後の間接依存のバージョン
 
 ### ステップ 4: 悪用可能性の優先順位付け（`--check-exploitability`）
 
@@ -145,11 +145,11 @@ uv-sbom -p examples/suggest-fix-project --show-dependency-tree --dependency-tree
 ### ステップ 7: インシデント対応（`--incident`）
 
 ロックされている `urllib3` 2.0.4 は GHSA-v845-jxx5-vc9f（CVE-2023-43804）の影響を受けます。このアドバイザリには
-`requests` が許容する範囲内にバックポートされた修正版（2.0.6）があるため、「検証済みのアップグレードコマンド」が出るケースを確認できます。
+`requests` が許容する範囲内にバックポートされた修正バージョン（2.0.6）があるため、「検証済みのアップグレードコマンド」が出るケースを確認できます。
 実際の出力全体は、[メインREADME](../../README-JP.md)の「インシデント対応」の節を参照してください。
 
 ```bash
-# 影響あり・修正版リリース済み・検証済みコマンド → 終了コード 1
+# 影響あり・修正バージョンリリース済み・検証済みコマンド → 終了コード 1
 uv-sbom -p examples/suggest-fix-project --incident GHSA-v845-jxx5-vc9f --lang ja
 
 # 影響なし（requests は修正済みの 2.31.0 にロック）。CVE ID は GHSA レコードへ解決される → 終了コード 0
@@ -182,8 +182,8 @@ _（解決されるバージョンは新しいパッケージバージョンの�
 
 | | `examples/sample-project` | `examples/suggest-fix-project` | `examples/abandoned-packages-project` |
 |---|---|---|---|
-| 脆弱なパッケージ | すべて**直接**依存関係 | すべて**推移的**依存関係 | なし（放棄チェックに特化） |
-| Resolution Guide | 非表示（推移的 CVE なし） | Recommended Action 付きで表示 | 非表示 |
+| 脆弱なパッケージ | すべて**直接**依存関係 | すべて**間接**依存 | なし（放置パッケージチェックに特化） |
+| Resolution Guide | 非表示（間接依存の CVE なし） | Recommended Action 付きで表示 | 非表示 |
 | `--suggest-fix` の出力 | アップグレード提案なし | Upgradable + Unresolvable のケース | 対象外 |
 | `--check-abandoned` デモ | 一部 | ❌ 対象外 | ✅ あり（4パッケージ、常にフラグ） |
 
