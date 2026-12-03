@@ -92,7 +92,7 @@ Step 1では非PyPIソース検出のみに焦点を当てるために `--no-che
 
 | | `examples/non-pypi-sources-project` | `examples/sample-project` | `examples/abandoned-packages-project` | `examples/suggest-fix-project` |
 |---|---|---|---|---|
-| 主な機能 | `--check-non-pypi`（特化） | CVE＋ライセンス＋放棄チェック | `--check-abandoned`（特化） | `--suggest-fix` アップグレードアドバイザー |
+| 主な機能 | `--check-non-pypi`（特化） | CVE＋ライセンス＋放置パッケージチェック | `--check-abandoned`（特化） | `--suggest-fix` アップグレードアドバイザー |
 | 非PyPIデモ | ✅ あり（3件フラグ、対照用に2件除外） | ❌ なし（全パッケージがPyPI） | ❌ 対象外 | ❌ 対象外 |
 | 脆弱なパッケージ | `requests`（実在の現行CVE） | 直接依存関係 | なし | 間接依存関係 |
 | 設定ファイル | ❌ なし | ✅ あり（`config/`） | ❌ なし | ❌ なし |
