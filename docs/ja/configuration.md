@@ -125,20 +125,20 @@ license_policy:
 
 ## 優先順位とマージルール
 
-- `format` の検証：受け入れられる値は `json`、`markdown`、`md`（大文字小文字を区別しない）。その他の値は設定エラーとなり、終了コード `3` で終了する。エラーメッセージ：`設定が不正です: format は json, markdown のいずれかである必要があります。指定値: "<値>"`
-- CLI 引数が設定ファイルの値を上書き（スカラーフィールド：`format`、`severity_threshold`、`cvss_threshold`）。明示的な `--format json` は設定の `format: markdown` も上書きする
-- `check_cve` は未設定時のデフォルトが true。設定で false にして無効化。CLI フラグ `--no-check-cve` でオプトアウト
-- `exclude_packages` は CLI と設定ファイルの両方からマージされ、重複排除される
-- `ignore_cves` は CLI（`--ignore-cve`）と設定ファイルの両方からマージされ、ID で重複排除（重複時は CLI エントリが優先）
-- `check_license` は CLI フラグまたは設定ファイルで設定されている場合に有効化（論理 OR、`check_cve` と同様）
-- `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）
-- `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う
-- `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化
-- `check_non_pypi` はオプトイン（デフォルト：false）。CLI フラグ `--check-non-pypi` または設定ファイル `check_non_pypi: true` で有効化
-- `check_exploitability` はオプトイン（デフォルト：false）。CLI フラグ `--check-exploitability` または設定ファイル `check_exploitability: true` で有効化。CVE チェックが必要（`--no-check-cve` と競合）
-- `exclude_groups`：CLI `--exclude-groups` は設定ファイルの値を完全に上書き（マージではない）。`--production-only` は実行時にロックファイルからすべてのグループ名を解決し、CLI と設定の両方より優先される
-- `target_python` はオプトイン（デフォルト：未設定、チェックなし）。CLI フラグ `--target-python 3.8` または設定ファイル `target_python: "3.8"` で有効化。CLI 値が設定ファイルより優先
-- `lang` は CLI > 設定ファイル > デフォルト（`en`）の解決順序に従う。設定ファイルに `lang: ja` を設定すると、毎回 `--lang ja` を指定する必要がなくなる
+- `format` の検証：受け入れられる値は `json`、`markdown`、`md`（大文字小文字を区別しない）。その他の値は設定エラーとなり、終了コード `3` で終了する。エラーメッセージ：`設定が不正です: format は json, markdown のいずれかである必要があります。指定値: "<値>"`。
+- CLI 引数が設定ファイルの値を上書き（スカラーフィールド：`format`、`severity_threshold`、`cvss_threshold`）。明示的な `--format json` は設定の `format: markdown` も上書きする。
+- `check_cve` は未設定時のデフォルトが true。設定で false にして無効化。CLI フラグ `--no-check-cve` でオプトアウト。
+- `exclude_packages` は CLI と設定ファイルの両方からマージされ、重複排除される。
+- `ignore_cves` は CLI（`--ignore-cve`）と設定ファイルの両方からマージされ、ID で重複排除（重複時は CLI エントリが優先）。
+- `check_license` は CLI フラグまたは設定ファイルで設定されている場合に有効化（論理 OR、`check_cve` と同様）。
+- `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。
+- `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う。
+- `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化。
+- `check_non_pypi` はオプトイン（デフォルト：false）。CLI フラグ `--check-non-pypi` または設定ファイル `check_non_pypi: true` で有効化。
+- `check_exploitability` はオプトイン（デフォルト：false）。CLI フラグ `--check-exploitability` または設定ファイル `check_exploitability: true` で有効化。CVE チェックが必要（`--no-check-cve` と競合）。
+- `exclude_groups`：CLI `--exclude-groups` は設定ファイルの値を完全に上書き（マージではない）。`--production-only` は実行時にロックファイルからすべてのグループ名を解決し、CLI と設定の両方より優先される。
+- `target_python` はオプトイン（デフォルト：未設定、チェックなし）。CLI フラグ `--target-python 3.8` または設定ファイル `target_python: "3.8"` で有効化。CLI 値が設定ファイルより優先。
+- `lang` は CLI > 設定ファイル > デフォルト（`en`）の解決順序に従う。設定ファイルに `lang: ja` を設定すると、毎回 `--lang ja` を指定する必要がなくなる。
 
 ## パッケージの除外
 
