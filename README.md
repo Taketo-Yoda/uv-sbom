@@ -106,7 +106,7 @@ uv-sbom --incident GHSA-v845-jxx5-vc9f
 uv-sbom --format markdown --lang ja
 ```
 
-Supported values: `en` (default), `ja`. The `--lang` option affects section headers, table column names, and status labels. Package names, CVE IDs, and SPDX identifiers always remain in their original form.
+Supported values: `en` (default), `ja`. Set `lang: ja` in your [config file](docs/configuration.md) for persistent use. The `--lang` option affects section headers, table column names, and status labels. Package names, CVE IDs, and SPDX identifiers always remain in their original form.
 
 ## Feature Highlights
 

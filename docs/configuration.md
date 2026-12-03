@@ -52,6 +52,9 @@ uv-sbom --config ./custom-config.yml
 # Output format: json, markdown, or md
 format: markdown
 
+# Output language: en | ja
+# lang: en
+
 # Packages to exclude from SBOM (supports wildcards)
 exclude_packages:
   - "pytest"
@@ -114,6 +117,7 @@ license_policy:
 | `check_exploitability` | bool | No | Enrich CVE results with EPSS scores and CISA KEV status (opt-in, default: false) |
 | `target_python` | string | No | Target Python version for compatibility checking (PEP 440 format, e.g. `"3.8"`). Unset disables the check |
 | `baseline_file` | string | No | Path to a vulnerability baseline JSON file for suppressing previously-accepted findings |
+| `lang` | string | No | Output language (`en` / `ja`). CLI `--lang` overrides this value. Default: `en` |
 
 ## Priority and Merge Rules
 
@@ -130,6 +134,7 @@ license_policy:
 - **`check_exploitability`** is opt-in (default: false). Enable via CLI flag `--check-exploitability` or config file `check_exploitability: true`. Requires CVE checking (conflicts with `--no-check-cve`).
 - **`exclude_groups`**: CLI `--exclude-groups` **overrides** the config file value entirely (not merged). `--production-only` resolves all group names from the lockfile at runtime and takes precedence over both CLI and config.
 - **`target_python`** is opt-in (default: unset, no check performed). Enable via CLI flag `--target-python 3.8` or config file `target_python: "3.8"`. CLI value takes precedence over the config file.
+- **`lang`** follows CLI > config file > default (`en`) resolution order. Set `lang: ja` in the config file so you don't need to pass `--lang ja` every time.
 
 ## Excluding Packages
 

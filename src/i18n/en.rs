@@ -70,6 +70,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_invalid_unknown_license_handling: "Invalid config: license_policy.unknown must be one of: warn, deny, allow. Got: \"{}\"",
     error_config_invalid_format: "Invalid config: format must be one of: json, markdown. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
+    error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 Loading uv.lock file from: {}",
@@ -548,6 +549,10 @@ mod tests {
         assert_eq!(
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),
             "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"HIHG\""
+        );
+        assert_eq!(
+            Messages::format(msgs.error_config_invalid_lang, &["fr"]),
+            "Invalid config: lang must be one of: en, ja. Got: \"fr\""
         );
     }
 

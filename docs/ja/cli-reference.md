@@ -21,7 +21,7 @@ Options:
   -e, --exclude <PATTERN>            パターンに一致するパッケージを除外（ワイルドカード * 対応）
   -c, --config <PATH>               設定ファイルのパス（未指定の場合は uv-sbom.config.yml を自動検出）
   -i, --ignore-cve <CVE_ID>         無視する CVE ID（複数指定可能）
-      --lang <LANG>                  人間が読む形式の出力言語: en または ja [デフォルト: en]
+      --lang <LANG>                  人間が読む形式の出力言語: en または ja（デフォルト: en、設定ファイルでも指定可能）
       --init                         uv-sbom.config.yml テンプレートファイルを生成
       --dry-run                      ネットワーク通信や出力生成なしで設定を検証
       --verify-links                 ハイパーリンク生成前に PyPI リンクの存在を検証（Markdown 形式のみ）

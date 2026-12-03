@@ -15,6 +15,9 @@
 #   cargo run -- -p examples/sample-project -f markdown \
 #     -c examples/sample-project/config/uv-sbom.config.yml
 
+# Output language: en | ja
+# lang: en
+
 check_cve: true
 severity_threshold: medium
 

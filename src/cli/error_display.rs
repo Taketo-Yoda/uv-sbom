@@ -43,6 +43,9 @@ pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
         ConfigError::InvalidSeverityThreshold { value } => {
             Messages::format(msgs.error_config_invalid_severity_threshold, &[value])
         }
+        ConfigError::InvalidLang { value } => {
+            Messages::format(msgs.error_config_invalid_lang, &[value])
+        }
     }
 }
 
@@ -164,6 +167,9 @@ mod tests {
             ConfigError::InvalidSeverityThreshold {
                 value: "HIHG".to_string(),
             },
+            ConfigError::InvalidLang {
+                value: "fr".to_string(),
+            },
         ]
     }
 
@@ -257,6 +263,15 @@ mod tests {
                 msgs
             ),
             "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"HIHG\""
+        );
+        assert_eq!(
+            render_config_error(
+                &ConfigError::InvalidLang {
+                    value: "fr".to_string(),
+                },
+                msgs
+            ),
+            "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"fr\""
         );
     }
 

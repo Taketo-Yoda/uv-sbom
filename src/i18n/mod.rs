@@ -111,6 +111,7 @@ pub struct Messages {
     pub error_config_invalid_unknown_license_handling: &'static str,
     pub error_config_invalid_format: &'static str,
     pub error_config_invalid_severity_threshold: &'static str,
+    pub error_config_invalid_lang: &'static str,
 
     // Progress messages (use case layer)
     pub progress_loading_lockfile: &'static str,
@@ -532,6 +533,11 @@ mod tests {
                 JA_MESSAGES.error_config_invalid_severity_threshold,
                 1,
             ),
+            (
+                EN_MESSAGES.error_config_invalid_lang,
+                JA_MESSAGES.error_config_invalid_lang,
+                1,
+            ),
         ];
         for (en, ja, expected_count) in pairs {
             let en_count = en.matches("{}").count();
@@ -628,6 +634,7 @@ mod tests {
             error_config_invalid_unknown_license_handling,
             error_config_invalid_format,
             error_config_invalid_severity_threshold,
+            error_config_invalid_lang,
             progress_loading_lockfile,
             progress_detected_packages,
             progress_parsing_deps,

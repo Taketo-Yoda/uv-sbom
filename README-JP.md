@@ -106,7 +106,7 @@ uv-sbom --incident GHSA-v845-jxx5-vc9f
 uv-sbom --format markdown --lang ja
 ```
 
-対応言語は `en`（デフォルト）と `ja` です。`--lang` オプションはセクション見出し、表の列名、ステータスラベルに影響します。パッケージ名、CVE ID、SPDX 識別子は常に元の形式のままです。
+対応言語は `en`（デフォルト）と `ja` です。[設定ファイル](docs/ja/configuration.md)で `lang: ja` を設定すると毎回 `--lang ja` を指定する必要がなくなります。`--lang` オプションはセクション見出し、表の列名、ステータスラベルに影響します。パッケージ名、CVE ID、SPDX 識別子は常に元の形式のままです。
 
 ## 機能ハイライト
 
