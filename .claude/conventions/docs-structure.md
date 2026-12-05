@@ -104,8 +104,10 @@ When a new `docs/<file>.md` is created:
 
 ## Japanese Writing Style
 
-Applies to `README-JP.md` and `docs/ja/*.md`. Only "Terminology" also applies to
-the `src/i18n/` message catalog.
+Applies to the root `README-JP.md` and `docs/ja/*.md` (not
+`examples/*/README-JP.md`, which contain tool-output emojis the lint cannot
+pass without editing). Only "Terminology" also applies to the `src/i18n/`
+message catalog.
 
 ### Approach
 
@@ -189,7 +191,7 @@ same change.
 
 The mechanical check is the yomiyasu lint
 (https://github.com/nanaism/yomiyasu): `scripts/yomiyasu_lint.py` with the
-project word list in `.yomiyasu-words/`, run on `README-JP.md` and `docs/ja/` by
+project word list in `.yomiyasu-words/`, run on the root `README-JP.md` and `docs/ja/` by
 `.github/workflows/docs-lint.yml` (#1161). The lint fails on any warning
 (`--fail-on warn`, #1165), so a finding blocks the PR. Review still covers
 rules the lint cannot approximate. Add a term to `.yomiyasu-words/allow.txt` only when "Terminology" (or an
