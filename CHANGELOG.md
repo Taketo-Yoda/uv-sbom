@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-06
+
 ### Added
 - **`--check-yanked` / `check_yanked`: report locked versions that were yanked on PyPI** — lists each yanked package with version, direct/transitive status, and the maintainer's reason; exits 1 when any are found (#1157, #957)
 - **`lang` config key for persistent output language setting** — set `lang: ja` in `uv-sbom.config.yml` to avoid passing `--lang ja` on every invocation; CLI `--lang` still takes precedence over the config value (#1188)
