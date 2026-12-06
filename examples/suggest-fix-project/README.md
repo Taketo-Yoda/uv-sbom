@@ -28,21 +28,21 @@ Both outcomes are real results produced by running `uv lock --upgrade-package` u
 
 ```
 httpx 0.24.1  →  httpcore <0.18.0  →  h11 0.14.x   (CRITICAL CVE)
-httpx 0.28.1  →  httpcore ==1.*    →  h11 >=0.16.0  (FIXED)
+httpx (latest) →  httpcore ==1.*    →  h11 >=0.16.0  (FIXED)
 ```
 
-When `uv lock --upgrade-package httpx` is run, httpx jumps to 0.28.1, which requires
-`httpcore==1.*`. `httpcore 1.0.9+` in turn requires `h11>=0.16`, so uv resolves h11
-to 0.16.0 — the fixed version.
+When `uv lock --upgrade-package httpx` is run, httpx upgrades to its latest version,
+which requires `httpcore==1.*`. The latest `httpcore` in turn requires `h11>=0.16`,
+so uv resolves h11 to a fixed version.
 
 ### Why upgrading `requests` does NOT fix `urllib3` (Unresolvable)
 
 ```
 requests 2.31.0  →  urllib3 >=1.21.1,<1.27  (locked: 2.0.4*)
-requests 2.32.5  →  urllib3 >=1.21.1,<3     (still allows 2.0.4)
+requests (latest) →  urllib3 >=1.21.1,<3     (still allows 2.0.4)
 ```
 
-When `uv lock --upgrade-package requests` is run, requests upgrades to 2.32.5, but its
+When `uv lock --upgrade-package requests` is run, requests upgrades to its latest version, but its
 constraint on urllib3 is looser (`<3`), so uv keeps urllib3 at 2.0.4. The urllib3 2.x
 CVEs require upgrading urllib3 directly — something outside the scope of what upgrading
 `requests` alone can achieve.
@@ -65,7 +65,7 @@ uv-sbom -p examples/suggest-fix-project -f markdown
 ```
 
 **What you will see:**
-- Vulnerability Report table listing CVEs for `h11`, `urllib3`, and `requests`
+- Vulnerability Report table listing CVEs across all vulnerable packages in the lockfile
 - Vulnerability Resolution Guide showing which direct dep introduces each transitive CVE
 - **No "Recommended Action" column** (--suggest-fix not used)
 
@@ -130,7 +130,7 @@ uv-sbom -p examples/suggest-fix-project --check-exploitability -f markdown
 | anyio | 4.0.0 | 4.14.2 | 🔴 CRITICAL | httpx (0.24.1) | GHSA-82r6-8w77-94w6 | No | 19th percentile |
 ```
 
-_(32 vulnerabilities total — excerpt sorted by EPSS percentile. EPSS values are live data and may change over time.)_
+_(Excerpt sorted by EPSS percentile. Vulnerability counts and EPSS values are live data and may change over time.)_
 
 ### Step 5: Filter by severity
 
