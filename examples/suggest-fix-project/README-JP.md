@@ -26,19 +26,19 @@
 
 ```
 httpx 0.24.1  →  httpcore <0.18.0  →  h11 0.14.x   (CRITICAL CVE)
-httpx 0.28.1  →  httpcore ==1.*    →  h11 >=0.16.0  (修正済み)
+httpx (最新版) →  httpcore ==1.*    →  h11 >=0.16.0  (修正済み)
 ```
 
-`uv lock --upgrade-package httpx` を実行すると、httpx が 0.28.1 にアップグレードされ、`httpcore==1.*` が要求されます。`httpcore 1.0.9+` はさらに `h11>=0.16` を要求するため、uv は h11 を 0.16.0（修正済みバージョン）に解決します。
+`uv lock --upgrade-package httpx` を実行すると、httpx が最新バージョンにアップグレードされ、`httpcore==1.*` が要求されます。最新の `httpcore` はさらに `h11>=0.16` を要求するため、uv は h11 を修正済みバージョンに解決します。
 
 ### `requests` のアップグレードで `urllib3` が修正されない理由（Unresolvable）
 
 ```
 requests 2.31.0  →  urllib3 >=1.21.1,<1.27  (ロック済み: 2.0.4*)
-requests 2.32.5  →  urllib3 >=1.21.1,<3     (2.0.4 のままでも許容される)
+requests (最新版) →  urllib3 >=1.21.1,<3     (2.0.4 のままでも許容される)
 ```
 
-`uv lock --upgrade-package requests` を実行すると requests は 2.32.5 にアップグレードされますが、urllib3 の制約が緩い（`<3`）ため、uv は urllib3 を 2.0.4 のまま維持します。urllib3 2.x の CVE を解決するには urllib3 を直接アップグレードする必要があり、`requests` のアップグレードだけでは対応できません。
+`uv lock --upgrade-package requests` を実行すると requests は最新バージョンにアップグレードされますが、urllib3 の制約が緩い（`<3`）ため、uv は urllib3 を 2.0.4 のまま維持します。urllib3 2.x の CVE を解決するには urllib3 を直接アップグレードする必要があり、`requests` のアップグレードだけでは対応できません。
 
 > *注: ロックは urllib3 2.0.4 に解決されました。これは、ロックファイル作成時点（2023-09-01 カットオフ）で最新バージョンだったためです。
 
@@ -57,7 +57,7 @@ uv-sbom -p examples/suggest-fix-project -f markdown
 ```
 
 **表示される内容**
-- `h11`、`urllib3`、`requests` の CVE を一覧表示する Vulnerability Report テーブル
+- ロックファイル内のすべての脆弱なパッケージの CVE を一覧表示する Vulnerability Report テーブル
 - どの直接依存関係が各間接依存の CVE を引き起こしているかを示す Vulnerability Resolution Guide
 - **「Recommended Action」列は表示されない**（`--suggest-fix` 未使用）
 
@@ -122,7 +122,7 @@ uv-sbom -p examples/suggest-fix-project --check-exploitability -f markdown
 | anyio | 4.0.0 | 4.14.2 | 🔴 CRITICAL | httpx (0.24.1) | GHSA-82r6-8w77-94w6 | No | 19th percentile |
 ```
 
-_（全32件中、EPSS パーセンタイル順の抜粋。EPSS 値はライブデータのため変動する可能性があります。）_
+_（EPSS パーセンタイル順の抜粋。脆弱性の件数および EPSS 値はライブデータのため変動する可能性があります。）_
 
 ### ステップ 5: 深刻度でフィルタリング
 
