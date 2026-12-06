@@ -28,21 +28,21 @@ Both outcomes are real results produced by running `uv lock --upgrade-package` u
 
 ```
 httpx 0.24.1  →  httpcore <0.18.0  →  h11 0.14.x   (CRITICAL CVE)
-httpx 0.28.1  →  httpcore ==1.*    →  h11 >=0.16.0  (FIXED)
+httpx (latest) →  httpcore ==1.*    →  h11 >=0.16.0  (FIXED)
 ```
 
-When `uv lock --upgrade-package httpx` is run, httpx jumps to 0.28.1, which requires
-`httpcore==1.*`. `httpcore 1.0.9+` in turn requires `h11>=0.16`, so uv resolves h11
-to 0.16.0 — the fixed version.
+When `uv lock --upgrade-package httpx` is run, httpx upgrades to its latest version,
+which requires `httpcore==1.*`. The latest `httpcore` in turn requires `h11>=0.16`,
+so uv resolves h11 to a fixed version.
 
 ### Why upgrading `requests` does NOT fix `urllib3` (Unresolvable)
 
 ```
 requests 2.31.0  →  urllib3 >=1.21.1,<1.27  (locked: 2.0.4*)
-requests 2.32.5  →  urllib3 >=1.21.1,<3     (still allows 2.0.4)
+requests (latest) →  urllib3 >=1.21.1,<3     (still allows 2.0.4)
 ```
 
-When `uv lock --upgrade-package requests` is run, requests upgrades to 2.32.5, but its
+When `uv lock --upgrade-package requests` is run, requests upgrades to its latest version, but its
 constraint on urllib3 is looser (`<3`), so uv keeps urllib3 at 2.0.4. The urllib3 2.x
 CVEs require upgrading urllib3 directly — something outside the scope of what upgrading
 `requests` alone can achieve.
@@ -65,7 +65,7 @@ uv-sbom -p examples/suggest-fix-project -f markdown
 ```
 
 **What you will see:**
-- Vulnerability Report table listing CVEs for `h11`, `urllib3`, and `requests`
+- Vulnerability Report table listing CVEs across all vulnerable packages in the lockfile
 - Vulnerability Resolution Guide showing which direct dep introduces each transitive CVE
 - **No "Recommended Action" column** (--suggest-fix not used)
 
@@ -75,13 +75,21 @@ uv-sbom -p examples/suggest-fix-project -f markdown
 uv-sbom -p examples/suggest-fix-project --suggest-fix -f markdown
 ```
 
-**What you will see in the Resolution Guide:**
+**Output excerpt (Vulnerability Resolution Guide):**
 
-| Vulnerable Package | Introduced By | Recommended Action |
-|--------------------|--------------|-------------------|
-| `h11` 0.14.0 | `httpx` (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0) |
-| `urllib3` 2.0.4 | `requests` (2.31.0) | ⚠️ Cannot resolve: ... 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) |
-| `idna` 3.4 | `httpx` (0.24.1), `requests` (2.31.0) | ⚠️ Cannot resolve: ... 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.20) |
+```markdown
+## Vulnerability Resolution Guide
+
+The following transitive dependencies have known vulnerabilities. The table shows which direct dependency introduces each vulnerable package.
+
+| Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action | Vulnerability ID |
+|--------------------|---------|---------------|----------|----------------------------|--------------------|------------------|
+| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.29.0 (resolves h11 to 0.16.0) | [GHSA-vqfr-h8mv-ghfj](https://github.com/advisories/GHSA-vqfr-h8mv-ghfj) |
+| idna | 3.4 | 3.7 | 🟡 MEDIUM | httpx (0.24.1), requests (2.31.0) | ⚠️ Cannot resolve: upgrading httpx still resolves idna to 3.4 which does not satisfy >= 3.7 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.21) | [GHSA-jjg7-2v4v-x38h](https://github.com/advisories/GHSA-jjg7-2v4v-x38h) |
+| urllib3 | 2.0.4 | 2.6.0 | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | [GHSA-2xpw-w6gg-jr37](https://github.com/advisories/GHSA-2xpw-w6gg-jr37) |
+```
+
+_(3 of 34 rows from one run; resolved versions may change as new package versions are published.)_
 
 For "Unresolvable" cases, `--suggest-fix` now additionally suggests adding the package to
 [`[tool.uv].constraint-dependencies`](https://docs.astral.sh/uv/concepts/dependencies/#constraint-dependencies)
@@ -122,7 +130,7 @@ uv-sbom -p examples/suggest-fix-project --check-exploitability -f markdown
 | anyio | 4.0.0 | 4.14.2 | 🔴 CRITICAL | httpx (0.24.1) | GHSA-82r6-8w77-94w6 | No | 19th percentile |
 ```
 
-_(32 vulnerabilities total — excerpt sorted by EPSS percentile. EPSS values are live data and may change over time.)_
+_(Excerpt sorted by EPSS percentile. Vulnerability counts and EPSS values are live data and may change over time.)_
 
 ### Step 5: Filter by severity
 
@@ -179,10 +187,12 @@ uv-sbom -p examples/suggest-fix-project --incident "urllib3<2.0.6"
 ```markdown
 ## Vulnerability Resolution Guide
 
+The following transitive dependencies have known vulnerabilities. The table shows which direct dependency introduces each vulnerable package.
+
 | Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action | Vulnerability ID |
-|--------------------|---------|--------------|---------|----------------------------|-------------------|-----------------|
-| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0) | GHSA-vqfr-h8mv-ghfj |
-| urllib3 | 2.0.4 | 2.6.0 | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | GHSA-2xpw-w6gg-jr37 |
+|--------------------|---------|---------------|----------|----------------------------|--------------------|------------------|
+| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.29.0 (resolves h11 to 0.16.0) | [GHSA-vqfr-h8mv-ghfj](https://github.com/advisories/GHSA-vqfr-h8mv-ghfj) |
+| urllib3 | 2.0.4 | 2.6.0 | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | [GHSA-2xpw-w6gg-jr37](https://github.com/advisories/GHSA-2xpw-w6gg-jr37) |
 ```
 
 _(Resolved versions may change as new package versions are published.)_

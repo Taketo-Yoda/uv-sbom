@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-uv-sbom provides a comprehensive suite of security and supply chain checks that run alongside SBOM generation. This document covers every check, its configuration, and its output format.
+uv-sbom provides security and supply chain checks that run alongside SBOM generation. This document covers every check, its configuration, and its output format.
 
 ## Table of Contents
 
@@ -13,6 +13,7 @@ uv-sbom provides a comprehensive suite of security and supply chain checks that 
 - [Vulnerability Baseline](#vulnerability-baseline)
 - [License Compliance Check](#license-compliance-check)
 - [Abandoned Package Detection](#abandoned-package-detection)
+- [Yanked Version Detection](#yanked-version-detection)
 - [Non-PyPI Source Detection](#non-pypi-source-detection)
 - [Python Version Compatibility Check](#python-version-compatibility-check)
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
@@ -90,7 +91,7 @@ OSV malicious-package advisories (IDs starting with `MAL-`, either as the primar
 
 ## Vulnerability Baseline
 
-Use `--baseline` to suppress previously-accepted vulnerability findings. A baseline file records `(package, version, vulnerability_id)` tuples. Only exact matches are suppressed — bumping a package version makes its previously-baselined findings count as new.
+Use `--baseline` to suppress previously-accepted vulnerability findings. A baseline file records `(package, version, vulnerability_id)` tuples. Only exact matches are suppressed: bumping a package version makes its previously-baselined findings count as new.
 
 ```bash
 # First run: generate a baseline file from the current findings
@@ -227,6 +228,66 @@ uv-sbom -p examples/abandoned-packages-project --check-abandoned -f markdown
 
 See [`examples/abandoned-packages-project/README.md`](../examples/abandoned-packages-project/README.md) for a full walkthrough.
 
+## Yanked Version Detection
+
+Use the `--check-yanked` option to identify packages whose locked versions have been **yanked on PyPI**. Yanked releases typically indicate critical bugs, security issues, or accidental publishes. Keeping a yanked version in your lock file means you are running a release the maintainer has explicitly retracted.
+
+```bash
+# Enable yanked version detection
+uv-sbom --check-yanked --format markdown
+
+# Combined with vulnerability and license checks
+uv-sbom --check-yanked --check-license --severity-threshold high
+```
+
+**How it works:**
+- Queries the PyPI per-version endpoint (`https://pypi.org/pypi/{name}/{version}/json`) for each locked package
+- Checks whether the version's metadata indicates it has been yanked (`info.yanked`)
+- Yanked packages appear in the **Yanked Packages** section of the Markdown output, with the maintainer-supplied reason (if any)
+- If a package's PyPI metadata cannot be fetched, it is skipped without aborting the run
+- Requires network access; adds one API call per package
+
+**Output:**
+- **Summary table row**: `| Yanked packages | N | ⚠️ |` when count > 0, `✅` when count == 0
+- **Yanked Packages section**: Table with Package, Version, Type (Direct / Transitive), Reason, and Status
+- When `--check-yanked` is not passed, the section is omitted entirely and the Summary row shows `_Yanked package check skipped._`
+
+**Config file equivalent:**
+```yaml
+check_yanked: true
+```
+
+**CI Integration example:**
+```yaml
+# GitHub Actions - Yanked Version Check
+- name: Yanked Version Detection
+  run: uv-sbom --check-yanked --format markdown
+```
+
+> **Note:** Yanked version data is currently Markdown-only. CycloneDX JSON output is not affected.
+
+For a demo with guaranteed output, run:
+
+```bash
+uv-sbom -p examples/yanked-versions-project --check-yanked --no-check-cve -f markdown
+```
+
+**Example output (Yanked Packages section):**
+
+```markdown
+## Yanked Packages
+
+Packages whose locked versions have been yanked from PyPI. Yanked releases typically indicate critical bugs, security issues, or accidental publishes. Update to a non-yanked version.
+
+| Package | Version | Type | Reason | Status |
+|---------|---------|------|--------|--------|
+| requests | 2.32.0 | Direct dependencies | Yanked due to conflicts with CVE-2024-35195 mitigation | ⚠️ |
+```
+
+The process exits with code **1** because a yanked package was detected.
+
+See [`examples/yanked-versions-project/README.md`](../examples/yanked-versions-project/README.md) for a full walkthrough.
+
 ## Non-PyPI Source Detection
 
 Use the `--check-non-pypi` option to identify packages installed from sources other than the official PyPI registry (git repositories, direct URLs, private registries). This helps detect potential supply chain risks unique to uv projects, since uv.lock explicitly records the source type for every package.
@@ -239,7 +300,7 @@ uv-sbom --check-non-pypi --format markdown
 **How it works:**
 - Reads the source classification directly from `uv.lock` (no network access, no PyPI API calls)
 - Flags packages sourced from a **Private Registry**, **Git** repository, or **Direct URL**
-- Local filesystem paths (`path = "..."`) and workspace members are not flagged — these are expected in uv workspace layouts and are not considered external supply chain risk
+- Local filesystem paths (`path = "..."`) and workspace members are not flagged. These are expected in uv workspace layouts and are not considered external supply chain risk
 
 **Output:**
 - **Non-PyPI Package Sources section**: Appears in the Markdown output listing the total count (direct vs. transitive) followed by a table of Package, Version, Source Type, and Source
@@ -265,7 +326,7 @@ uv-sbom --check-non-pypi --format markdown
 check_non_pypi: true
 ```
 
-> **Note:** Non-PyPI source detection requires no network access — all data is read directly from `uv.lock`.
+> **Note:** Non-PyPI source detection requires no network access: all data is read directly from `uv.lock`.
 
 For a demo with guaranteed output, run:
 
@@ -335,8 +396,8 @@ target_python: "3.8"
 
 Use the `--check-exploitability` option to enrich CVE results with real-world exploitation data from two authoritative sources:
 
-- **EPSS** (Exploit Prediction Scoring System) from [FIRST.org](https://www.first.org/epss/) — a percentile ranking indicating the likelihood that a CVE will be exploited in the wild within the next 30 days
-- **CISA KEV** (Known Exploited Vulnerabilities) catalog from [CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) — a curated list of CVEs with confirmed active exploitation
+- **EPSS** (Exploit Prediction Scoring System) from [FIRST.org](https://www.first.org/epss/): a percentile ranking indicating the likelihood that a CVE will be exploited in the wild within the next 30 days
+- **CISA KEV** (Known Exploited Vulnerabilities) catalog from [CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog): a curated list of CVEs with confirmed active exploitation
 
 ```bash
 # Enrich vulnerability results with EPSS and KEV data
@@ -377,7 +438,7 @@ uv-sbom -p examples/suggest-fix-project --check-exploitability -f markdown
 | anyio | 4.0.0 | 4.14.2 | N/A | 🔴 CRITICAL | GHSA-82r6-8w77-94w6 | No | 19th percentile |
 ```
 
-_(32 vulnerabilities total — excerpt sorted by EPSS percentile. EPSS values are live data and may change over time.)_
+_(32 vulnerabilities total; excerpt sorted by EPSS percentile. EPSS values are live data and may change over time.)_
 
 **Config file equivalent:**
 ```yaml

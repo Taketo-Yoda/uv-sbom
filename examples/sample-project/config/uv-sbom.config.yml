@@ -15,6 +15,9 @@
 #   cargo run -- -p examples/sample-project -f markdown \
 #     -c examples/sample-project/config/uv-sbom.config.yml
 
+# Output language: en | ja
+# lang: en
+
 check_cve: true
 severity_threshold: medium
 
@@ -23,6 +26,9 @@ check_license: true
 # Abandoned package detection: flag packages with no PyPI release in 730+ days
 check_abandoned: true
 abandoned_threshold_days: 730
+
+# Detect locked versions that have been yanked on PyPI
+# check_yanked: false
 
 # Detect packages sourced from non-PyPI origins (git, path, url, private registries)
 # check_non_pypi: false

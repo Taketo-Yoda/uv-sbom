@@ -21,7 +21,7 @@ Options:
   -e, --exclude <PATTERN>            Exclude packages matching patterns (supports wildcards: *)
   -c, --config <PATH>               Path to config file (auto-discovers uv-sbom.config.yml if not specified)
   -i, --ignore-cve <CVE_ID>         CVE IDs to ignore (can be specified multiple times)
-      --lang <LANG>                  Output language for human-readable formats: en or ja [default: en]
+      --lang <LANG>                  Output language for human-readable formats: en or ja (default: en, can also be set in config file)
       --init                         Generate a uv-sbom.config.yml template file
       --dry-run                      Validate configuration without network communication or output generation
       --verify-links                 Verify PyPI links exist before generating hyperlinks (Markdown format only)
@@ -38,6 +38,7 @@ Options:
       --check-license                Check license compliance against policy
       --check-abandoned              Check for abandoned/unmaintained packages (no upstream release within threshold days)
       --abandoned-threshold-days <DAYS>  Inactivity threshold in days for abandoned-package detection (default: 730)
+      --check-yanked                 Check for locked versions that have been yanked on PyPI
       --check-non-pypi               Check for packages sourced from non-PyPI origins (git, direct URL, private registries)
       --check-exploitability         Enrich CVE results with EPSS scores and CISA KEV status
                                      Cannot be used with --no-check-cve
@@ -66,6 +67,8 @@ Options:
   -h, --help                         Print help
   -V, --version                      Print version
 ```
+
+> **Note:** All output — whether written to stdout or to a file via `--output` — is encoded as UTF-8 without a BOM (Byte Order Mark).
 
 ## Output Examples
 

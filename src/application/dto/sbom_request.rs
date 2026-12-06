@@ -3,6 +3,7 @@ use crate::i18n::Locale;
 use crate::sbom_generation::domain::baseline::VulnerabilityBaseline;
 use crate::sbom_generation::domain::license_policy::LicensePolicy;
 use crate::sbom_generation::domain::vulnerability::Severity;
+use crate::sbom_generation::domain::CveIgnoreRule;
 use crate::shared::error::SbomError;
 use crate::shared::Result;
 use std::path::PathBuf;
@@ -28,7 +29,7 @@ pub struct SbomRequest {
     /// CVSS threshold for vulnerability filtering
     pub cvss_threshold: Option<f32>,
     /// CVE IDs to ignore during vulnerability checks
-    pub ignore_cves: Vec<IgnoreCve>,
+    pub ignore_cves: Vec<CveIgnoreRule>,
     /// Whether to check license compliance
     pub check_license: bool,
     /// License compliance policy (only used when check_license is true)
@@ -43,6 +44,8 @@ pub struct SbomRequest {
     pub abandoned_threshold_days: u64,
     /// Whether to detect packages sourced from non-PyPI origins.
     pub check_non_pypi: bool,
+    /// Whether to check for yanked package versions on PyPI.
+    pub check_yanked: bool,
     /// Whether to enrich CVE results with EPSS scores and CISA KEV status.
     pub check_exploitability: bool,
     /// Dependency group names to exclude from the SBOM (e.g. ["dev", "lint"]).
@@ -123,13 +126,14 @@ pub struct SbomRequestBuilder {
     check_cve: bool,
     severity_threshold: Option<Severity>,
     cvss_threshold: Option<f32>,
-    ignore_cves: Vec<IgnoreCve>,
+    ignore_cves: Vec<CveIgnoreRule>,
     check_license: bool,
     license_policy: Option<LicensePolicy>,
     suggest_fix: bool,
     check_abandoned: bool,
     abandoned_threshold_days: u64,
     check_non_pypi: bool,
+    check_yanked: bool,
     check_exploitability: bool,
     exclude_groups: Vec<String>,
     workspace_member: Option<String>,
@@ -168,6 +172,7 @@ impl SbomRequestBuilder {
             check_abandoned: false,
             abandoned_threshold_days: 730,
             check_non_pypi: false,
+            check_yanked: false,
             check_exploitability: false,
             exclude_groups: Vec::new(),
             workspace_member: None,
@@ -231,7 +236,7 @@ impl SbomRequestBuilder {
     }
 
     /// Sets the CVE IDs to ignore during vulnerability checks.
-    pub fn ignore_cves(mut self, cves: Vec<IgnoreCve>) -> Self {
+    pub fn ignore_cves(mut self, cves: Vec<CveIgnoreRule>) -> Self {
         self.ignore_cves = cves;
         self
     }
@@ -269,6 +274,12 @@ impl SbomRequestBuilder {
     /// Sets whether to detect packages sourced from non-PyPI origins.
     pub fn check_non_pypi(mut self, check: bool) -> Self {
         self.check_non_pypi = check;
+        self
+    }
+
+    /// Sets whether to check for yanked package versions on PyPI.
+    pub fn check_yanked(mut self, check: bool) -> Self {
+        self.check_yanked = check;
         self
     }
 
@@ -351,6 +362,7 @@ impl SbomRequestBuilder {
             check_abandoned: self.check_abandoned,
             abandoned_threshold_days: self.abandoned_threshold_days,
             check_non_pypi: self.check_non_pypi,
+            check_yanked: self.check_yanked,
             check_exploitability: self.check_exploitability,
             exclude_groups: self.exclude_groups,
             workspace_member: self.workspace_member,
@@ -370,10 +382,45 @@ impl Default for SbomRequestBuilder {
     }
 }
 
+/// Converts a config-file ignore entry into the domain's ignore rule.
+impl From<&IgnoreCve> for CveIgnoreRule {
+    fn from(entry: &IgnoreCve) -> Self {
+        Self {
+            id: entry.id.clone(),
+            reason: entry.reason.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::IgnoreCve;
+
+    #[test]
+    fn test_cve_ignore_rule_from_ignore_cve_copies_id_and_reason() {
+        let with_reason = IgnoreCve {
+            id: "CVE-2024-1".to_string(),
+            reason: Some("not reachable".to_string()),
+        };
+        let without_reason = IgnoreCve {
+            id: "CVE-2024-2".to_string(),
+            reason: None,
+        };
+        assert_eq!(
+            CveIgnoreRule::from(&with_reason),
+            CveIgnoreRule {
+                id: "CVE-2024-1".to_string(),
+                reason: Some("not reachable".to_string()),
+            }
+        );
+        assert_eq!(
+            CveIgnoreRule::from(&without_reason),
+            CveIgnoreRule {
+                id: "CVE-2024-2".to_string(),
+                reason: None,
+            }
+        );
+    }
 
     #[test]
     fn test_builder_with_only_project_path() {
@@ -439,7 +486,7 @@ mod tests {
             .check_cve(true)
             .severity_threshold_opt(Some(Severity::High))
             .cvss_threshold_opt(Some(7.5))
-            .ignore_cves(vec![IgnoreCve {
+            .ignore_cves(vec![CveIgnoreRule {
                 id: "CVE-2024-1234".to_string(),
                 reason: Some("test".to_string()),
             }])

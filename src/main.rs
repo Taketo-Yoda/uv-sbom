@@ -7,6 +7,7 @@ mod sbom_generation;
 mod shared;
 
 use adapters::outbound::console::StderrProgressReporter;
+use adapters::outbound::factories::{FormatterFactory, PresenterFactory, PresenterType};
 use adapters::outbound::filesystem::{
     determine_diff_source, BaselineFileRepository, FileSystemReader, GitLockfileReader,
 };
@@ -21,12 +22,11 @@ use adapters::outbound::uv::{UvLockAdapter, UvWorkspaceReader};
 use application::dto::{
     DiffRequest, IncidentRequest, OutputFormat, SbomRequest, SbomResponse, WorkspaceIncidentRequest,
 };
-use application::factories::{FormatterFactory, PresenterFactory, PresenterType};
 use application::read_models::incident_report::IncidentVerdictView;
 use application::read_models::SbomReadModelBuilder;
 use application::use_cases::{GenerateDiffUseCase, GenerateSbomUseCase, RespondToIncidentUseCase};
 use clap::Parser;
-use cli::config_resolver::{load_config, merge_config, MergedConfig};
+use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use cli::error_display::{render_config_error, render_error_chain};
 use cli::exclude_groups::resolve_exclude_groups;
 use cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
@@ -43,6 +43,7 @@ use ports::outbound::{
     PackageSourceMap, ProjectConfigReader, WorkspaceMember, WorkspaceReader,
 };
 use sbom_generation::domain::incident_target::IncidentTarget;
+use sbom_generation::domain::CveIgnoreRule;
 use shared::error::ExitCode;
 use shared::Result;
 use std::path::{Path, PathBuf};
@@ -129,6 +130,7 @@ type WiredSbomUseCase<LR> = GenerateSbomUseCase<
     PyPiCompatibilityClient,
     UvLockAdapter,
     EpssKevClient,
+    PyPiReleaseClient,
 >;
 
 /// Builds a fully-wired `GenerateSbomUseCase` from the resolved config.
@@ -181,6 +183,13 @@ fn build_use_case<LR: LockfileReader>(
         None
     };
 
+    // Create yanked status repository if yanked check is requested
+    let yanked_repository = if merged.check_yanked {
+        Some(PyPiReleaseClient::new()?)
+    } else {
+        None
+    };
+
     Ok(GenerateSbomUseCase::new(
         lockfile_reader,
         project_config_reader,
@@ -191,6 +200,7 @@ fn build_use_case<LR: LockfileReader>(
         compatibility_repository,
         uv_lock_simulator,
         exploitability_repository,
+        yanked_repository,
         locale,
     ))
 }
@@ -293,12 +303,13 @@ fn build_sbom_request(
         .check_cve(merged.check_cve)
         .severity_threshold_opt(merged.severity_threshold)
         .cvss_threshold_opt(merged.cvss_threshold)
-        .ignore_cves(merged.ignore_cves.clone())
+        .ignore_cves(merged.ignore_cves.iter().map(CveIgnoreRule::from).collect())
         .check_license(merged.check_license)
         .license_policy(merged.license_policy.clone())
         .suggest_fix(suggest_fix)
         .check_abandoned(merged.check_abandoned)
         .abandoned_threshold_days(merged.abandoned_threshold_days)
+        .check_yanked(merged.check_yanked)
         .check_non_pypi(merged.check_non_pypi)
         .check_exploitability(merged.check_exploitability)
         .exclude_groups(exclude_groups)
@@ -377,6 +388,7 @@ async fn render_and_present(
         response.abandoned_packages_report.as_ref(),
         response.non_pypi_packages_report.as_ref(),
         response.python_compatibility_report.as_ref(),
+        response.yanked_packages_report.as_ref(),
         response.explain_view.as_ref(),
         response.dependency_tree.as_ref(),
         response.baseline_suppressed_count,
@@ -406,15 +418,21 @@ async fn render_and_present(
     let presenter = PresenterFactory::create(presenter_type, locale);
     presenter.present(&formatted_output)?;
 
-    // Determine if vulnerabilities, license violations, or abandoned packages were detected
+    // Determine if vulnerabilities, license violations, abandoned or yanked packages were detected
     let has_abandoned = response
         .abandoned_packages_report
         .as_ref()
         .map(|r| !r.is_empty())
         .unwrap_or(false);
+    let has_yanked = response
+        .yanked_packages_report
+        .as_ref()
+        .map(|r| !r.is_empty())
+        .unwrap_or(false);
     let has_issues = response.has_vulnerabilities_above_threshold
         || response.has_license_violations
-        || has_abandoned;
+        || has_abandoned
+        || has_yanked;
 
     Ok(has_issues)
 }
@@ -438,9 +456,11 @@ async fn main() {
         }
     };
 
-    // Captured before `args` is moved into run_workspace/run_diff/run below, so
-    // the error and --init messages can still be localized.
-    let msgs = Messages::for_locale(args.lang);
+    // Early locale: before the config file is loaded, use the CLI value or the
+    // default (en). The resolved locale (CLI > config > default) is computed
+    // inside each run_* function after the config file is loaded.
+    let early_locale = args.lang.unwrap_or(Locale::En);
+    let msgs = Messages::for_locale(early_locale);
 
     // Classify and validate --incident here rather than in a clap value parser,
     // so a malformed value is reported in the --lang locale (#963). Runs before
@@ -551,8 +571,7 @@ async fn run(args: Args) -> Result<bool> {
     // Display startup banner
     display_banner();
 
-    let locale = args.lang;
-    let msgs = Messages::for_locale(locale);
+    let early_locale = args.lang.unwrap_or(Locale::En);
 
     // Validate project directory
     let project_dir = args.path.as_deref().unwrap_or(".");
@@ -561,7 +580,11 @@ async fn run(args: Args) -> Result<bool> {
     validate_project_path(&project_path)?;
 
     // Load config file (explicit path or auto-discovery)
-    let config = load_config(&args, &project_path, locale)?;
+    let config = load_config(&args, &project_path, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
 
     // Merge CLI and config values
     let merged = merge_config(&args, &config)?;
@@ -697,12 +720,16 @@ async fn run(args: Args) -> Result<bool> {
 async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<()> {
     display_banner();
 
-    let locale = args.lang;
+    let early_locale = args.lang.unwrap_or(Locale::En);
+    let early_msgs = Messages::for_locale(early_locale);
+
+    let members = load_workspace_members(&workspace_root, early_msgs)?;
+
+    let config = load_config(&args, &workspace_root, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
-
-    let members = load_workspace_members(&workspace_root, msgs)?;
-
-    let config = load_config(&args, &workspace_root, locale)?;
     let merged = merge_config(&args, &config)?;
     warn_if_format_defaulted(
         args.format,
@@ -847,11 +874,15 @@ async fn run_workspace_incident(
 ) -> Result<IncidentVerdictView> {
     display_banner();
 
-    let locale = args.lang;
-    let msgs = Messages::for_locale(locale);
-    let members = load_workspace_members(&workspace_root, msgs)?;
+    let early_locale = args.lang.unwrap_or(Locale::En);
+    let early_msgs = Messages::for_locale(early_locale);
+    let members = load_workspace_members(&workspace_root, early_msgs)?;
 
-    let config = load_config(&args, &workspace_root, locale)?;
+    let config = load_config(&args, &workspace_root, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
@@ -909,13 +940,16 @@ async fn run_workspace_incident(
 async fn run_diff(args: Args, source: DiffSource) -> Result<bool> {
     display_banner();
 
-    let locale = args.lang;
-    let msgs = Messages::for_locale(locale);
+    let early_locale = args.lang.unwrap_or(Locale::En);
     let project_dir = args.path.as_deref().unwrap_or(".");
     let project_path = PathBuf::from(project_dir);
     validate_project_path(&project_path)?;
 
-    let config = load_config(&args, &project_path, locale)?;
+    let config = load_config(&args, &project_path, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
     warn_if_format_defaulted(
         args.format,
@@ -976,12 +1010,15 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<bool> {
 async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerdictView> {
     display_banner();
 
-    let locale = args.lang;
+    let early_locale = args.lang.unwrap_or(Locale::En);
     let project_dir = args.path.as_deref().unwrap_or(".");
     let project_path = PathBuf::from(project_dir);
     validate_project_path(&project_path)?;
 
-    let config = load_config(&args, &project_path, locale)?;
+    let config = load_config(&args, &project_path, early_locale)?;
+
+    // Resolved locale: CLI > config file > default (en)
+    let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let merged = merge_config(&args, &config)?;
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),

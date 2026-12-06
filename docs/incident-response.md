@@ -95,9 +95,9 @@ uv-sbom --incident GHSA-v845-jxx5-vc9f --output incident.md
 
 The report is **Markdown by default** (unlike SBOM generation, which defaults to JSON). It has three sections:
 
-1. **Impact** — each package the advisory names, its locked version, the verdict, and whether it is a direct or transitive dependency (with dependency paths).
-2. **Patch status** — the fixed version and whether it is released on PyPI.
-3. **Next action** — a copy-paste `uv lock --upgrade-package <name>==<fixed>` + `uv sync` command. It is verified with a dry-run resolution first, and your `uv.lock` is not modified. If the upgrade cannot be resolved, or no fix is released, you get guidance instead. When the blocked package is itself a direct dependency, the guidance tells you to relax its version requirement in `pyproject.toml` to allow the fixed version.
+1. **Impact**: each package the advisory names, its locked version, the verdict, and whether it is a direct or transitive dependency (with dependency paths).
+2. **Patch status**: the fixed version and whether it is released on PyPI.
+3. **Next action**: a copy-paste `uv lock --upgrade-package <name>==<fixed>` + `uv sync` command. It is verified with a dry-run resolution first, and your `uv.lock` is not modified. If the upgrade cannot be resolved, or no fix is released, you get guidance instead. When the blocked package is itself a direct dependency, the guidance tells you to relax its version requirement in `pyproject.toml` to allow the fixed version.
 
 Example against `examples/suggest-fix-project` (exit code `1`):
 
@@ -248,8 +248,8 @@ uv sync
 
 **Scope options honored:** `--path`, `--exclude`, `--exclude-groups`, `--production-only`, `--output` (not with `--workspace`), `--format`, `--lang`, and `--config`. The config file's `exclude_packages` and `exclude_groups` also apply.
 
-**Ignored config keys:** the config file's `format` is never used in incident mode; only `--format` changes the output. However, an invalid `format` value in the config file is still rejected (exit code `3`), because config validation runs before mode dispatch. The vulnerability, license, maintenance, and compatibility check keys (`check_cve`, `severity_threshold`, `cvss_threshold`, `ignore_cves`, `check_license`, `license_policy`, `check_abandoned`, `check_non_pypi`, `check_exploitability`, `target_python`, `suggest_fix`, `baseline_file`) are ignored too.
+**Ignored config keys:** the config file's `format` is never used in incident mode; only `--format` changes the output. However, an invalid `format` value in the config file is still rejected (exit code `3`), because config validation runs before mode dispatch. The vulnerability, license, maintenance, and compatibility check keys (`check_cve`, `severity_threshold`, `cvss_threshold`, `ignore_cves`, `check_license`, `license_policy`, `check_abandoned`, `check_yanked`, `check_non_pypi`, `check_exploitability`, `target_python`, `suggest_fix`, `baseline_file`) are ignored too.
 
-**Mutual exclusion:** `--incident` cannot be combined with `--diff`, `--init`, `--dry-run`, `--explain`, `--show-dependency-tree`, `--no-check-cve`, `--baseline`, `--update-baseline`, `--suggest-fix`, `--check-license`, `--check-abandoned`, `--check-non-pypi`, `--check-exploitability`, `--target-python`, `--severity-threshold`, `--cvss-threshold`, `--ignore-cve`, or `--verify-links`. It can be combined with `--workspace` (see above).
+**Mutual exclusion:** `--incident` cannot be combined with `--diff`, `--init`, `--dry-run`, `--explain`, `--show-dependency-tree`, `--no-check-cve`, `--baseline`, `--update-baseline`, `--suggest-fix`, `--check-license`, `--check-abandoned`, `--check-yanked`, `--check-non-pypi`, `--check-exploitability`, `--target-python`, `--severity-threshold`, `--cvss-threshold`, `--ignore-cve`, or `--verify-links`. It can be combined with `--workspace` (see above).
 
 **Config file key:** None. `--incident` is intentionally CLI-only: it is a one-off query about a single advisory (or range), not a persistent policy setting.

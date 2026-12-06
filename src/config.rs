@@ -85,6 +85,11 @@ pub enum ConfigError {
     /// any `Severity` variant used for threshold filtering.
     #[error("Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{value}\"")]
     InvalidSeverityThreshold { value: String },
+
+    /// `validate_config` found a top-level `lang` value that `Locale::from_str`
+    /// would reject (accepted: `en`, `ja`).
+    #[error("Invalid config: lang must be one of: en, ja. Got: \"{value}\"")]
+    InvalidLang { value: String },
 }
 
 /// Template content for `uv-sbom.config.yml`.
@@ -93,6 +98,9 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 
 # Output format: json | markdown
 # format: json
+
+# Output language: en | ja
+# lang: en
 
 # Package exclusion patterns (supports wildcards)
 # exclude_packages:
@@ -139,6 +147,9 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 
 # Inactivity threshold in days for abandoned-package detection (default: 730)
 # abandoned_threshold_days: 730
+
+# Check for locked package versions yanked on PyPI
+# check_yanked: false
 
 # Detect packages sourced from non-PyPI origins (git, path, url, private registries)
 # check_non_pypi: false
@@ -190,6 +201,7 @@ pub fn generate_config_template(dir: &Path) -> Result<PathBuf, ConfigError> {
 #[derive(Debug, Deserialize, Default)]
 pub struct ConfigFile {
     pub format: Option<String>,
+    pub lang: Option<String>,
     pub exclude_packages: Option<Vec<String>>,
     pub check_cve: Option<bool>,
     pub severity_threshold: Option<String>,
@@ -200,6 +212,7 @@ pub struct ConfigFile {
     pub suggest_fix: Option<bool>,
     pub check_abandoned: Option<bool>,
     pub abandoned_threshold_days: Option<u64>,
+    pub check_yanked: Option<bool>,
     pub check_non_pypi: Option<bool>,
     pub check_exploitability: Option<bool>,
     pub exclude_groups: Option<Vec<String>>,

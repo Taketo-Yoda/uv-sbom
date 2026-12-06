@@ -258,12 +258,15 @@ exclude_packages:
                 dir.path().to_str().unwrap(),
                 "-c",
                 config_path.to_str().unwrap(),
+                "--no-check-cve", // disable CVE check to avoid network calls
             ])
             .output()
             .unwrap();
 
         assert!(output.status.success());
         let stdout = String::from_utf8_lossy(&output.stdout);
+        // Guard against an empty stdout trivially passing the exclusion check below
+        assert!(stdout.contains("\"bomFormat\": \"CycloneDX\""));
         assert!(!stdout.contains("\"name\": \"certifi\""));
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("Loaded config from:"));

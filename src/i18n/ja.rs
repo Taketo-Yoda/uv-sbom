@@ -70,6 +70,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_config_invalid_unknown_license_handling: "設定が不正です: license_policy.unknown は warn, deny, allow のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_format: "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_severity_threshold: "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"{}\"",
+    error_config_invalid_lang: "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"{}\"",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 uv.lockファイルを読み込み中: {}",
@@ -122,13 +123,17 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     progress_baseline_updated: "📋 脆弱性ベースラインを更新しました: {}（{}件）",
     footnote_baseline_suppressed: "_注: ベースラインにより {} 件の既知の検出結果が抑制されています。_",
     progress_fetching_abandoned: "🔍 パッケージのメンテナンス情報を取得中...",
-    progress_abandoned_found: "✅ 廃止パッケージチェック完了: {}件廃止（直接: {}件、間接: {}件）、閾値: {}日",
-    progress_abandoned_none: "✅ 廃止パッケージチェック完了: {}日以上更新のないパッケージはありません",
+    progress_abandoned_found: "✅ 放置パッケージチェック完了: {}件放置（直接: {}件、間接: {}件）、しきい値: {}日",
+    progress_abandoned_none: "✅ 放置パッケージチェック完了: {}日以上更新のないパッケージはありません",
     progress_excluded_groups: "🚫 依存関係グループから{}個のパッケージを除外: {}",
     progress_packages_excluded: "🚫 フィルターにより{}個のパッケージを除外",
     progress_fetching_python_compat: "🔍 Pythonバージョン互換性を確認中...",
     progress_python_compat_found: "✅ Python互換性チェック完了: {}件のパッケージがPython {}と互換性がありません（直接: {}件、間接: {}件）",
     progress_python_compat_none: "✅ Python互換性チェック完了: すべてのパッケージがPython {}と互換性があります",
+    warn_yanked_fetch_failed: "⚠️  警告: {}のyankedステータス取得に失敗: {}",
+    progress_fetching_yanked: "🔍 yankedパッケージバージョンを確認中...",
+    progress_yanked_found: "✅ yankedチェック完了: {}件のパッケージがyanked（直接: {}件、間接: {}件）",
+    progress_yanked_none: "✅ yankedチェック完了: yankedパッケージはありません",
 
     // Section description paragraphs
     desc_sbom_report: "このプロジェクトに含まれるすべてのソフトウェアコンポーネントとライブラリの一覧です。",
@@ -145,7 +150,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
 
     // Vulnerability count templates
     // JA uses 4 placeholders in order: vuln_count, vuln_unit, pkg_count, pkg_unit
-    warn_no_vuln_above_threshold: "### ⚠️警告 閾値を超える脆弱性は見つかりませんでした。",
+    warn_no_vuln_above_threshold: "### ⚠️警告 しきい値を超える脆弱性は見つかりませんでした。",
     warn_vuln_found: "### ⚠️警告 {}{}が{}{}で見つかりました。",
     info_vuln_found: "### ℹ️情報 {}{}が{}{}で見つかりました。",
 
@@ -205,6 +210,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     workspace_aggregate_total_cves: "対応が必要なCVE合計: {}",
     workspace_aggregate_license_violations: "ライセンスポリシー違反があるメンバー: {}",
     workspace_aggregate_abandoned: "メンテナンス停止パッケージがあるメンバー: {}",
+    workspace_aggregate_yanked: "取り下げ済みパッケージがあるメンバー: {}",
     workspace_aggregate_non_pypi: "非PyPIパッケージがあるメンバー: {}",
     workspace_aggregate_python_incompatible: "Python非互換パッケージがあるメンバー: {}",
     workspace_aggregate_none: "なし",
@@ -231,11 +237,11 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     overall_no_issues: "**総合判定: 問題なし** ✅",
 
     // Abandoned packages section
-    section_abandoned_packages: "## 廃止パッケージ",
-    desc_abandoned_packages: "設定された非アクティブ閾値を超えて更新されていないパッケージです。メンテナンスが停止しているプロジェクトは未修正の脆弱性を含む可能性があり、長期的な保守リスクとなります。",
-    label_abandoned_packages: "廃止パッケージ",
-    label_abandoned_check_skipped: "_廃止パッケージチェックはスキップされました。_",
-    label_no_abandoned_packages: "廃止パッケージは検出されませんでした。",
+    section_abandoned_packages: "## 放置パッケージ",
+    desc_abandoned_packages: "設定された非アクティブしきい値を超えて更新されていないパッケージです。メンテナンスが停止しているプロジェクトは未修正の脆弱性を含む可能性があり、長期的な保守リスクとなります。",
+    label_abandoned_packages: "放置パッケージ",
+    label_abandoned_check_skipped: "_放置パッケージチェックはスキップされました。_",
+    label_no_abandoned_packages: "放置パッケージは検出されませんでした。",
     col_last_release: "最終リリース",
     col_days_inactive: "非アクティブ日数",
     col_type: "種別",
@@ -253,6 +259,15 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     summary_python_compat_issues: "{}個のパッケージがターゲットPythonバージョンと非互換です（直接依存 {}件、間接依存 {}件）。",
     label_python_compat_all_clear: "すべてのパッケージがターゲットPythonバージョンと互換性があります。",
     col_requires_python: "Requires-Python",
+
+    // Yanked packages section
+    section_yanked_packages: "## 取り下げ済みパッケージ",
+    desc_yanked_packages: "ロックされたバージョンがPyPIから取り下げられたパッケージです。取り下げは通常、重大なバグ、セキュリティ上の問題、または誤った公開を示しています。取り下げられていないバージョンに更新してください。",
+    label_yanked_packages: "取り下げ済みパッケージ",
+    label_yanked_check_skipped: "_取り下げ済みパッケージチェックはスキップされました。_",
+    label_no_yanked_packages: "取り下げ済みパッケージは検出されませんでした。",
+    col_yanked_reason: "理由",
+    label_yanked_no_reason: "（理由なし）",
 
     // Dependency explanation section
     section_explain: "## 依存関係の説明",
@@ -305,9 +320,9 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     incident_section_patch_status: "### 2. パッチ状況",
     incident_section_next_action: "### 3. 次のアクション",
     incident_verdict_not_affected: "影響なし",
-    incident_verdict_fix_released: "影響あり — 修正版リリース済み",
-    incident_verdict_fix_unreleased: "影響あり — 修正版未リリース",
-    incident_verdict_no_fix: "影響あり — 修正版なし",
+    incident_verdict_fix_released: "影響あり — 修正バージョンリリース済み",
+    incident_verdict_fix_unreleased: "影響あり — 修正バージョン未リリース",
+    incident_verdict_no_fix: "影響あり — 修正バージョンなし",
     incident_dependency_direct: "直接依存",
     incident_dependency_transitive: "間接依存",
     incident_paths_label: "依存経路:",
@@ -325,7 +340,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     incident_action_not_verified: "⚠️ 未検証（uv を利用できません）— 実行前に確認してください:",
     incident_guidance_resolution_blocked: "**{}** を {} へ更新できませんでした。制約を保持している可能性が高い直接依存: {}。`uv-sbom --suggest-fix` で互換性のある更新を確認してください。",
     incident_guidance_direct_pin_blocks_upgrade: "**{}** を {} へ更新できませんでした。プロジェクトの直接依存のため、`pyproject.toml` のバージョン指定が {} を許容していない可能性があります。`>={}` を許容するよう指定を緩めてから、`uv lock --upgrade-package {}` と `uv sync` を実行してください。",
-    incident_guidance_no_released_fix: "**{}** の修正版はまだリリースされていません。",
+    incident_guidance_no_released_fix: "**{}** の修正バージョンはまだリリースされていません。",
     incident_guidance_simulation_error: "**{}** の {} への更新を検証できませんでした: {}",
     incident_status_not_from_pypi: "PyPI 以外のソース — リリース状況は未確認",
     incident_guidance_release_lookup_failed: "**{}** {} のリリース状況を確認できませんでした: {}。更新前に PyPI を手動で確認してください。",
@@ -544,6 +559,10 @@ mod tests {
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),
             "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"HIHG\""
         );
+        assert_eq!(
+            Messages::format(msgs.error_config_invalid_lang, &["fr"]),
+            "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"fr\""
+        );
     }
 
     #[test]
@@ -557,7 +576,7 @@ mod tests {
         assert_eq!(msgs.label_no_transitive_deps, "*間接依存パッケージなし*");
         assert_eq!(
             msgs.warn_no_vuln_above_threshold,
-            "### ⚠️警告 閾値を超える脆弱性は見つかりませんでした。"
+            "### ⚠️警告 しきい値を超える脆弱性は見つかりませんでした。"
         );
         assert_eq!(
             msgs.warn_malicious_found,
@@ -809,15 +828,15 @@ mod tests {
     #[test]
     fn test_messages_abandoned_section_ja() {
         let msgs = Messages::for_locale(Locale::Ja);
-        assert_eq!(msgs.section_abandoned_packages, "## 廃止パッケージ");
-        assert_eq!(msgs.label_abandoned_packages, "廃止パッケージ");
+        assert_eq!(msgs.section_abandoned_packages, "## 放置パッケージ");
+        assert_eq!(msgs.label_abandoned_packages, "放置パッケージ");
         assert_eq!(
             msgs.label_abandoned_check_skipped,
-            "_廃止パッケージチェックはスキップされました。_"
+            "_放置パッケージチェックはスキップされました。_"
         );
         assert_eq!(
             msgs.label_no_abandoned_packages,
-            "廃止パッケージは検出されませんでした。"
+            "放置パッケージは検出されませんでした。"
         );
         assert_eq!(msgs.col_last_release, "最終リリース");
         assert_eq!(msgs.col_days_inactive, "非アクティブ日数");

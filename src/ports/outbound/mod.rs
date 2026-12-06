@@ -6,7 +6,6 @@ pub mod advisory_repository;
 pub mod baseline_repository;
 pub mod diff_lockfile_reader;
 pub mod exploitability_repository;
-pub mod formatter;
 pub mod license_repository;
 pub mod lockfile_reader;
 pub mod maintenance_repository;
@@ -17,6 +16,7 @@ pub mod python_compatibility_repository;
 pub mod release_repository;
 pub mod vulnerability_repository;
 pub mod workspace_reader;
+pub mod yanked_status_repository;
 
 // `EnrichedPackage`, `UvLockSimulator` / `SimulationResult` are defined in
 // `crate::sbom_generation::domain`, not here: `ResolutionAnalyzer` consumes
@@ -32,7 +32,6 @@ pub use advisory_repository::AdvisoryRepository;
 pub use baseline_repository::BaselineRepository;
 pub use diff_lockfile_reader::{DiffLockfileReader, DiffSource};
 pub use exploitability_repository::ExploitabilityRepository;
-pub use formatter::SbomFormatter;
 pub use license_repository::{LicenseRepository, PyPiMetadata};
 pub use lockfile_reader::{
     GroupRoots, LockfileParseResult, LockfileReader, PackageSourceKind, PackageSourceMap,
@@ -51,3 +50,5 @@ pub use vulnerability_repository::VulnerabilityRepository;
 // Note: Will be used in a subsequent subtask for workspace detection
 #[allow(unused_imports)]
 pub use workspace_reader::{WorkspaceMember, WorkspaceReader};
+#[allow(unused_imports)]
+pub use yanked_status_repository::{YankedStatus, YankedStatusRepository};

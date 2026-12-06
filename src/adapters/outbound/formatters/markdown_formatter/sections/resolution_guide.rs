@@ -151,12 +151,12 @@ pub(in super::super) fn render(
 
 #[cfg(test)]
 mod tests {
+    use crate::application::ports::SbomFormatter;
     use crate::application::read_models::{
         ComponentView, IntroducedByView, LicenseView, ResolutionEntryView, ResolutionGuideView,
         SbomMetadataView, SbomReadModel, SeverityView, UpgradeEntryView, UpgradeRecommendationView,
     };
     use crate::i18n::{Locale, Messages};
-    use crate::ports::outbound::SbomFormatter;
 
     fn create_test_read_model() -> SbomReadModel {
         SbomReadModel {
@@ -203,6 +203,7 @@ mod tests {
             abandoned_packages: None,
             non_pypi_packages: None,
             python_compatibility: None,
+            yanked_packages: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,

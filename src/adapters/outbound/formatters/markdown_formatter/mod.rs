@@ -4,9 +4,9 @@ mod sections;
 pub(super) mod table;
 mod vuln_render;
 
+use crate::application::ports::SbomFormatter;
 use crate::application::read_models::SbomReadModel;
 use crate::i18n::{Locale, Messages};
-use crate::ports::outbound::SbomFormatter;
 use crate::shared::Result;
 use std::collections::HashSet;
 
@@ -48,15 +48,7 @@ impl Default for MarkdownFormatter {
 impl MarkdownFormatter {
     /// Renders the three always-present sections in fixed order: summary, header, components.
     fn render_required_sections(&self, output: &mut String, model: &SbomReadModel) {
-        sections::summary::render(
-            self.messages,
-            output,
-            &model.components,
-            model.vulnerabilities.as_ref(),
-            model.license_compliance.as_ref(),
-            model.abandoned_packages.as_ref(),
-            &model.applied_group_filter,
-        );
+        sections::summary::render(self.messages, output, model);
         sections::header::render(self.messages, output);
         sections::components::render(
             self.messages,
@@ -100,6 +92,9 @@ impl MarkdownFormatter {
         }
         if let Some(report) = &model.abandoned_packages {
             sections::abandoned_packages::render(self.messages, output, report);
+        }
+        if let Some(report) = &model.yanked_packages {
+            sections::yanked_packages::render(self.messages, output, report);
         }
         if let Some(report) = &model.non_pypi_packages {
             if !report.is_empty() {
@@ -189,6 +184,7 @@ mod tests {
                 abandoned_packages: None,
                 non_pypi_packages: None,
                 python_compatibility: None,
+                yanked_packages: None,
                 explain_view: None,
                 dependency_tree: None,
                 baseline_suppressed_count: 0,

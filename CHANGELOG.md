@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-06
+
+### Added
+- **`--check-yanked` / `check_yanked`: report locked versions that were yanked on PyPI** — lists each yanked package with version, direct/transitive status, and the maintainer's reason; exits 1 when any are found (#1157, #957)
+- **`lang` config key for persistent output language setting** — set `lang: ja` in `uv-sbom.config.yml` to avoid passing `--lang ja` on every invocation; CLI `--lang` still takes precedence over the config value (#1188)
+
+### Changed
+- **CVSS v3 scores are now computed with the RustSec `cvss` crate per the FIRST specification** — v3.0 and v3.1 vectors use the same specification-conformant implementation as v4.0, including the version-specific rounding (v3.1's integer-based `Roundup`). Some scores could differ by 0.1 from earlier releases where the previous implementation's float rounding deviated from the spec; an exhaustive comparison over every v3.0/v3.1 Base vector found no such case. Parsing is now as strict as for v4.0: lowercase metrics are accepted, and a vector with an unknown, duplicate, or malformed metric is no longer scored, so the next severity source is used instead (#960)
+- **Japanese CLI output (`--lang ja`) now uses the same terms as the Japanese documentation** — 「閾値」→「しきい値」, 「修正版」→「修正バージョン」, and 「廃止パッケージ」→「放置パッケージ」 in progress messages, report sections, and incident verdicts. Scripts that match the old Japanese strings need updating (#1184)
+
 ## [4.1.0] - 2026-11-21
 
 ### Added

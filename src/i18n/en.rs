@@ -70,6 +70,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_invalid_unknown_license_handling: "Invalid config: license_policy.unknown must be one of: warn, deny, allow. Got: \"{}\"",
     error_config_invalid_format: "Invalid config: format must be one of: json, markdown. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
+    error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 Loading uv.lock file from: {}",
@@ -129,6 +130,10 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     progress_fetching_python_compat: "🔍 Checking Python version compatibility...",
     progress_python_compat_found: "✅ Python compatibility check complete: {} package(s) incompatible with Python {} ({} direct, {} transitive)",
     progress_python_compat_none: "✅ Python compatibility check complete: All packages compatible with Python {}",
+    warn_yanked_fetch_failed: "⚠️  Warning: Failed to fetch yanked status for {}: {}",
+    progress_fetching_yanked: "🔍 Checking for yanked package versions...",
+    progress_yanked_found: "✅ Yanked check complete: {} package(s) yanked ({} direct, {} transitive)",
+    progress_yanked_none: "✅ Yanked check complete: No yanked packages found",
 
     // Section description paragraphs
     desc_sbom_report: "A comprehensive list of all software components and libraries included in this project.",
@@ -202,6 +207,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     workspace_aggregate_total_cves: "Total actionable CVEs: {}",
     workspace_aggregate_license_violations: "Members with license policy violations: {}",
     workspace_aggregate_abandoned: "Members with abandoned packages: {}",
+    workspace_aggregate_yanked: "Members with yanked packages: {}",
     workspace_aggregate_non_pypi: "Members with non-PyPI packages: {}",
     workspace_aggregate_python_incompatible: "Members with Python-incompatible packages: {}",
     workspace_aggregate_none: "none",
@@ -250,6 +256,15 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     summary_python_compat_issues: "{} package(s) incompatible with the target Python version ({} direct, {} transitive).",
     label_python_compat_all_clear: "All packages are compatible with the target Python version.",
     col_requires_python: "Requires-Python",
+
+    // Yanked packages section
+    section_yanked_packages: "## Yanked Packages",
+    desc_yanked_packages: "Packages whose locked versions have been yanked from PyPI. Yanked releases typically indicate critical bugs, security issues, or accidental publishes. Update to a non-yanked version.",
+    label_yanked_packages: "Yanked packages",
+    label_yanked_check_skipped: "_Yanked package check skipped._",
+    label_no_yanked_packages: "No yanked packages detected.",
+    col_yanked_reason: "Reason",
+    label_yanked_no_reason: "(no reason given)",
 
     // Dependency explanation section
     section_explain: "## Dependency Explanation",
@@ -534,6 +549,10 @@ mod tests {
         assert_eq!(
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),
             "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"HIHG\""
+        );
+        assert_eq!(
+            Messages::format(msgs.error_config_invalid_lang, &["fr"]),
+            "Invalid config: lang must be one of: en, ja. Got: \"fr\""
         );
     }
 

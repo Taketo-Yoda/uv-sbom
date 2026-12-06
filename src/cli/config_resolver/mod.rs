@@ -7,11 +7,12 @@ use crate::application::dto::OutputFormat;
 use crate::sbom_generation::domain::license_policy::LicensePolicy;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::shared::Result;
+pub(crate) use field_resolvers::resolve_lang;
 use field_resolvers::{
     resolve_abandoned_threshold_days, resolve_baseline_file, resolve_check_cve,
     resolve_cvss_threshold, resolve_exclude_groups, resolve_flag, resolve_format,
     resolve_severity_threshold, resolve_target_python, validate_config_format,
-    validate_config_severity_threshold,
+    validate_config_lang, validate_config_severity_threshold,
 };
 use license_policy_resolver::resolve_license_policy;
 use list_merge::{merge_ignore_cves, merge_string_lists};
@@ -35,6 +36,7 @@ pub struct MergedConfig {
     pub suggest_fix: bool,
     pub check_abandoned: bool,
     pub abandoned_threshold_days: u64,
+    pub check_yanked: bool,
     pub check_non_pypi: bool,
     /// Whether to enrich CVE results with EPSS scores and CISA KEV status.
     pub check_exploitability: bool,
@@ -70,6 +72,7 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     // preserving the original error priority order.
     validate_config_format(cfg.and_then(|c| c.format.as_deref()))?;
     validate_config_severity_threshold(cfg.and_then(|c| c.severity_threshold.as_deref()))?;
+    validate_config_lang(cfg.and_then(|c| c.lang.as_deref()))?;
 
     let target_python = resolve_target_python(
         args.target_python.as_ref(),
@@ -108,6 +111,7 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     );
     let suggest_fix = resolve_flag(args.suggest_fix, cfg.and_then(|c| c.suggest_fix));
     let check_abandoned = resolve_flag(args.check_abandoned, cfg.and_then(|c| c.check_abandoned));
+    let check_yanked = resolve_flag(args.check_yanked, cfg.and_then(|c| c.check_yanked));
     let check_non_pypi = resolve_flag(args.check_non_pypi, cfg.and_then(|c| c.check_non_pypi));
     let check_exploitability = resolve_flag(
         args.check_exploitability,
@@ -138,6 +142,7 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         suggest_fix,
         check_abandoned,
         abandoned_threshold_days,
+        check_yanked,
         check_non_pypi,
         check_exploitability,
         exclude_groups,
@@ -366,6 +371,34 @@ mod tests {
             config_err,
             uv_sbom::config::ConfigError::InvalidSeverityThreshold { value } if value == "HIHG"
         ));
+    }
+
+    #[test]
+    fn test_merge_config_rejects_invalid_config_lang() {
+        let args = Args::parse_from(["uv-sbom"]);
+        let config = Some(ConfigFile {
+            lang: Some("fr".to_string()),
+            ..Default::default()
+        });
+        let result = merge_config(&args, &config);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        assert!(matches!(
+            config_err,
+            uv_sbom::config::ConfigError::InvalidLang { value } if value == "fr"
+        ));
+    }
+
+    #[test]
+    fn test_merge_config_accepts_valid_config_lang() {
+        let args = Args::parse_from(["uv-sbom"]);
+        let config = Some(ConfigFile {
+            lang: Some("ja".to_string()),
+            ..Default::default()
+        });
+        let result = merge_config(&args, &config);
+        assert!(result.is_ok());
     }
 
     // --- early-return branch (no config file) coverage for fields not yet exercised ---

@@ -111,6 +111,7 @@ pub struct Messages {
     pub error_config_invalid_unknown_license_handling: &'static str,
     pub error_config_invalid_format: &'static str,
     pub error_config_invalid_severity_threshold: &'static str,
+    pub error_config_invalid_lang: &'static str,
 
     // Progress messages (use case layer)
     pub progress_loading_lockfile: &'static str,
@@ -169,6 +170,11 @@ pub struct Messages {
     pub progress_fetching_python_compat: &'static str,
     pub progress_python_compat_found: &'static str,
     pub progress_python_compat_none: &'static str,
+    #[allow(dead_code)] // WIRE(#1157): remove when CLI wires per-package fetch-failure warnings
+    pub warn_yanked_fetch_failed: &'static str,
+    pub progress_fetching_yanked: &'static str,
+    pub progress_yanked_found: &'static str,
+    pub progress_yanked_none: &'static str,
 
     // Section description paragraphs
     pub desc_sbom_report: &'static str,
@@ -243,6 +249,7 @@ pub struct Messages {
     pub workspace_aggregate_total_cves: &'static str,
     pub workspace_aggregate_license_violations: &'static str,
     pub workspace_aggregate_abandoned: &'static str,
+    pub workspace_aggregate_yanked: &'static str,
     pub workspace_aggregate_non_pypi: &'static str,
     pub workspace_aggregate_python_incompatible: &'static str,
     pub workspace_aggregate_none: &'static str,
@@ -291,6 +298,15 @@ pub struct Messages {
     pub summary_python_compat_issues: &'static str,
     pub label_python_compat_all_clear: &'static str,
     pub col_requires_python: &'static str,
+
+    // Yanked packages section
+    pub section_yanked_packages: &'static str,
+    pub desc_yanked_packages: &'static str,
+    pub label_yanked_packages: &'static str,
+    pub label_yanked_check_skipped: &'static str,
+    pub label_no_yanked_packages: &'static str,
+    pub col_yanked_reason: &'static str,
+    pub label_yanked_no_reason: &'static str,
 
     // Dependency explanation section
     pub section_explain: &'static str,
@@ -517,6 +533,11 @@ mod tests {
                 JA_MESSAGES.error_config_invalid_severity_threshold,
                 1,
             ),
+            (
+                EN_MESSAGES.error_config_invalid_lang,
+                JA_MESSAGES.error_config_invalid_lang,
+                1,
+            ),
         ];
         for (en, ja, expected_count) in pairs {
             let en_count = en.matches("{}").count();
@@ -613,6 +634,7 @@ mod tests {
             error_config_invalid_unknown_license_handling,
             error_config_invalid_format,
             error_config_invalid_severity_threshold,
+            error_config_invalid_lang,
             progress_loading_lockfile,
             progress_detected_packages,
             progress_parsing_deps,
@@ -661,6 +683,10 @@ mod tests {
             progress_fetching_python_compat,
             progress_python_compat_found,
             progress_python_compat_none,
+            warn_yanked_fetch_failed,
+            progress_fetching_yanked,
+            progress_yanked_found,
+            progress_yanked_none,
             desc_sbom_report,
             desc_direct_deps,
             desc_transitive_deps,
@@ -708,6 +734,7 @@ mod tests {
             workspace_aggregate_total_cves,
             workspace_aggregate_license_violations,
             workspace_aggregate_abandoned,
+            workspace_aggregate_yanked,
             workspace_aggregate_non_pypi,
             workspace_aggregate_python_incompatible,
             workspace_aggregate_none,
@@ -748,6 +775,13 @@ mod tests {
             summary_python_compat_issues,
             label_python_compat_all_clear,
             col_requires_python,
+            section_yanked_packages,
+            desc_yanked_packages,
+            label_yanked_packages,
+            label_yanked_check_skipped,
+            label_no_yanked_packages,
+            col_yanked_reason,
+            label_yanked_no_reason,
             section_explain,
             summary_explain_paths,
             summary_explain_direct,

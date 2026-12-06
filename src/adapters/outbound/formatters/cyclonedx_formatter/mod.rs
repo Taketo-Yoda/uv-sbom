@@ -2,8 +2,8 @@ mod builders;
 mod schema;
 use schema::*;
 
+use crate::application::ports::SbomFormatter;
 use crate::application::read_models::SbomReadModel;
-use crate::ports::outbound::SbomFormatter;
 use crate::shared::Result;
 
 /// CycloneDxFormatter adapter for generating CycloneDX 1.6 JSON format
@@ -103,6 +103,7 @@ mod tests {
             abandoned_packages: None,
             non_pypi_packages: None,
             python_compatibility: None,
+            yanked_packages: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,

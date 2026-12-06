@@ -28,7 +28,7 @@
 //! let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::default());
 //!
 //! // Create use case
-//! let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
+//! let use_case: GenerateSbomUseCase<_, _, _, _, (), (), (), (), (), ()> = GenerateSbomUseCase::new(
 //!     lockfile_reader,
 //!     project_config_reader,
 //!     license_repository,
@@ -38,6 +38,7 @@
 //!     None, // No Python compatibility checking in this example
 //!     None, // No upgrade simulation in this example
 //!     None, // No exploitability enrichment in this example
+//!     None, // No yanked-package checking in this example
 //!     uv_sbom::i18n::Locale::default(),
 //! );
 //!
@@ -59,6 +60,7 @@
 //!     None, // No abandoned-package report in this example
 //!     None, // No non-PyPI packages report in this example
 //!     None, // No Python compatibility report in this example
+//!     None, // No yanked packages report in this example
 //!     None, // No explain view in this example
 //!     None, // No dependency tree in this example
 //!     0, // No baseline suppression in this example
@@ -82,6 +84,9 @@ pub mod shared;
 /// Prelude module for convenient imports
 pub mod prelude {
     pub use crate::adapters::outbound::console::StderrProgressReporter;
+    pub use crate::adapters::outbound::factories::{
+        FormatterFactory, PresenterFactory, PresenterType,
+    };
     pub use crate::adapters::outbound::filesystem::{
         FileSystemReader, FileSystemWriter, StdoutPresenter,
     };
@@ -90,11 +95,11 @@ pub mod prelude {
     pub use crate::application::dto::{
         OutputFormat, SbomRequest, SbomRequestBuilder, SbomResponse,
     };
-    pub use crate::application::factories::{FormatterFactory, PresenterFactory, PresenterType};
+    pub use crate::application::ports::SbomFormatter;
     pub use crate::application::use_cases::GenerateSbomUseCase;
     pub use crate::ports::outbound::{
         GroupRoots, LicenseRepository, LockfileParseResult, LockfileReader, OutputPresenter,
-        PackageSourceKind, PackageSourceMap, ProgressReporter, ProjectConfigReader, SbomFormatter,
+        PackageSourceKind, PackageSourceMap, ProgressReporter, ProjectConfigReader,
     };
     pub use crate::sbom_generation::domain::{
         DependencyGraph, LicenseInfo, Package, PackageName, SbomMetadata,
