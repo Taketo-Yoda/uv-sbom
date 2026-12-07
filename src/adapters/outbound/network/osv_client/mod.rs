@@ -1,10 +1,12 @@
+mod advisory_mapping;
 mod cvss;
 mod dto;
 
 use self::cvss::{parse_cvss_score, parse_severity_string};
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::{AdvisoryRepository, ProgressCallback, VulnerabilityRepository};
-use crate::sbom_generation::domain::advisory::{Advisory, AffectedPackage, AffectedRange};
+use crate::sbom_generation::domain::advisory::Advisory;
+use crate::sbom_generation::domain::services::advisory_range_matcher::AdvisoryRangeMatcher;
 use crate::sbom_generation::domain::vulnerability::{
     CvssScore, PackageVulnerabilities, Severity, Vulnerability,
 };
@@ -12,10 +14,7 @@ use crate::sbom_generation::domain::Package;
 use crate::shared::response_size_guard;
 use crate::shared::Result;
 use async_trait::async_trait;
-use dto::{
-    OsvAffected, OsvBatchQuery, OsvBatchResponse, OsvEvent, OsvPackage, OsvQuery, OsvResult,
-    OsvVulnerability,
-};
+use dto::{OsvBatchQuery, OsvBatchResponse, OsvPackage, OsvQuery, OsvResult, OsvVulnerability};
 use reqwest::{Client, StatusCode};
 use std::time::Duration;
 
@@ -48,10 +47,6 @@ impl OsvClient {
     const RATE_LIMIT_MS: u64 = 100; // 10 req/sec
     const MAX_BATCH_SIZE: usize = 100; // OSV API limit
     const MAX_RESPONSE_BYTES: usize = 10 * 1024 * 1024; // 10 MB — well above any realistic OSV API response
-    /// OSV's spelling of the PyPI ecosystem in `affected[].package.ecosystem`.
-    const ECOSYSTEM_PYPI: &'static str = "PyPI";
-    /// The only range type evaluated by `--incident` (GIT/SEMVER are dropped).
-    const RANGE_TYPE_ECOSYSTEM: &'static str = "ECOSYSTEM";
 
     /// Creates a new OSV API client with default configuration
     pub fn new(locale: Locale) -> Result<Self> {
@@ -209,18 +204,28 @@ impl OsvClient {
     }
 
     /// Converts a single OSV vulnerability to domain model
-    fn convert_to_vulnerability(&self, osv_vuln: &OsvVulnerability) -> Result<Vulnerability> {
+    ///
+    /// The fixed version is selected for the locked `package` with the same
+    /// rule as `--incident` mode (`AdvisoryRangeMatcher`): only PyPI
+    /// `ECOSYSTEM` ranges that contain the locked version are considered, and
+    /// the smallest `fixed` above it wins. GIT commit SHAs and other release
+    /// lines' backport fixes are therefore never reported (#1218). When no
+    /// such range carries a fix, the fixed version is `None`; the
+    /// vulnerability itself is still reported, since OSV's batch query
+    /// already decided it applies.
+    fn convert_to_vulnerability(
+        &self,
+        osv_vuln: &OsvVulnerability,
+        package: &Package,
+    ) -> Result<Vulnerability> {
         let (cvss_score, severity) = Self::compute_severity(osv_vuln);
 
-        // Extract fixed version
-        let fixed_version = osv_vuln.affected.as_ref().and_then(|affected| {
-            affected.iter().find_map(|a| {
-                a.ranges
-                    .as_ref()?
-                    .iter()
-                    .find_map(|r| r.events.iter().find_map(|e| e.fixed.clone()))
-            })
-        });
+        let fixed_version = AdvisoryRangeMatcher::match_package(
+            &Self::to_advisory(osv_vuln),
+            package.name(),
+            package.version(),
+        )
+        .and_then(|matched| matched.fixed_version);
 
         Vulnerability::new(
             osv_vuln.id.clone(),
@@ -232,91 +237,28 @@ impl OsvClient {
         )
     }
 
-    /// Maps an OSV record to the domain `Advisory` used by `--incident` mode.
+    /// Maps an OSV record to the domain `Advisory`.
     ///
-    /// Keeps only `affected` entries whose ecosystem is exactly `"PyPI"` (the
-    /// spelling OSV uses for every PyPI record) and, within them, only
-    /// `ECOSYSTEM` ranges. CVE-sourced records carry no `package` and only GIT
-    /// ranges, so they map to an advisory with no affected packages but with
-    /// their aliases intact. Package names are kept as published; PEP 503
-    /// normalization is the domain matcher's job.
-    fn to_advisory(osv_vuln: OsvVulnerability) -> Advisory {
-        let severity = match Self::compute_severity(&osv_vuln).1 {
+    /// Shared by `--incident` mode ([`AdvisoryRepository::fetch_advisory`])
+    /// and the batch CVE path ([`Self::convert_to_vulnerability`], #1218), so
+    /// a change to the range filtering in [`advisory_mapping`] affects both.
+    /// CVE-sourced records carry no `package` and only GIT ranges, so they
+    /// map to an advisory with no affected packages but with their aliases
+    /// intact.
+    fn to_advisory(osv_vuln: &OsvVulnerability) -> Advisory {
+        let severity = match Self::compute_severity(osv_vuln).1 {
             Severity::None => None,
             s => Some(s),
         };
-        let affected = osv_vuln
-            .affected
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(Self::to_affected_package)
-            .collect();
+        let affected = advisory_mapping::to_affected_packages(osv_vuln);
 
         Advisory {
-            id: osv_vuln.id,
-            aliases: osv_vuln.aliases,
-            summary: osv_vuln.summary,
+            id: osv_vuln.id.clone(),
+            aliases: osv_vuln.aliases.clone(),
+            summary: osv_vuln.summary.clone(),
             severity,
             affected,
         }
-    }
-
-    /// Maps one `affected` entry, or `None` when it has no `package` (CVE-sourced
-    /// records) or belongs to an ecosystem other than PyPI.
-    fn to_affected_package(affected: OsvAffected) -> Option<AffectedPackage> {
-        let package = affected.package?;
-        if package.ecosystem != Self::ECOSYSTEM_PYPI {
-            return None;
-        }
-        let ranges = affected
-            .ranges
-            .unwrap_or_default()
-            .iter()
-            .filter(|r| r.range_type == Self::RANGE_TYPE_ECOSYSTEM)
-            .flat_map(|r| Self::fold_events(&r.events))
-            .collect();
-
-        Some(AffectedPackage {
-            name: package.name,
-            ranges,
-            versions: affected.versions,
-        })
-    }
-
-    /// Folds one OSV range's events into flattened intervals, in event order.
-    ///
-    /// An `introduced` opens an interval; the next `fixed` or `last_affected`
-    /// closes it. An interval still open at the end is emitted with no upper
-    /// bound. A closer with nothing open is emitted with `introduced: None`
-    /// ("from the beginning"). A second `introduced` while one is open emits
-    /// the first as unbounded — over-reporting is the safe direction here.
-    /// Other event kinds (e.g. `limit`) are ignored.
-    fn fold_events(events: &[OsvEvent]) -> Vec<AffectedRange> {
-        let unbounded = |introduced| AffectedRange {
-            introduced,
-            fixed: None,
-            last_affected: None,
-        };
-        let mut ranges = Vec::new();
-        let mut open: Option<Option<String>> = None;
-
-        for event in events {
-            if let Some(introduced) = &event.introduced {
-                if let Some(prev) = open.replace(Some(introduced.clone())) {
-                    ranges.push(unbounded(prev));
-                }
-            } else if event.fixed.is_some() || event.last_affected.is_some() {
-                ranges.push(AffectedRange {
-                    introduced: open.take().flatten(),
-                    fixed: event.fixed.clone(),
-                    last_affected: event.last_affected.clone(),
-                });
-            }
-        }
-        if let Some(prev) = open {
-            ranges.push(unbounded(prev));
-        }
-        ranges
     }
 }
 
@@ -331,7 +273,7 @@ impl AdvisoryRepository for OsvClient {
         Ok(self
             .fetch_vulnerability_details_opt(&encoded)
             .await?
-            .map(Self::to_advisory))
+            .map(|osv_vuln| Self::to_advisory(&osv_vuln)))
     }
 }
 
@@ -387,7 +329,7 @@ impl VulnerabilityRepository for OsvClient {
                 // Fetch detailed vulnerability information (async)
                 match self.fetch_vulnerability_details(&osv_vuln.id).await {
                     Ok(detailed_vuln) => {
-                        if let Ok(vuln) = self.convert_to_vulnerability(&detailed_vuln) {
+                        if let Ok(vuln) = self.convert_to_vulnerability(&detailed_vuln, &package) {
                             vulnerabilities.push(vuln);
                         }
                     }
@@ -423,6 +365,7 @@ impl VulnerabilityRepository for OsvClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sbom_generation::domain::advisory::AffectedRange;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -684,11 +627,115 @@ mod tests {
     const V4_CRITICAL: &str = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N";
 
     fn convert(osv_json: serde_json::Value) -> Vulnerability {
+        convert_for(osv_json, "pkg", "1.0")
+    }
+
+    fn convert_for(osv_json: serde_json::Value, name: &str, version: &str) -> Vulnerability {
         let osv_vuln: OsvVulnerability = serde_json::from_value(osv_json).unwrap();
+        let package = Package::new(name.to_string(), version.to_string()).unwrap();
         OsvClient::new(Locale::En)
             .unwrap()
-            .convert_to_vulnerability(&osv_vuln)
+            .convert_to_vulnerability(&osv_vuln, &package)
             .unwrap()
+    }
+
+    // ---- Fixed-version selection in the batch path (#1218) ----
+
+    fn pypi_affected(name: &str, ranges: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "package": { "name": name, "ecosystem": "PyPI" },
+            "ranges": ranges
+        })
+    }
+
+    #[test]
+    fn test_convert_git_range_first_yields_ecosystem_fixed_version() {
+        // Shaped like certifi PYSEC-2024-230: the GIT range is listed first.
+        let vuln = convert_for(
+            serde_json::json!({
+                "id": "PYSEC-2024-230",
+                "affected": [pypi_affected("certifi", serde_json::json!([
+                    { "type": "GIT", "repo": "https://github.com/certifi/python-certifi",
+                      "events": [ { "introduced": "0" }, { "fixed": "bd8153872e9c6fc98f4023df9c2deaffea2fa463" } ] },
+                    { "type": "ECOSYSTEM",
+                      "events": [ { "introduced": "0" }, { "fixed": "2024.7.4" } ] }
+                ]))]
+            }),
+            "certifi",
+            "2023.7.22",
+        );
+        assert_eq!(vuln.fixed_version(), Some("2024.7.4"));
+    }
+
+    #[test]
+    fn test_convert_multi_range_backport_selects_fix_of_matching_range() {
+        // Shaped like urllib3 GHSA-34jh-p97f-mpxf: the 1.x backport range is listed first.
+        let advisory = serde_json::json!({
+            "id": "GHSA-34jh-p97f-mpxf",
+            "affected": [pypi_affected("urllib3", serde_json::json!([
+                { "type": "ECOSYSTEM", "events": [ { "introduced": "0" }, { "fixed": "1.26.19" } ] },
+                { "type": "ECOSYSTEM", "events": [ { "introduced": "2.0.0" }, { "fixed": "2.2.2" } ] }
+            ]))]
+        });
+        assert_eq!(
+            convert_for(advisory.clone(), "urllib3", "2.0.4").fixed_version(),
+            Some("2.2.2")
+        );
+        assert_eq!(
+            convert_for(advisory, "urllib3", "1.26.18").fixed_version(),
+            Some("1.26.19")
+        );
+    }
+
+    #[test]
+    fn test_convert_git_range_only_has_no_fixed_version() {
+        let vuln = convert_for(
+            serde_json::json!({
+                "id": "PYSEC-git-only",
+                "affected": [pypi_affected("foo", serde_json::json!([
+                    { "type": "GIT", "repo": "https://example.invalid",
+                      "events": [ { "introduced": "0" }, { "fixed": "abc123" } ] }
+                ]))]
+            }),
+            "foo",
+            "1.0",
+        );
+        assert_eq!(vuln.fixed_version(), None);
+    }
+
+    #[test]
+    fn test_convert_locked_version_outside_every_range_has_no_fixed_version() {
+        let vuln = convert_for(
+            serde_json::json!({
+                "id": "GHSA-outside",
+                "affected": [pypi_affected("foo", serde_json::json!([
+                    { "type": "ECOSYSTEM", "events": [ { "introduced": "0" }, { "fixed": "1.26.19" } ] }
+                ]))]
+            }),
+            "foo",
+            "2.0.4",
+        );
+        assert_eq!(vuln.fixed_version(), None);
+    }
+
+    #[test]
+    fn test_convert_ignores_ranges_of_other_packages() {
+        let vuln = convert_for(
+            serde_json::json!({
+                "id": "GHSA-other-pkg",
+                "affected": [
+                    pypi_affected("bar", serde_json::json!([
+                        { "type": "ECOSYSTEM", "events": [ { "introduced": "0" }, { "fixed": "9.9" } ] }
+                    ])),
+                    pypi_affected("Foo_Pkg", serde_json::json!([
+                        { "type": "ECOSYSTEM", "events": [ { "introduced": "0" }, { "fixed": "1.5" } ] }
+                    ]))
+                ]
+            }),
+            "foo-pkg",
+            "1.0",
+        );
+        assert_eq!(vuln.fixed_version(), Some("1.5"));
     }
 
     #[test]
@@ -795,10 +842,6 @@ mod tests {
         }
     }
 
-    fn advisory(osv_json: serde_json::Value) -> Advisory {
-        OsvClient::to_advisory(serde_json::from_value(osv_json).unwrap())
-    }
-
     #[tokio::test]
     async fn test_fetch_advisory_ghsa_maps_pypi_package_and_range() {
         let advisory = fetch_advisory_from(
@@ -886,96 +929,6 @@ mod tests {
         assert_eq!(
             err.to_string(),
             "OSV API returned status code 404 Not Found for vulnerability CVE-2024-0001"
-        );
-    }
-
-    #[test]
-    fn test_to_advisory_multi_range_and_last_affected() {
-        let advisory = advisory(serde_json::json!({
-            "id": "PYSEC-multi",
-            "affected": [{
-                "package": { "name": "Django", "ecosystem": "PyPI" },
-                "ranges": [{
-                    "type": "ECOSYSTEM",
-                    "events": [
-                        { "introduced": "0" }, { "fixed": "3.2.20" },
-                        { "introduced": "4.0" }, { "fixed": "4.1.10" },
-                        { "introduced": "4.2" }, { "last_affected": "4.2.2" }
-                    ]
-                }]
-            }]
-        }));
-        assert_eq!(advisory.affected[0].name, "Django");
-        assert_eq!(
-            advisory.affected[0].ranges,
-            vec![
-                range(Some("0"), Some("3.2.20"), None),
-                range(Some("4.0"), Some("4.1.10"), None),
-                range(Some("4.2"), None, Some("4.2.2")),
-            ]
-        );
-    }
-
-    #[test]
-    fn test_to_advisory_no_fixed_event_is_unbounded() {
-        let advisory = advisory(serde_json::json!({
-            "id": "GHSA-nofix",
-            "affected": [{
-                "package": { "name": "abandoned-pkg", "ecosystem": "PyPI" },
-                "ranges": [{ "type": "ECOSYSTEM", "events": [ { "introduced": "1.0" } ] }]
-            }]
-        }));
-        assert_eq!(
-            advisory.affected[0].ranges,
-            vec![range(Some("1.0"), None, None)]
-        );
-    }
-
-    #[test]
-    fn test_to_advisory_filters_non_pypi_and_non_ecosystem() {
-        let advisory = advisory(serde_json::json!({
-            "id": "GHSA-mixed",
-            "affected": [
-                {
-                    "package": { "name": "lodash", "ecosystem": "npm" },
-                    "ranges": [{ "type": "SEMVER", "events": [ { "introduced": "0" }, { "fixed": "4.17.21" } ] }]
-                },
-                {
-                    "package": { "name": "pillow", "ecosystem": "PyPI" },
-                    "ranges": [
-                        { "type": "GIT", "repo": "https://example.invalid", "events": [ { "introduced": "0" }, { "fixed": "abc123" } ] },
-                        { "type": "ECOSYSTEM", "events": [ { "introduced": "0" }, { "fixed": "10.0.1" } ] }
-                    ]
-                }
-            ]
-        }));
-        assert_eq!(advisory.affected.len(), 1);
-        assert_eq!(advisory.affected[0].name, "pillow");
-        assert_eq!(
-            advisory.affected[0].ranges,
-            vec![range(Some("0"), Some("10.0.1"), None)]
-        );
-    }
-
-    #[test]
-    fn test_fold_events_edge_cases() {
-        let events: Vec<OsvEvent> = serde_json::from_value(serde_json::json!([
-            { "fixed": "1.0" },
-            { "introduced": "2.0" },
-            { "introduced": "3.0" },
-            { "limit": "9.9" },
-            { "fixed": "3.5" }
-        ]))
-        .unwrap();
-        assert_eq!(
-            OsvClient::fold_events(&events),
-            vec![
-                // A closer with nothing open means "from the beginning".
-                range(None, Some("1.0"), None),
-                // A second `introduced` emits the first one unbounded.
-                range(Some("2.0"), None, None),
-                range(Some("3.0"), Some("3.5"), None),
-            ]
         );
     }
 }
