@@ -237,7 +237,7 @@ Hexagonal Architecture (Ports & Adapters) with Domain-Driven Design principles.
 | `src/adapters/outbound/console/` | Console/progress reporter adapter |
 | `src/shared/` | Common error types and utilities |
 | `src/config.rs` | `ConfigFile` struct (deserialized from TOML config) |
-| `src/i18n/` | Locale and message catalog, split by locale since #1054: `mod.rs` (`Locale`, `Messages`, `for_locale`/`format`, cross-locale placeholder-parity tests), `en.rs` (`EN_MESSAGES` + EN-only tests), `ja.rs` (`JA_MESSAGES` + JA-only tests) |
+| `src/i18n/` | Locale and message catalog, split by locale since #1054: `mod.rs` (`Locale`, `Messages`, `for_locale`/`format`, cross-locale placeholder-parity tests), `en.rs` (`EN_MESSAGES` + EN-only tests), `ja.rs` (`JA_MESSAGES` + JA-only tests); `help.rs` (`HelpMessages`, #1234, parent #1190) is a separate table of `--help` strings (one per `Args` option + `about` + section headings) with `HelpMessages::for_locale`; `EN_HELP_MESSAGES` is pinned to clap's derived help by a test in `src/cli/mod.rs`, and `JA_HELP_MESSAGES` falls back to English until #1237; where a new option's help string goes is owned by `.claude/conventions/i18n.md` → "`--help` strings" |
 
 ### Key Types
 

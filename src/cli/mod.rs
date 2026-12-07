@@ -504,6 +504,83 @@ mod tests {
         assert!(result.is_ok());
     }
 
+    /// Pins `HelpMessages::for_locale(Locale::En)` to the help text clap derives
+    /// from the `Args` doc comments, so the English table stays a byte-for-byte
+    /// baseline for the localized `--help` (#1190). A new `Args` field without a
+    /// matching `HelpMessages` entry fails here.
+    #[test]
+    fn test_english_help_messages_match_derived_help() {
+        use crate::i18n::HelpMessages;
+        use clap::CommandFactory;
+
+        let help = HelpMessages::for_locale(Locale::En);
+        let expected: [(&str, &str); 33] = [
+            ("format", help.format),
+            ("path", help.path),
+            ("output", help.output),
+            ("exclude", help.exclude),
+            ("dry_run", help.dry_run),
+            ("no_check_cve", help.no_check_cve),
+            ("severity_threshold", help.severity_threshold),
+            ("cvss_threshold", help.cvss_threshold),
+            ("suggest_fix", help.suggest_fix),
+            ("verify_links", help.verify_links),
+            ("config", help.config),
+            ("ignore_cve", help.ignore_cve),
+            ("check_license", help.check_license),
+            ("check_abandoned", help.check_abandoned),
+            ("abandoned_threshold_days", help.abandoned_threshold_days),
+            ("check_yanked", help.check_yanked),
+            ("check_non_pypi", help.check_non_pypi),
+            ("check_exploitability", help.check_exploitability),
+            ("license_allow", help.license_allow),
+            ("license_deny", help.license_deny),
+            ("init", help.init),
+            ("workspace", help.workspace),
+            ("diff", help.diff),
+            ("lang", help.lang),
+            ("exclude_groups", help.exclude_groups),
+            ("production_only", help.production_only),
+            ("target_python", help.target_python),
+            ("explain", help.explain),
+            ("baseline", help.baseline),
+            ("update_baseline", help.update_baseline),
+            ("show_dependency_tree", help.show_dependency_tree),
+            ("dependency_tree_depth", help.dependency_tree_depth),
+            ("incident", help.incident),
+        ];
+
+        let mut cmd = Args::command();
+        cmd.build();
+        assert_eq!(
+            cmd.get_about().map(|s| s.to_string()).as_deref(),
+            Some(help.about)
+        );
+
+        let derived: Vec<(String, String)> = cmd
+            .get_arguments()
+            .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
+            .map(|a| {
+                (
+                    a.get_id().to_string(),
+                    a.get_help().map(|s| s.to_string()).unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            derived.len(),
+            expected.len(),
+            "Args and HelpMessages option counts differ"
+        );
+        for ((id, derived_help), (expected_id, expected_help)) in derived.iter().zip(expected) {
+            assert_eq!(
+                id, expected_id,
+                "HelpMessages field order differs from Args"
+            );
+            assert_eq!(derived_help, expected_help, "help text mismatch for --{id}");
+        }
+    }
+
     #[test]
     fn test_incident_accepts_workspace_but_not_with_output() {
         use clap::error::ErrorKind;
