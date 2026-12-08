@@ -220,7 +220,7 @@ Hexagonal Architecture (Ports & Adapters) with Domain-Driven Design principles.
 
 | Path | Responsibility |
 |------|----------------|
-| `src/cli/` | CLI entrypoint, argument parsing, config resolution |
+| `src/cli/` | CLI entrypoint, argument parsing, config resolution; `locale.rs` (#1235, parent #1190) detects the `--help` language before clap runs (raw `--lang` > `LC_MESSAGES` > `LANG` > `en`) — the only env read in the CLI, and a presentation concern, not a config-resolution layer |
 | `src/cli/config_resolver/` | Merges CLI args / config file into `MergedConfig` (no environment-variable layer — `uv-sbom` reads no environment variables during config resolution); split into `mod.rs` (struct + orchestrator only) since #788, `loader.rs` (config file I/O), `list_merge.rs` (generic list-merge helpers), `field_resolvers.rs` (the eight simple per-field resolvers + `DEFAULT_ABANDONED_THRESHOLD_DAYS`, extracted from `mod.rs` in #789), `license_policy_resolver.rs` (`resolve_unknown_license_handling`, `resolve_license_policy`, extracted from `mod.rs` in #790); `MergedConfig`, `merge_config`, `load_config`, and `resolve_lang` are the only items visible outside the module; `resolve_lang` is `pub(crate)` (not on `MergedConfig`) because `lang` is a presentation concern resolved in `main.rs` after config load (#1188) |
 | `src/application/` | Use cases, DTOs, read models |
 | `src/sbom_generation/` | Pure domain logic (no I/O dependencies) |
