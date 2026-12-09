@@ -2,6 +2,10 @@
 
 use super::Messages;
 
+/// Temporary fallback: Japanese `--help` strings are added in #1237. Until
+/// then `HelpMessages::for_locale(Locale::Ja)` returns the English table.
+pub(super) use super::en::EN_HELP_MESSAGES as JA_HELP_MESSAGES;
+
 pub(super) static JA_MESSAGES: Messages = Messages {
     // Section headers
     section_sbom_title: "# ソフトウェア部品表 (SBOM)",

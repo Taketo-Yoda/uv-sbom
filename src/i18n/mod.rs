@@ -4,14 +4,20 @@
 //! for English and Japanese. No external i18n crates are used.
 //!
 //! Layout: `mod.rs` holds `Locale`, `Messages`, `Messages::for_locale`,
-//! `Messages::format`, and the cross-locale tests; `en.rs` holds `EN_MESSAGES`
-//! and `ja.rs` holds `JA_MESSAGES`, each with its single-locale tests.
+//! `Messages::format`, and the cross-locale tests; `help.rs` holds the
+//! `--help` string table type `HelpMessages` and its lookup; `en.rs` holds
+//! `EN_MESSAGES` and `EN_HELP_MESSAGES`, and `ja.rs` holds `JA_MESSAGES` (plus,
+//! until #1237, an English fallback for `JA_HELP_MESSAGES`), each with its
+//! single-locale tests.
 
 mod en;
+mod help;
 mod ja;
 
 use en::EN_MESSAGES;
 use ja::JA_MESSAGES;
+
+pub use help::HelpMessages;
 
 /// Supported output locales.
 ///
