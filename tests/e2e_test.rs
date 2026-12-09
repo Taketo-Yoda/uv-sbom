@@ -1134,7 +1134,10 @@ mod help_output_tests {
             "help exited with {}",
             output.status
         );
-        String::from_utf8(output.stdout).expect("help output is not UTF-8")
+        let stdout = String::from_utf8(output.stdout).expect("help output is not UTF-8");
+        // clap takes the usage line's binary name from argv[0], which is
+        // `uv-sbom.exe` on Windows; the fixtures hold the platform-neutral name.
+        stdout.replacen("Usage: uv-sbom.exe ", "Usage: uv-sbom ", 1)
     }
 
     #[test]
