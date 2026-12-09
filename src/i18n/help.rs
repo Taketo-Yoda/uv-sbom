@@ -8,19 +8,19 @@ use super::Locale;
 /// Translatable strings for the CLI `--help` output (#1190).
 ///
 /// One field per `Args` option (same name, same order as `src/cli/mod.rs`),
-/// plus the program `about` text and the section headings. Each option string
-/// is the text clap renders as that option's short help — doc-comment lines of
-/// a paragraph joined with one space, without a trailing period — so the
-/// English table is the byte-for-byte baseline for the localized `--help`.
+/// plus the program `about` text, the section headings, and two notes that
+/// only the long `--help` output appends to an option's help. Each option
+/// string is the option's short help — one line, without a trailing period
+/// (clap would strip it) — and `cli::build_command` injects them all at
+/// runtime, so the English table is the byte-for-byte baseline for `--help`.
 ///
 /// Kept separate from [`Messages`](super::Messages): these are short option descriptions, not
 /// report text, and can be tested independently.
 ///
 /// Adding a field? Follow `.claude/conventions/i18n.md` → "`--help` strings":
-/// also add it to `all_help_fields!` in `mod tests` (compile-enforced) and to
-/// the `expected` table of `test_english_help_messages_match_derived_help` in
-/// `src/cli/mod.rs` (checked at test time).
-#[allow(dead_code)] // WIRE(#1236): remove when build_command consumes HelpMessages
+/// also add it to `all_help_fields!` in `mod tests` (compile-enforced) and a
+/// matching `mut_arg` to `build_command` in `src/cli/mod.rs` (checked at test
+/// time by `test_build_command_sets_help_for_every_option`).
 pub struct HelpMessages {
     // Program description and section headings (clap appends the `:`)
     pub about: &'static str,
@@ -61,6 +61,12 @@ pub struct HelpMessages {
     pub show_dependency_tree: &'static str,
     pub dependency_tree_depth: &'static str,
     pub incident: &'static str,
+
+    // Long-help-only notes: `--help` prints them after the option's help,
+    // separated by a blank line; `-h` does not. Full sentences, so they keep
+    // their trailing period.
+    pub explain_note: &'static str,
+    pub show_dependency_tree_note: &'static str,
 }
 
 impl HelpMessages {
@@ -68,7 +74,6 @@ impl HelpMessages {
     ///
     /// `Locale::Ja` currently returns the English table; Japanese strings are
     /// added in #1237.
-    #[allow(dead_code)] // WIRE(#1236): remove when build_command consumes HelpMessages
     pub fn for_locale(locale: Locale) -> &'static Self {
         match locale {
             Locale::En => &EN_HELP_MESSAGES,
@@ -131,17 +136,24 @@ mod tests {
             show_dependency_tree,
             dependency_tree_depth,
             incident,
+            explain_note,
+            show_dependency_tree_note,
         );
-        // 33 options + about + 2 section headings.
-        assert_eq!(fields.len(), 36);
+        // 33 options + about + 2 section headings + 2 long-help notes.
+        assert_eq!(fields.len(), 38);
         for (name, en) in fields {
             assert!(!en.trim().is_empty(), "empty EN help string for {name}");
-            // clap strips a trailing period from short help; a stored one would
-            // make the localized `--help` differ from the derived output.
-            assert!(
-                !en.ends_with('.'),
-                "EN help string for {name} ends with '.'"
-            );
+            // Short help is one line without a trailing period: clap strips a
+            // trailing period from derived short help, so a stored one would
+            // make `--help` differ from the pre-#1236 output. The long-help
+            // notes are full sentences and keep theirs.
+            if !name.ends_with("_note") {
+                assert!(
+                    !en.ends_with('.'),
+                    "EN help string for {name} ends with '.'"
+                );
+            }
+            assert!(!en.contains('\n'), "EN help string for {name} spans lines");
         }
     }
 

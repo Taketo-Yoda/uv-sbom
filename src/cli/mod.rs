@@ -6,176 +6,130 @@ pub mod locale;
 pub mod runner;
 pub mod workspace_summary;
 
-use clap::Parser;
+use std::ffi::OsString;
+
+use clap::{Command, CommandFactory, FromArgMatches, Parser};
 
 use crate::application::dto::OutputFormat;
-use crate::i18n::Locale;
+use crate::i18n::{HelpMessages, Locale};
 use crate::sbom_generation::domain::vulnerability::Severity;
 
-/// Generate SBOMs for Python projects managed by uv
+/// Command-line arguments.
+//
+// The fields carry no `///` doc comments on purpose: clap would read them as
+// help text, but every help string (and the program `about`) is injected at
+// runtime from `HelpMessages` by [`build_command`], so `--help` can follow the
+// detected locale (#1190). A new option needs its help string in
+// `HelpMessages` — see `.claude/conventions/i18n.md` → "`--help` strings".
+// Plain `//` comments below are developer notes and never reach `--help`.
 #[derive(Parser, Debug)]
 #[command(name = "uv-sbom")]
 #[command(version)]
-#[command(about = "Generate SBOMs for Python projects managed by uv", long_about = None)]
 pub struct Args {
-    /// Output format: json or markdown (default: json; markdown in --incident mode)
     // No clap default, so an explicit `--format json` is distinguishable from no
     // flag: normal mode resolves CLI > config > json, and incident mode uses the
     // CLI value or markdown without reading the config file's `format` (#968).
-    // A plain comment, not `///`, so clap does not print it in `--help`.
     #[arg(short, long)]
     pub format: Option<OutputFormat>,
 
-    /// Path to the project directory (defaults to current directory)
     #[arg(short, long)]
     pub path: Option<String>,
 
-    /// Output file path (if not specified, outputs to stdout)
     #[arg(short, long)]
     pub output: Option<String>,
 
-    /// Exclude packages matching patterns (supports wildcards: *)
-    /// Can be specified multiple times: -e "pkg-a" -e "debug-*"
     #[arg(short, long = "exclude", value_name = "PATTERN")]
     pub exclude: Vec<String>,
 
-    /// Validate configuration without performing network operations or generating output
     #[arg(long)]
     pub dry_run: bool,
 
-    /// Disable CVE vulnerability checking (enabled by default)
-    /// Vulnerability data provided by OSV (https://osv.dev) under CC-BY 4.0
     #[arg(long)]
     pub no_check_cve: bool,
 
-    /// Severity threshold for vulnerability check (low/medium/high/critical)
     #[arg(long, value_parser = parse_severity_threshold, group = "threshold", conflicts_with = "no_check_cve")]
     pub severity_threshold: Option<Severity>,
 
-    /// CVSS threshold for vulnerability check (0.0-10.0)
     #[arg(long, value_parser = parse_cvss_threshold, group = "threshold", conflicts_with = "no_check_cve")]
     pub cvss_threshold: Option<f32>,
 
-    /// Suggest upgrade paths for vulnerable transitive dependencies
     #[arg(long, conflicts_with = "no_check_cve")]
     pub suggest_fix: bool,
 
-    /// Verify PyPI links exist before generating hyperlinks (requires network access, Markdown format only)
     #[arg(long)]
     pub verify_links: bool,
 
-    /// Explicit config file path (overrides auto-discovery)
     #[arg(short = 'c', long = "config", value_name = "PATH")]
     pub config: Option<String>,
 
-    /// CVE IDs to ignore (can be specified multiple times)
     #[arg(short = 'i', long = "ignore-cve", value_name = "CVE_ID")]
     pub ignore_cve: Vec<String>,
 
-    /// Check license compliance against a policy (Markdown format only)
     #[arg(long)]
     pub check_license: bool,
 
-    /// Check for abandoned/unmaintained packages (no upstream release within threshold days)
     #[arg(long)]
     pub check_abandoned: bool,
 
-    /// Inactivity threshold in days for abandoned-package detection (default: 730)
     #[arg(long, value_name = "DAYS", requires = "check_abandoned")]
     pub abandoned_threshold_days: Option<u64>,
 
-    /// Check for locked package versions that have been yanked on PyPI
     #[arg(long)]
     pub check_yanked: bool,
 
-    /// Check for packages sourced from non-PyPI origins (git, path, url, private registries)
     #[arg(long)]
     pub check_non_pypi: bool,
 
-    /// Enrich CVE results with EPSS scores and CISA KEV status (requires CVE checking)
     #[arg(long, conflicts_with = "no_check_cve")]
     pub check_exploitability: bool,
 
-    /// Allowed license patterns (comma-separated, requires --check-license)
-    /// Supports wildcards: "MIT,Apache-2.0,BSD-*"
     #[arg(long, value_delimiter = ',', requires = "check_license")]
     pub license_allow: Vec<String>,
 
-    /// Denied license patterns (comma-separated, requires --check-license)
-    /// Supports wildcards: "GPL-*,AGPL-*"
     #[arg(long, value_delimiter = ',', requires = "check_license")]
     pub license_deny: Vec<String>,
 
-    /// Generate a uv-sbom.config.yml template file
     #[arg(long)]
     pub init: bool,
 
-    /// Analyze all workspace members (requires a uv workspace root with [manifest] in uv.lock)
     #[arg(long, conflicts_with = "output")]
     pub workspace: bool,
 
-    /// Compare current uv.lock against a base (git ref, tag, commit SHA, or path to a uv.lock file)
     #[arg(long, value_name = "REF_OR_PATH", conflicts_with_all = ["workspace", "init"])]
     pub diff: Option<String>,
 
-    /// Output language for human-readable formats: en (default) or ja
     #[arg(long, value_parser = parse_lang)]
     pub lang: Option<Locale>,
 
-    /// Exclude packages reachable only through the specified dependency groups (comma-separated).
-    /// Example: --exclude-groups dev,test,lint
     #[arg(long, value_delimiter = ',')]
     pub exclude_groups: Vec<String>,
 
-    /// Exclude all non-default dependency groups (production-only mode).
-    /// Equivalent to --exclude-groups <all-groups>.
     #[arg(long, conflicts_with = "exclude_groups")]
     pub production_only: bool,
 
-    /// Target Python version for compatibility checking (PEP 440 format, e.g. 3.13)
     #[arg(long, value_name = "VERSION")]
     pub target_python: Option<String>,
 
-    /// Trace the dependency path(s) from direct dependencies to the given package
-    /// (Markdown format only)
-    ///
-    /// Intentionally has no config-file key: this is a one-off diagnostic query,
-    /// not a persistent policy setting (see Issue #767).
+    // `--help` (long help) also prints `HelpMessages::explain_note`, which
+    // states that this flag intentionally has no config-file key (#767).
     #[arg(long, value_name = "PACKAGE_NAME", conflicts_with = "workspace")]
     pub explain: Option<String>,
 
-    /// Path to a vulnerability baseline file for suppressing previously-accepted findings
     #[arg(long, value_name = "PATH", conflicts_with = "no_check_cve")]
     pub baseline: Option<String>,
 
-    /// Update the baseline file with all current vulnerability findings after SBOM generation
     #[arg(long, requires = "baseline")]
     pub update_baseline: bool,
 
-    /// Render an ASCII tree visualization of the direct→transitive dependency
-    /// structure (Markdown format only)
-    ///
-    /// Intentionally has no config-file key: this is a one-off visualization
-    /// request, not a persistent policy setting (same rationale as `--explain`,
-    /// see Issue #767).
+    // `--help` (long help) also prints `HelpMessages::show_dependency_tree_note`
+    // (no config-file key, same rationale as `--explain`, #767).
     #[arg(long)]
     pub show_dependency_tree: bool,
 
-    /// Maximum depth for the dependency tree visualization (default: 3)
     #[arg(long, value_name = "DEPTH", requires = "show_dependency_tree")]
     pub dependency_tree_depth: Option<u32>,
 
-    /// Incident response: check whether one advisory (GHSA-, PYSEC-, CVE-, OSV- or
-    /// MAL- ID) affects this project, whether the fix is released, and which
-    /// command to run. For an advisory not yet in OSV, pass a quoted package
-    /// range instead, e.g. "foo<2.3.2" or "foo>=2.0,<2.3.2" (operators >=, <,
-    /// <= only; the quotes are needed because < is a shell redirection).
-    /// Outputs Markdown unless --format is given. With --workspace, evaluates
-    /// every workspace member and prints one combined report. The config
-    /// file's `format` and vulnerability/license/maintenance check keys are
-    /// ignored in this mode.
-    //
-    // Developer notes (plain comments, so clap does not print them in `--help`):
+    // Developer notes:
     // - The value is parsed after `--lang` is known (by
     //   `cli::incident::parse_incident_target` in `main`), not by a clap value
     //   parser, so that a malformed value is reported in the user's language
@@ -189,6 +143,112 @@ pub struct Args {
         conflicts_with_all = INCIDENT_CONFLICTS,
     )]
     pub incident: Option<String>,
+}
+
+/// Builds the clap [`Command`] for [`Args`] with every help string taken from
+/// [`HelpMessages`] for `locale` (#1190).
+///
+/// `Args` keeps `#[derive(Parser)]` for argument definitions and validation;
+/// this only injects the localized text: the program `about`, each option's
+/// help (plus the long-help-only notes shown by `--help`), and the `Usage` and
+/// `Options` section headings via [`help_template`]. With [`Locale::En`] the
+/// rendered `-h` / `--help` output is byte-for-byte the pre-#1236 output,
+/// pinned by `tests/fixtures/help/`.
+pub fn build_command(locale: Locale) -> Command {
+    let h = HelpMessages::for_locale(locale);
+    let cmd = Args::command().about(h.about);
+    let template = help_template(&cmd, h);
+    // `mut_arg` IDs are the `Args` field names; clap panics on an unknown ID,
+    // so a renamed field fails every test that builds the command.
+    cmd.help_template(template)
+        .mut_arg("format", |a| a.help(h.format))
+        .mut_arg("path", |a| a.help(h.path))
+        .mut_arg("output", |a| a.help(h.output))
+        .mut_arg("exclude", |a| a.help(h.exclude))
+        .mut_arg("dry_run", |a| a.help(h.dry_run))
+        .mut_arg("no_check_cve", |a| a.help(h.no_check_cve))
+        .mut_arg("severity_threshold", |a| a.help(h.severity_threshold))
+        .mut_arg("cvss_threshold", |a| a.help(h.cvss_threshold))
+        .mut_arg("suggest_fix", |a| a.help(h.suggest_fix))
+        .mut_arg("verify_links", |a| a.help(h.verify_links))
+        .mut_arg("config", |a| a.help(h.config))
+        .mut_arg("ignore_cve", |a| a.help(h.ignore_cve))
+        .mut_arg("check_license", |a| a.help(h.check_license))
+        .mut_arg("check_abandoned", |a| a.help(h.check_abandoned))
+        .mut_arg("abandoned_threshold_days", |a| {
+            a.help(h.abandoned_threshold_days)
+        })
+        .mut_arg("check_yanked", |a| a.help(h.check_yanked))
+        .mut_arg("check_non_pypi", |a| a.help(h.check_non_pypi))
+        .mut_arg("check_exploitability", |a| a.help(h.check_exploitability))
+        .mut_arg("license_allow", |a| a.help(h.license_allow))
+        .mut_arg("license_deny", |a| a.help(h.license_deny))
+        .mut_arg("init", |a| a.help(h.init))
+        .mut_arg("workspace", |a| a.help(h.workspace))
+        .mut_arg("diff", |a| a.help(h.diff))
+        .mut_arg("lang", |a| a.help(h.lang))
+        .mut_arg("exclude_groups", |a| a.help(h.exclude_groups))
+        .mut_arg("production_only", |a| a.help(h.production_only))
+        .mut_arg("target_python", |a| a.help(h.target_python))
+        .mut_arg("explain", |a| {
+            a.help(h.explain)
+                .long_help(with_note(h.explain, h.explain_note))
+        })
+        .mut_arg("baseline", |a| a.help(h.baseline))
+        .mut_arg("update_baseline", |a| a.help(h.update_baseline))
+        .mut_arg("show_dependency_tree", |a| {
+            a.help(h.show_dependency_tree).long_help(with_note(
+                h.show_dependency_tree,
+                h.show_dependency_tree_note,
+            ))
+        })
+        .mut_arg("dependency_tree_depth", |a| a.help(h.dependency_tree_depth))
+        .mut_arg("incident", |a| a.help(h.incident))
+}
+
+/// Parses `args` (including the program name) with the help localized for
+/// `locale`. Errors are formatted against the localized command, as
+/// [`Parser::try_parse_from`] does for the derived one.
+pub fn try_parse_args_from<I, T>(locale: Locale, args: I) -> Result<Args, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let mut cmd = build_command(locale);
+    let mut matches = cmd.try_get_matches_from_mut(args)?;
+    Args::from_arg_matches_mut(&mut matches).map_err(|e| e.format(&mut cmd))
+}
+
+/// Long help for an option: its short help, a blank line, then `note`. This is
+/// the shape clap derives from a two-paragraph doc comment.
+fn with_note(help: &str, note: &str) -> String {
+    format!("{help}\n\n{note}")
+}
+
+/// clap's default help template with the `Usage` and `Options` headings taken
+/// from `h` instead of clap's hardcoded English, styled as clap styles them.
+///
+/// `{options}` is used instead of `{all-args}` because `{all-args}` hardcodes
+/// the `Options:` heading. That is equivalent here because `Args` has no
+/// positional arguments, subcommands, custom help headings, or hidden options;
+/// the English fixture test fails if that stops being true.
+fn help_template(cmd: &Command, h: &HelpMessages) -> String {
+    let styles = cmd.get_styles();
+    let usage = styles.get_usage();
+    let header = styles.get_header();
+    format!(
+        "{{before-help}}{{about-with-newline}}\n\
+         {}{}:{} {{usage}}\n\
+         \n\
+         {}{}:{}\n\
+         {{options}}{{after-help}}",
+        usage.render(),
+        h.usage_heading,
+        usage.render_reset(),
+        header.render(),
+        h.options_heading,
+        header.render_reset(),
+    )
 }
 
 /// Flags rejected together with `--incident`: other modes, and checks or
@@ -505,81 +565,86 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    /// Pins `HelpMessages::for_locale(Locale::En)` to the help text clap derives
-    /// from the `Args` doc comments, so the English table stays a byte-for-byte
-    /// baseline for the localized `--help` (#1190). A new `Args` field without a
-    /// matching `HelpMessages` entry fails here.
+    /// The English `-h` / `--help` rendered by `build_command` must stay
+    /// byte-for-byte the pre-#1236 output (#1190), captured in
+    /// `tests/fixtures/help/` from the binary before help strings moved to
+    /// `HelpMessages`. `tests/e2e_test.rs` checks the same files against the
+    /// real binary.
     #[test]
-    fn test_english_help_messages_match_derived_help() {
-        use crate::i18n::HelpMessages;
-        use clap::CommandFactory;
-
-        let help = HelpMessages::for_locale(Locale::En);
-        let expected: [(&str, &str); 33] = [
-            ("format", help.format),
-            ("path", help.path),
-            ("output", help.output),
-            ("exclude", help.exclude),
-            ("dry_run", help.dry_run),
-            ("no_check_cve", help.no_check_cve),
-            ("severity_threshold", help.severity_threshold),
-            ("cvss_threshold", help.cvss_threshold),
-            ("suggest_fix", help.suggest_fix),
-            ("verify_links", help.verify_links),
-            ("config", help.config),
-            ("ignore_cve", help.ignore_cve),
-            ("check_license", help.check_license),
-            ("check_abandoned", help.check_abandoned),
-            ("abandoned_threshold_days", help.abandoned_threshold_days),
-            ("check_yanked", help.check_yanked),
-            ("check_non_pypi", help.check_non_pypi),
-            ("check_exploitability", help.check_exploitability),
-            ("license_allow", help.license_allow),
-            ("license_deny", help.license_deny),
-            ("init", help.init),
-            ("workspace", help.workspace),
-            ("diff", help.diff),
-            ("lang", help.lang),
-            ("exclude_groups", help.exclude_groups),
-            ("production_only", help.production_only),
-            ("target_python", help.target_python),
-            ("explain", help.explain),
-            ("baseline", help.baseline),
-            ("update_baseline", help.update_baseline),
-            ("show_dependency_tree", help.show_dependency_tree),
-            ("dependency_tree_depth", help.dependency_tree_depth),
-            ("incident", help.incident),
-        ];
-
-        let mut cmd = Args::command();
-        cmd.build();
+    fn test_build_command_en_help_matches_fixture() {
+        let mut cmd = build_command(Locale::En);
         assert_eq!(
-            cmd.get_about().map(|s| s.to_string()).as_deref(),
-            Some(help.about)
+            cmd.render_help().to_string(),
+            include_str!("../../tests/fixtures/help/en_short.txt")
         );
-
-        let derived: Vec<(String, String)> = cmd
-            .get_arguments()
-            .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
-            .map(|a| {
-                (
-                    a.get_id().to_string(),
-                    a.get_help().map(|s| s.to_string()).unwrap_or_default(),
-                )
-            })
-            .collect();
+        let mut cmd = build_command(Locale::En);
         assert_eq!(
-            derived.len(),
-            expected.len(),
-            "Args and HelpMessages option counts differ"
+            cmd.render_long_help().to_string(),
+            include_str!("../../tests/fixtures/help/en_long.txt")
         );
-        for ((id, derived_help), (expected_id, expected_help)) in derived.iter().zip(expected) {
+    }
+
+    /// Every option gets its help from `HelpMessages`, in every locale: an
+    /// `Args` field with no `mut_arg` in `build_command` would render with an
+    /// empty description, since `Args` has no doc comments.
+    #[test]
+    fn test_build_command_sets_help_for_every_option() {
+        for locale in [Locale::En, Locale::Ja] {
+            let help = HelpMessages::for_locale(locale);
+            let mut cmd = build_command(locale);
+            cmd.build();
             assert_eq!(
-                id, expected_id,
-                "HelpMessages field order differs from Args"
+                cmd.get_about().map(|s| s.to_string()).as_deref(),
+                Some(help.about)
             );
-            assert_eq!(derived_help, expected_help, "help text mismatch for --{id}");
+            let options: Vec<_> = cmd
+                .get_arguments()
+                .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
+                .collect();
+            assert_eq!(options.len(), 33, "Args option count changed");
+            for arg in options {
+                let text = arg.get_help().map(|s| s.to_string()).unwrap_or_default();
+                assert!(!text.is_empty(), "--{} has no help text", arg.get_id());
+            }
         }
+    }
+
+    #[test]
+    fn test_build_command_uses_localized_headings() {
+        let help = HelpMessages::for_locale(Locale::En);
+        let rendered = build_command(Locale::En).render_help().to_string();
+        assert!(rendered.contains(&format!("{}: uv-sbom [OPTIONS]", help.usage_heading)));
+        assert!(rendered.contains(&format!("\n{}:\n", help.options_heading)));
+    }
+
+    #[test]
+    fn test_try_parse_args_from_parses_like_derived_parser() {
+        let args = try_parse_args_from(
+            Locale::En,
+            [
+                "uv-sbom", "--format", "markdown", "--lang", "ja", "-e", "a", "-e", "b",
+            ],
+        )
+        .unwrap();
+        assert!(matches!(args.format, Some(OutputFormat::Markdown)));
+        assert_eq!(args.lang, Some(Locale::Ja));
+        assert_eq!(args.exclude, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn test_try_parse_args_from_reports_help_and_errors() {
+        use clap::error::ErrorKind;
+
+        let err = try_parse_args_from(Locale::En, ["uv-sbom", "--help"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::DisplayHelp);
+        assert!(!err.use_stderr());
+
+        let err = try_parse_args_from(Locale::En, ["uv-sbom", "--no-such-flag"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::UnknownArgument);
+        assert!(err.use_stderr());
+
+        let err = try_parse_args_from(Locale::En, ["uv-sbom", "--lang", "fr"]).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::ValueValidation);
     }
 
     #[test]

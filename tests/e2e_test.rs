@@ -1112,3 +1112,46 @@ source = { registry = "https://pypi.org/simple" }
         assert!(sbom.contains("\"requests\""));
     }
 }
+
+// Localized `--help` (#1190): the English output must stay byte-for-byte the
+// output captured in `tests/fixtures/help/` before help strings moved from
+// `Args` doc comments to `HelpMessages` (#1236).
+mod help_output_tests {
+    use assert_cmd::cargo::cargo_bin_cmd;
+
+    const EN_SHORT: &str = include_str!("fixtures/help/en_short.txt");
+    const EN_LONG: &str = include_str!("fixtures/help/en_long.txt");
+
+    fn help_stdout(args: &[&str], env: &[(&str, &str)]) -> String {
+        let mut cmd = cargo_bin_cmd!("uv-sbom");
+        cmd.args(args).env_remove("LANG").env_remove("LC_MESSAGES");
+        for (key, value) in env {
+            cmd.env(key, value);
+        }
+        let output = cmd.output().expect("failed to run uv-sbom");
+        assert!(
+            output.status.success(),
+            "help exited with {}",
+            output.status
+        );
+        String::from_utf8(output.stdout).expect("help output is not UTF-8")
+    }
+
+    #[test]
+    fn test_short_help_without_locale_matches_english_baseline() {
+        assert_eq!(help_stdout(&["-h"], &[]), EN_SHORT);
+    }
+
+    #[test]
+    fn test_long_help_without_locale_matches_english_baseline() {
+        assert_eq!(help_stdout(&["--help"], &[]), EN_LONG);
+    }
+
+    #[test]
+    fn test_lang_en_overrides_japanese_system_locale_for_help() {
+        assert_eq!(
+            help_stdout(&["--lang", "en", "--help"], &[("LANG", "ja_JP.UTF-8")]),
+            EN_LONG
+        );
+    }
+}

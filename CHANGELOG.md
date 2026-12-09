@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Localized `--help` output** — the help language is chosen before the arguments are parsed, from `--lang`, then the `LC_MESSAGES` and `LANG` environment variables (e.g. `LANG=ja_JP.UTF-8`), defaulting to English; `--lang en` forces English help on a Japanese system. The config file's `lang` key does not affect `--help`, and English help output is unchanged (#1190, #1234, #1235, #1236)
+
 ## [4.2.0] - 2026-12-06
 
 ### Added
