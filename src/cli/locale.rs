@@ -20,7 +20,6 @@ use crate::i18n::Locale;
 /// parses the arguments.
 ///
 /// See the module documentation for the precedence order.
-#[allow(dead_code)] // WIRE(#1236): remove when main.rs calls detect_locale
 pub fn detect_locale() -> Locale {
     // `args_os` rather than `args`: `std::env::args()` panics on non-UTF-8
     // arguments, and this runs before clap gets a chance to report them.

@@ -25,18 +25,18 @@ use application::dto::{
 use application::read_models::incident_report::IncidentVerdictView;
 use application::read_models::SbomReadModelBuilder;
 use application::use_cases::{GenerateDiffUseCase, GenerateSbomUseCase, RespondToIncidentUseCase};
-use clap::Parser;
 use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use cli::error_display::{render_config_error, render_error_chain};
 use cli::exclude_groups::resolve_exclude_groups;
 use cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
+use cli::locale::detect_locale;
 use cli::runner::{
     display_banner, resolve_suggest_fix, validate_project_path, warn_if_format_defaulted,
 };
 use cli::workspace_summary::{
     render_uncovered_root_groups_warning, render_workspace_aggregate, EnabledChecks, MemberFindings,
 };
-use cli::{Args, DEFAULT_DEPENDENCY_TREE_DEPTH};
+use cli::{try_parse_args_from, Args, DEFAULT_DEPENDENCY_TREE_DEPTH};
 use i18n::{Locale, Messages};
 use ports::outbound::{
     BaselineRepository, DiffSource, GroupRoots, LockfileParseResult, LockfileReader,
@@ -439,8 +439,12 @@ async fn render_and_present(
 
 #[tokio::main]
 async fn main() {
-    // Parse command-line arguments first to catch argument errors early
-    let args = match Args::try_parse() {
+    // Parse command-line arguments first to catch argument errors early.
+    // clap renders `--help` while parsing, so the help language is detected
+    // from the raw arguments and the environment before clap runs (#1190).
+    // That locale is used for `--help` only; report output keeps its own
+    // resolution (CLI > config file > default) below.
+    let args = match try_parse_args_from(detect_locale(), std::env::args_os()) {
         Ok(args) => args,
         Err(e) => {
             // Print the error message (clap formats these nicely)
