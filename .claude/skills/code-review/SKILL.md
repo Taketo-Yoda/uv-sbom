@@ -112,6 +112,12 @@ Config resolution:
 - Is the priority order (CLI > config file > defaults) maintained, with no
   environment-variable layer introduced?
 
+Library target:
+- Does the change add a compatibility re-export, deprecated alias, "keep the old
+  path" shim, or a CHANGELOG entry that exists only for consumers of the `uv_sbom`
+  library target? There are none — see .claude/CLAUDE.md → "Important Invariants"
+  (the no-supported-library-API bullet). (🟡 SHOULD FIX)
+
 ### 2. Separation of Concerns
 
 Single Responsibility Principle:
