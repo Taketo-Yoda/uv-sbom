@@ -1,77 +1,21 @@
 //! uv-sbom - SBOM generation tool for uv projects
 //!
-//! This library provides functionality to generate Software Bill of Materials (SBOM)
-//! from uv.lock files, following hexagonal architecture and Domain-Driven Design principles.
+//! **This library target is internal and is not a supported API.** uv-sbom ships only
+//! as a CLI binary. The `uv_sbom` library crate exists so that the integration tests in
+//! `tests/` can reach internal modules. Any `pub` item or path here (including
+//! `prelude`) may be moved, renamed, or removed in any release without notice,
+//! deprecation, or a CHANGELOG entry. Do not depend on this crate as a library.
 //!
 //! # Architecture
 //!
-//! The library is organized into the following layers:
+//! The code follows hexagonal architecture and Domain-Driven Design principles,
+//! organized into the following layers:
 //!
 //! - **Domain Layer** (`sbom_generation`): Pure business logic and domain models
 //! - **Application Layer** (`application`): Use cases and application services
 //! - **Ports** (`ports`): Interface definitions for infrastructure
 //! - **Adapters** (`adapters`): Concrete implementations of ports
 //! - **Shared** (`shared`): Common utilities and error types
-//!
-//! # Example
-//!
-//! ```no_run
-//! use uv_sbom::prelude::*;
-//! use std::path::PathBuf;
-//!
-//! # #[tokio::main]
-//! # async fn main() -> Result<()> {
-//! // Create adapters
-//! let lockfile_reader = FileSystemReader::new();
-//! let project_config_reader = FileSystemReader::new();
-//! let license_repository = PyPiLicenseRepository::new()?;
-//! let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::default());
-//!
-//! // Create use case
-//! let use_case: GenerateSbomUseCase<_, _, _, _, (), (), (), (), (), ()> = GenerateSbomUseCase::new(
-//!     lockfile_reader,
-//!     project_config_reader,
-//!     license_repository,
-//!     progress_reporter,
-//!     None, // No vulnerability checking in this example
-//!     None, // No abandoned-package checking in this example
-//!     None, // No Python compatibility checking in this example
-//!     None, // No upgrade simulation in this example
-//!     None, // No exploitability enrichment in this example
-//!     None, // No yanked-package checking in this example
-//!     uv_sbom::i18n::Locale::default(),
-//! );
-//!
-//! // Execute
-//! let request = SbomRequest::builder()
-//!     .project_path(".")
-//!     .build()?;
-//! let response = use_case.execute(request).await?;
-//!
-//! // Build read model and format output
-//! let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
-//!     response.enriched_packages,
-//!     &response.metadata,
-//!     None,
-//!     None,
-//!     None,
-//!     None,
-//!     None,
-//!     None, // No abandoned-package report in this example
-//!     None, // No non-PyPI packages report in this example
-//!     None, // No Python compatibility report in this example
-//!     None, // No yanked packages report in this example
-//!     None, // No explain view in this example
-//!     None, // No dependency tree in this example
-//!     0, // No baseline suppression in this example
-//!     &[], // No group filter in this example
-//! );
-//! let formatter = CycloneDxFormatter::new();
-//! let output = formatter.format(&read_model)?;
-//! println!("{}", output);
-//! # Ok(())
-//! # }
-//! ```
 
 pub mod adapters;
 pub mod application;
