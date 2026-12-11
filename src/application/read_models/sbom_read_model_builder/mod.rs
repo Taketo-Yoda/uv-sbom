@@ -11,15 +11,9 @@ mod resolution_guide_builder;
 mod upgrade_recommendation_builder;
 mod vulnerability_builder;
 
-use super::abandoned_package::AbandonedPackagesReport;
-use super::dependency_tree_view::DependencyTreeView;
-use super::explain_view::ExplainView;
-use super::non_pypi_package::NonPyPiPackagesReport;
-use super::python_compatibility::PythonCompatibilityReport;
 use super::resolution_guide_view::ResolutionGuideView;
 use super::sbom_read_model::SbomReadModel;
-use super::yanked_package::YankedPackagesReport;
-use crate::sbom_generation::domain::license_policy::LicenseComplianceResult;
+use crate::application::dto::CheckResults;
 use crate::sbom_generation::domain::services::{ResolutionAnalyzer, VulnerabilityCheckResult};
 use crate::sbom_generation::domain::vulnerability::PackageVulnerabilities;
 use crate::sbom_generation::domain::{
@@ -35,33 +29,27 @@ pub struct SbomReadModelBuilder;
 
 impl SbomReadModelBuilder {
     /// Builds a SbomReadModel from domain objects with optional project metadata component
-    #[allow(clippy::too_many_arguments)]
     pub fn build_with_project(
         packages: Vec<EnrichedPackage>,
         metadata: &SbomMetadata,
         dependency_graph: Option<&DependencyGraph>,
-        vulnerability_result: Option<&VulnerabilityCheckResult>,
-        license_compliance_result: Option<&LicenseComplianceResult>,
         project_component: Option<(&str, &str)>,
         upgrade_recommendations: Option<&[UpgradeRecommendation]>,
-        abandoned_packages_report: Option<&AbandonedPackagesReport>,
-        non_pypi_packages_report: Option<&NonPyPiPackagesReport>,
-        python_compatibility_report: Option<&PythonCompatibilityReport>,
-        yanked_packages_report: Option<&YankedPackagesReport>,
-        explain_view: Option<&ExplainView>,
-        dependency_tree: Option<&DependencyTreeView>,
-        baseline_suppressed_count: usize,
+        check_results: &CheckResults,
         applied_group_filter: &[String],
     ) -> SbomReadModel {
         let metadata_view = metadata_builder::build_metadata(metadata, project_component);
         let components = component_builder::build_components(&packages, dependency_graph);
 
+        let vulnerability_result = check_results.vulnerability_check_result.as_ref();
         let dependencies = dependency_graph
             .map(|graph| dependency_builder::build_dependencies(graph, &components));
         let vulnerabilities = vulnerability_result
             .map(|result| vulnerability_builder::build_vulnerabilities(result, &components));
-        let license_compliance =
-            license_compliance_result.map(license_compliance_builder::build_license_compliance);
+        let license_compliance = check_results
+            .license_compliance_result
+            .as_ref()
+            .map(license_compliance_builder::build_license_compliance);
 
         let resolution_guide = Self::build_resolution_guide_if_applicable(
             dependency_graph,
@@ -72,12 +60,12 @@ impl SbomReadModelBuilder {
         let upgrade_recommendations = upgrade_recommendations
             .map(upgrade_recommendation_builder::build_upgrade_recommendations);
 
-        let abandoned_packages = abandoned_packages_report.cloned();
-        let non_pypi_packages = non_pypi_packages_report.cloned();
-        let python_compatibility = python_compatibility_report.cloned();
-        let yanked_packages = yanked_packages_report.cloned();
-        let explain_view = explain_view.cloned();
-        let dependency_tree = dependency_tree.cloned();
+        let abandoned_packages = check_results.abandoned_packages_report.clone();
+        let non_pypi_packages = check_results.non_pypi_packages_report.clone();
+        let python_compatibility = check_results.python_compatibility_report.clone();
+        let yanked_packages = check_results.yanked_packages_report.clone();
+        let explain_view = check_results.explain_view.clone();
+        let dependency_tree = check_results.dependency_tree.clone();
 
         SbomReadModel {
             metadata: metadata_view,
@@ -93,7 +81,7 @@ impl SbomReadModelBuilder {
             yanked_packages,
             explain_view,
             dependency_tree,
-            baseline_suppressed_count,
+            baseline_suppressed_count: check_results.baseline_suppressed_count,
             applied_group_filter: applied_group_filter.to_vec(),
         }
     }
@@ -210,7 +198,11 @@ pub(crate) mod test_helpers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::read_models::dependency_tree_view::DependencyTreeNodeView;
+    use crate::application::read_models::dependency_tree_view::{
+        DependencyTreeNodeView, DependencyTreeView,
+    };
+    use crate::application::read_models::explain_view::ExplainView;
+    use crate::application::read_models::python_compatibility::PythonCompatibilityReport;
     use crate::sbom_generation::domain::vulnerability::Severity;
     use crate::sbom_generation::domain::PackageName;
     use std::collections::HashMap;
@@ -232,15 +224,7 @@ mod tests {
             Some(&graph),
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &CheckResults::default(),
             &[],
         );
 
@@ -264,15 +248,7 @@ mod tests {
             None,
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &CheckResults::default(),
             &[],
         );
 
@@ -295,21 +271,18 @@ mod tests {
             }],
         };
 
+        let check_results = CheckResults {
+            python_compatibility_report: Some(report),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             None,
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            Some(&report),
-            None,
-            None,
-            None,
-            0,
+            &check_results,
             &[],
         );
 
@@ -332,21 +305,18 @@ mod tests {
             paths: vec![vec!["requests".to_string(), "urllib3".to_string()]],
         };
 
+        let check_results = CheckResults {
+            explain_view: Some(view),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             None,
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(&view),
-            None,
-            0,
+            &check_results,
             &[],
         );
 
@@ -373,21 +343,18 @@ mod tests {
             max_depth: 3,
         };
 
+        let check_results = CheckResults {
+            dependency_tree: Some(tree),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             None,
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(&tree),
-            0,
+            &check_results,
             &[],
         );
 
@@ -414,21 +381,18 @@ mod tests {
             ..Default::default()
         };
 
+        let check_results = CheckResults {
+            vulnerability_check_result: Some(vuln_result),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             None,
-            Some(&vuln_result),
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &check_results,
             &[],
         );
 
@@ -466,21 +430,18 @@ mod tests {
             ..Default::default()
         };
 
+        let check_results = CheckResults {
+            vulnerability_check_result: Some(vuln_result),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             Some(&graph),
-            Some(&vuln_result),
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &check_results,
             &[],
         );
 
@@ -505,21 +466,18 @@ mod tests {
             ..Default::default()
         };
 
+        let check_results = CheckResults {
+            vulnerability_check_result: Some(vuln_result),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             None,
-            Some(&vuln_result),
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &check_results,
             &[],
         );
 
@@ -538,15 +496,7 @@ mod tests {
             Some(&graph),
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &CheckResults::default(),
             &[],
         );
 
@@ -568,21 +518,18 @@ mod tests {
             ..Default::default()
         };
 
+        let check_results = CheckResults {
+            vulnerability_check_result: Some(vuln_result),
+            ..Default::default()
+        };
+
         let read_model = SbomReadModelBuilder::build_with_project(
             packages,
             &metadata,
             Some(&graph),
-            Some(&vuln_result),
             None,
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &check_results,
             &[],
         );
 
@@ -599,17 +546,9 @@ mod tests {
             packages,
             &metadata,
             None,
-            None,
-            None,
             Some(("my-project", "1.0.0")),
             None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0,
+            &CheckResults::default(),
             &[],
         );
 

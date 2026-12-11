@@ -101,21 +101,19 @@ async fn test_e2e_json_format() {
 
     // Build read model and format as JSON
     let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
     let formatter = CycloneDxFormatter::new();
@@ -166,21 +164,19 @@ async fn test_e2e_markdown_format() {
 
     // Build read model and format as Markdown
     let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
     let formatter = MarkdownFormatter::new(uv_sbom::i18n::Locale::En);
@@ -554,21 +550,19 @@ async fn test_e2e_exclude_root_project_markdown_output() {
 
     // Build read model and format as Markdown
     let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
     let formatter = MarkdownFormatter::new(uv_sbom::i18n::Locale::En);
