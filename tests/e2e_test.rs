@@ -77,16 +77,13 @@ async fn test_e2e_json_format() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -139,16 +136,13 @@ async fn test_e2e_markdown_format() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -203,16 +197,13 @@ async fn test_e2e_nonexistent_project() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -235,16 +226,13 @@ async fn test_e2e_package_count() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -279,16 +267,13 @@ async fn test_e2e_exclude_single_package() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -323,16 +308,13 @@ async fn test_e2e_exclude_multiple_packages() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -371,16 +353,13 @@ async fn test_e2e_exclude_with_wildcard() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -415,16 +394,13 @@ async fn test_e2e_exclude_all_packages_error() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -465,16 +441,13 @@ async fn test_e2e_exclude_root_project_preserves_dependency_classification() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -523,16 +496,13 @@ async fn test_e2e_exclude_root_project_markdown_output() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 

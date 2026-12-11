@@ -38,16 +38,16 @@ where
         packages: Vec<Package>,
     ) -> Result<Vec<EnrichedPackage>> {
         let msgs = Messages::for_locale(self.locale);
-        self.progress_reporter
+        self.required.progress_reporter
             .report(msgs.progress_fetching_license);
 
-        let fetch_use_case = FetchLicensesUseCase::new(self.license_repository.clone());
+        let fetch_use_case = FetchLicensesUseCase::new(self.required.license_repository.clone());
         let (enriched, errors) = fetch_use_case.fetch_with_progress(packages).await?;
 
         eprintln!(); // Add newline after progress bar
 
         for (package_name, error_msg) in &errors {
-            self.progress_reporter.report_error(&Messages::format(
+            self.required.progress_reporter.report_error(&Messages::format(
                 msgs.warn_license_fetch_failed,
                 &[package_name, error_msg],
             ));
@@ -55,7 +55,7 @@ where
 
         let (successful, total, failed) =
             FetchLicensesUseCase::<LREPO>::summarize(&enriched, &errors);
-        self.progress_reporter.report_completion(&Messages::format(
+        self.required.progress_reporter.report_completion(&Messages::format(
             msgs.progress_license_complete,
             &[
                 &successful.to_string(),
@@ -94,17 +94,17 @@ where
         // Report results
         let msgs = Messages::for_locale(self.locale);
         if result.has_violations() {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_license_violations_found,
                 &[&result.violations.len().to_string()],
             ));
         } else {
-            self.progress_reporter
+            self.required.progress_reporter
                 .report(msgs.progress_license_no_violations);
         }
 
         if !result.warnings.is_empty() {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_license_unknown_packages,
                 &[&result.warnings.len().to_string()],
             ));

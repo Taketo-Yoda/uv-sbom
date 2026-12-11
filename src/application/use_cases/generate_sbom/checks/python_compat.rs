@@ -40,12 +40,12 @@ where
         let Some(target) = &request.target_python else {
             return Ok(None);
         };
-        let Some(repo) = &self.compatibility_repository else {
+        let Some(repo) = &self.optional.compatibility_repository else {
             return Ok(None);
         };
 
         let msgs = Messages::for_locale(self.locale);
-        self.progress_reporter
+        self.required.progress_reporter
             .report(msgs.progress_fetching_python_compat);
 
         let direct_names = Self::resolve_direct_names(dependency_graph);
@@ -57,12 +57,12 @@ where
         eprintln!(); // newline after progress bar
 
         if report.is_empty() {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_python_compat_none,
                 &[&report.target_python],
             ));
         } else {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_python_compat_found,
                 &[
                     &report.total_count().to_string(),

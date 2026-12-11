@@ -40,7 +40,7 @@ pub mod prelude {
         OutputFormat, SbomRequest, SbomRequestBuilder, SbomResponse,
     };
     pub use crate::application::ports::SbomFormatter;
-    pub use crate::application::use_cases::GenerateSbomUseCase;
+    pub use crate::application::use_cases::{GenerateSbomUseCase, OptionalPorts, RequiredPorts};
     pub use crate::ports::outbound::{
         GroupRoots, LicenseRepository, LockfileParseResult, LockfileReader, OutputPresenter,
         PackageSourceKind, PackageSourceMap, ProgressReporter, ProjectConfigReader,

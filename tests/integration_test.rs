@@ -33,16 +33,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -91,16 +88,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -130,16 +124,13 @@ async fn test_generate_sbom_lockfile_read_failure() {
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -168,16 +159,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -210,16 +198,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter.clone(),
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter: progress_reporter.clone(),
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -250,16 +235,13 @@ async fn test_generate_sbom_invalid_toml() {
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -292,16 +274,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter.clone(),
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter: progress_reporter.clone(),
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -346,16 +325,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -423,16 +399,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -485,16 +458,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -532,16 +502,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -599,16 +566,13 @@ source = { registry = "https://pypi.org/simple" }
     let progress_reporter = MockProgressReporter::new();
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -673,16 +637,16 @@ async fn execute_with_findings(
 
     let use_case: GenerateSbomUseCase<_, _, _, _, MockVulnerabilityRepository, (), ()> =
         GenerateSbomUseCase::new(
-            MockLockfileReader::new(SINGLE_PACKAGE_LOCKFILE.to_string()),
-            MockProjectConfigReader::new("test-project".to_string()),
-            MockLicenseRepository::new(),
-            MockProgressReporter::new(),
-            Some(MockVulnerabilityRepository::new(findings)),
-            None,
-            None,
-            None,
-            None,
-            None,
+            RequiredPorts {
+                lockfile_reader: MockLockfileReader::new(SINGLE_PACKAGE_LOCKFILE.to_string()),
+                project_config_reader: MockProjectConfigReader::new("test-project".to_string()),
+                license_repository: MockLicenseRepository::new(),
+                progress_reporter: MockProgressReporter::new(),
+            },
+            OptionalPorts {
+                vulnerability_repository: Some(MockVulnerabilityRepository::new(findings)),
+                ..OptionalPorts::default()
+            },
             uv_sbom::i18n::Locale::En,
         );
 

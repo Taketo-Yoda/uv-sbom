@@ -25,7 +25,10 @@ use application::dto::{
 };
 use application::read_models::incident_report::IncidentVerdictView;
 use application::read_models::SbomReadModelBuilder;
-use application::use_cases::{GenerateDiffUseCase, GenerateSbomUseCase, RespondToIncidentUseCase};
+use application::use_cases::{
+    GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
+    RespondToIncidentUseCase,
+};
 use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use cli::error_display::{render_config_error, render_error_chain};
 use cli::exclude_groups::resolve_exclude_groups;
@@ -192,16 +195,20 @@ fn build_use_case<LR: LockfileReader>(
     };
 
     Ok(GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        vulnerability_repository,
-        maintenance_repository,
-        compatibility_repository,
-        uv_lock_simulator,
-        exploitability_repository,
-        yanked_repository,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts {
+            vulnerability_repository,
+            maintenance_repository,
+            compatibility_repository,
+            uv_lock_simulator,
+            exploitability_repository,
+            yanked_repository,
+        },
         locale,
     ))
 }
