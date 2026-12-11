@@ -70,6 +70,15 @@ Options:
 
 > **Note:** All output — whether written to stdout or to a file via `--output` — is encoded as UTF-8 without a BOM (Byte Order Mark).
 
+> **Note:** The `-h` / `--help` output follows your locale. Its language is chosen before the other arguments are parsed, in this order: `--lang`, then the `LC_MESSAGES` and `LANG` environment variables (e.g. `ja_JP.UTF-8` selects Japanese), then English. The config file's `lang` key does not affect `--help`. On a Japanese system, `--lang en` forces English help:
+>
+> ```bash
+> LANG=ja_JP.UTF-8 uv-sbom --help            # Japanese help
+> LANG=ja_JP.UTF-8 uv-sbom --lang en --help  # English help
+> ```
+>
+> The built-in `-h, --help` and `-V, --version` descriptions are always shown in English.
+
 ## Output Examples
 
 ### Markdown Format

@@ -1137,7 +1137,9 @@ mod help_output_tests {
         let stdout = String::from_utf8(output.stdout).expect("help output is not UTF-8");
         // clap takes the usage line's binary name from argv[0], which is
         // `uv-sbom.exe` on Windows; the fixtures hold the platform-neutral name.
-        stdout.replacen("Usage: uv-sbom.exe ", "Usage: uv-sbom ", 1)
+        // Matched without the localized `Usage` heading so Japanese help is
+        // normalized too.
+        stdout.replacen(": uv-sbom.exe [OPTIONS]", ": uv-sbom [OPTIONS]", 1)
     }
 
     #[test]
@@ -1148,6 +1150,32 @@ mod help_output_tests {
     #[test]
     fn test_long_help_without_locale_matches_english_baseline() {
         assert_eq!(help_stdout(&["--help"], &[]), EN_LONG);
+    }
+
+    #[test]
+    fn test_long_help_follows_japanese_lang_env() {
+        let out = help_stdout(&["--help"], &[("LANG", "ja_JP.UTF-8")]);
+        assert_ne!(out, EN_LONG);
+        assert!(out.contains("使い方: uv-sbom [OPTIONS]"), "{out}");
+        assert!(out.contains("\nオプション:\n"), "{out}");
+        assert!(
+            out.contains("脆弱性チェックの深刻度しきい値（low/medium/high/critical）"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn test_short_help_follows_japanese_lc_messages_env() {
+        let out = help_stdout(&["-h"], &[("LC_MESSAGES", "ja_JP.UTF-8")]);
+        assert_ne!(out, EN_SHORT);
+        assert!(out.contains("使い方: uv-sbom [OPTIONS]"), "{out}");
+        assert!(out.contains("\nオプション:\n"), "{out}");
+    }
+
+    #[test]
+    fn test_lang_ja_flag_selects_japanese_help() {
+        let out = help_stdout(&["--lang", "ja", "-h"], &[]);
+        assert!(out.contains("\nオプション:\n"), "{out}");
     }
 
     #[test]
