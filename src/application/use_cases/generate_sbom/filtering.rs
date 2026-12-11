@@ -120,10 +120,12 @@ where
 
         // Warn about unmatched patterns
         for pattern in outcome.unmatched_patterns {
-            self.required.progress_reporter.report_error(&Messages::format(
-                msgs.warn_exclude_pattern_unmatched,
-                &[&pattern],
-            ));
+            self.required
+                .progress_reporter
+                .report_error(&Messages::format(
+                    msgs.warn_exclude_pattern_unmatched,
+                    &[&pattern],
+                ));
         }
 
         Ok(outcome.packages)
@@ -203,7 +205,9 @@ where
         }
 
         let msgs = Messages::for_locale(self.locale);
-        self.required.progress_reporter.report(msgs.progress_parsing_deps);
+        self.required
+            .progress_reporter
+            .report(msgs.progress_parsing_deps);
 
         // The adapter returns a typed ProjectConfigError rather than localized text;
         // `read_project_name_localized` localizes it where Messages is in scope.

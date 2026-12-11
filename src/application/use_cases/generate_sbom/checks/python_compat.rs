@@ -45,7 +45,8 @@ where
         };
 
         let msgs = Messages::for_locale(self.locale);
-        self.required.progress_reporter
+        self.required
+            .progress_reporter
             .report(msgs.progress_fetching_python_compat);
 
         let direct_names = Self::resolve_direct_names(dependency_graph);

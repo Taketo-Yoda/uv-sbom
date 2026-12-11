@@ -53,7 +53,9 @@ where
 
         // Report start of vulnerability check
         let msgs = Messages::for_locale(self.locale);
-        self.required.progress_reporter.report(msgs.progress_fetching_vulns);
+        self.required
+            .progress_reporter
+            .report(msgs.progress_fetching_vulns);
 
         // Delegate to CheckVulnerabilitiesUseCase for vulnerability fetching
         let vuln_use_case = CheckVulnerabilitiesUseCase::new(repo.clone());
@@ -64,12 +66,15 @@ where
             CheckVulnerabilitiesUseCase::<VREPO>::summarize(&vulnerabilities);
         eprintln!(); // Add newline after progress bar
         if total_vulns > 0 {
-            self.required.progress_reporter.report_completion(&Messages::format(
-                msgs.progress_vuln_found,
-                &[&total_vulns.to_string(), &affected_packages.to_string()],
-            ));
+            self.required
+                .progress_reporter
+                .report_completion(&Messages::format(
+                    msgs.progress_vuln_found,
+                    &[&total_vulns.to_string(), &affected_packages.to_string()],
+                ));
         } else {
-            self.required.progress_reporter
+            self.required
+                .progress_reporter
                 .report_completion(msgs.progress_vuln_none);
         }
 
@@ -120,7 +125,8 @@ where
         }
 
         let msgs = Messages::for_locale(self.locale);
-        self.required.progress_reporter
+        self.required
+            .progress_reporter
             .report(msgs.progress_fetching_exploitability);
 
         let cve_ids: Vec<String> = all_cve_ids.into_iter().collect();

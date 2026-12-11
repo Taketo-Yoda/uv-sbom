@@ -38,7 +38,8 @@ where
         packages: Vec<Package>,
     ) -> Result<Vec<EnrichedPackage>> {
         let msgs = Messages::for_locale(self.locale);
-        self.required.progress_reporter
+        self.required
+            .progress_reporter
             .report(msgs.progress_fetching_license);
 
         let fetch_use_case = FetchLicensesUseCase::new(self.required.license_repository.clone());
@@ -47,22 +48,26 @@ where
         eprintln!(); // Add newline after progress bar
 
         for (package_name, error_msg) in &errors {
-            self.required.progress_reporter.report_error(&Messages::format(
-                msgs.warn_license_fetch_failed,
-                &[package_name, error_msg],
-            ));
+            self.required
+                .progress_reporter
+                .report_error(&Messages::format(
+                    msgs.warn_license_fetch_failed,
+                    &[package_name, error_msg],
+                ));
         }
 
         let (successful, total, failed) =
             FetchLicensesUseCase::<LREPO>::summarize(&enriched, &errors);
-        self.required.progress_reporter.report_completion(&Messages::format(
-            msgs.progress_license_complete,
-            &[
-                &successful.to_string(),
-                &total.to_string(),
-                &failed.to_string(),
-            ],
-        ));
+        self.required
+            .progress_reporter
+            .report_completion(&Messages::format(
+                msgs.progress_license_complete,
+                &[
+                    &successful.to_string(),
+                    &total.to_string(),
+                    &failed.to_string(),
+                ],
+            ));
 
         Ok(enriched)
     }
@@ -99,7 +104,8 @@ where
                 &[&result.violations.len().to_string()],
             ));
         } else {
-            self.required.progress_reporter
+            self.required
+                .progress_reporter
                 .report(msgs.progress_license_no_violations);
         }
 

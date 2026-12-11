@@ -45,7 +45,9 @@ where
         };
 
         let msgs = Messages::for_locale(self.locale);
-        self.required.progress_reporter.report(msgs.progress_fetching_yanked);
+        self.required
+            .progress_reporter
+            .report(msgs.progress_fetching_yanked);
 
         let source_map = self
             .required
@@ -61,17 +63,20 @@ where
         eprintln!(); // newline after progress bar
 
         if report.is_empty() {
-            self.required.progress_reporter
+            self.required
+                .progress_reporter
                 .report_completion(msgs.progress_yanked_none);
         } else {
-            self.required.progress_reporter.report_error(&Messages::format(
-                msgs.progress_yanked_found,
-                &[
-                    &report.total_count().to_string(),
-                    &report.direct_count().to_string(),
-                    &report.transitive_count().to_string(),
-                ],
-            ));
+            self.required
+                .progress_reporter
+                .report_error(&Messages::format(
+                    msgs.progress_yanked_found,
+                    &[
+                        &report.total_count().to_string(),
+                        &report.direct_count().to_string(),
+                        &report.transitive_count().to_string(),
+                    ],
+                ));
         }
 
         Ok(Some(report))
