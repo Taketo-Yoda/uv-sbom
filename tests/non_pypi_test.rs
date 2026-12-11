@@ -61,21 +61,20 @@ async fn test_non_pypi_section_rendered_when_check_non_pypi_enabled() {
     let response = result.unwrap();
 
     let applied_group_filter = response.applied_group_filter.clone();
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        non_pypi_packages_report: response.non_pypi_packages_report,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        response.non_pypi_packages_report.as_ref(),
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
 
@@ -145,21 +144,20 @@ async fn test_non_pypi_section_absent_when_check_non_pypi_disabled() {
     assert!(response.non_pypi_packages_report.is_none());
 
     let applied_group_filter = response.applied_group_filter.clone();
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        non_pypi_packages_report: response.non_pypi_packages_report,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        response.non_pypi_packages_report.as_ref(),
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
 

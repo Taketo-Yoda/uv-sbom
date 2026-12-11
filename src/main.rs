@@ -19,6 +19,7 @@ use adapters::outbound::network::{
     PyPiLicenseRepository, PyPiMaintenanceRepository, PyPiReleaseClient,
 };
 use adapters::outbound::uv::{UvLockAdapter, UvWorkspaceReader};
+use application::dto::CheckResults;
 use application::dto::{
     DiffRequest, IncidentRequest, OutputFormat, SbomRequest, SbomResponse, WorkspaceIncidentRequest,
 };
@@ -374,24 +375,29 @@ async fn render_and_present(
     // Extract applied_group_filter before moving other response fields
     let applied_group_filter = response.applied_group_filter;
 
+    // Bundle check results before moving other response fields
+    let check_results = CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        abandoned_packages_report: response.abandoned_packages_report,
+        non_pypi_packages_report: response.non_pypi_packages_report,
+        python_compatibility_report: response.python_compatibility_report,
+        yanked_packages_report: response.yanked_packages_report,
+        explain_view: response.explain_view,
+        dependency_tree: response.dependency_tree,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+    };
+
     // Build read model first so we can extract package names for verification
     let read_model = SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         project_component_info
             .as_ref()
             .map(|(n, v)| (n.as_str(), v.as_str())),
         response.upgrade_recommendations.as_deref(),
-        response.abandoned_packages_report.as_ref(),
-        response.non_pypi_packages_report.as_ref(),
-        response.python_compatibility_report.as_ref(),
-        response.yanked_packages_report.as_ref(),
-        response.explain_view.as_ref(),
-        response.dependency_tree.as_ref(),
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
 
@@ -419,12 +425,12 @@ async fn render_and_present(
     presenter.present(&formatted_output)?;
 
     // Determine if vulnerabilities, license violations, abandoned or yanked packages were detected
-    let has_abandoned = response
+    let has_abandoned = check_results
         .abandoned_packages_report
         .as_ref()
         .map(|r| !r.is_empty())
         .unwrap_or(false);
-    let has_yanked = response
+    let has_yanked = check_results
         .yanked_packages_report
         .as_ref()
         .map(|r| !r.is_empty())

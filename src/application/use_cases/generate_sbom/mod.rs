@@ -3,7 +3,7 @@ mod filtering;
 mod response;
 mod upgrade;
 
-use crate::application::dto::{SbomRequest, SbomResponse};
+use crate::application::dto::{CheckResults, SbomRequest, SbomResponse};
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
@@ -250,12 +250,9 @@ where
         );
 
         // Step 12: Build and return response
-        Ok(self.build_response(
-            enriched_packages,
-            dependency_graph,
+        let check_results = CheckResults {
             vulnerability_check_result,
             license_compliance_result,
-            upgrade_recommendations,
             abandoned_packages_report,
             non_pypi_packages_report,
             python_compatibility_report,
@@ -263,6 +260,13 @@ where
             explain_view,
             dependency_tree,
             baseline_suppressed_count,
+        };
+
+        Ok(self.build_response(
+            enriched_packages,
+            dependency_graph,
+            upgrade_recommendations,
+            check_results,
             request.exclude_groups.clone(),
         ))
     }
