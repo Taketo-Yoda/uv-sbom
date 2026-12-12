@@ -40,14 +40,17 @@ where
         if !request.check_yanked {
             return Ok(None);
         }
-        let Some(repo) = &self.yanked_repository else {
+        let Some(repo) = &self.optional.yanked_repository else {
             return Ok(None);
         };
 
         let msgs = Messages::for_locale(self.locale);
-        self.progress_reporter.report(msgs.progress_fetching_yanked);
+        self.required
+            .progress_reporter
+            .report(msgs.progress_fetching_yanked);
 
         let source_map = self
+            .required
             .lockfile_reader
             .read_and_parse_package_sources(&request.project_path)?;
         let direct_names = Self::resolve_direct_names(dependency_graph);
@@ -60,17 +63,20 @@ where
         eprintln!(); // newline after progress bar
 
         if report.is_empty() {
-            self.progress_reporter
+            self.required
+                .progress_reporter
                 .report_completion(msgs.progress_yanked_none);
         } else {
-            self.progress_reporter.report_error(&Messages::format(
-                msgs.progress_yanked_found,
-                &[
-                    &report.total_count().to_string(),
-                    &report.direct_count().to_string(),
-                    &report.transitive_count().to_string(),
-                ],
-            ));
+            self.required
+                .progress_reporter
+                .report_error(&Messages::format(
+                    msgs.progress_yanked_found,
+                    &[
+                        &report.total_count().to_string(),
+                        &report.direct_count().to_string(),
+                        &report.transitive_count().to_string(),
+                    ],
+                ));
         }
 
         Ok(Some(report))

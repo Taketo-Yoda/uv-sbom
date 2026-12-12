@@ -44,12 +44,13 @@ where
         if !request.check_abandoned {
             return Ok(None);
         }
-        let Some(repo) = &self.maintenance_repository else {
+        let Some(repo) = &self.optional.maintenance_repository else {
             return Ok(None);
         };
 
         let msgs = Messages::for_locale(self.locale);
-        self.progress_reporter
+        self.required
+            .progress_reporter
             .report(msgs.progress_fetching_abandoned);
 
         let maint_use_case = CheckAbandonedPackagesUseCase::new(repo.clone());
@@ -60,10 +61,12 @@ where
         eprintln!(); // newline after progress bar
 
         for (pkg_name, error_msg) in &errors {
-            self.progress_reporter.report_error(&Messages::format(
-                msgs.warn_abandoned_fetch_failed,
-                &[pkg_name, error_msg],
-            ));
+            self.required
+                .progress_reporter
+                .report_error(&Messages::format(
+                    msgs.warn_abandoned_fetch_failed,
+                    &[pkg_name, error_msg],
+                ));
         }
 
         let today = Utc::now().date_naive();
@@ -99,12 +102,12 @@ where
         };
 
         if report.is_empty() {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_abandoned_none,
                 &[&report.threshold_days.to_string()],
             ));
         } else {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_abandoned_found,
                 &[
                     &report.total_count().to_string(),

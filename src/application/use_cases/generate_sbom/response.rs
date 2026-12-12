@@ -27,7 +27,8 @@ where
 {
     /// Builds a response for dry-run mode (validation only)
     pub(super) fn build_dry_run_response(&self) -> Result<SbomResponse> {
-        self.progress_reporter
+        self.required
+            .progress_reporter
             .report_completion("Success: Configuration validated. No issues found.");
         let metadata = SbomGenerator::generate_default_metadata();
         Ok(SbomResponse::builder()
