@@ -611,10 +611,32 @@ mod tests {
 
     #[test]
     fn test_build_command_uses_localized_headings() {
-        let help = HelpMessages::for_locale(Locale::En);
-        let rendered = build_command(Locale::En).render_help().to_string();
-        assert!(rendered.contains(&format!("{}: uv-sbom [OPTIONS]", help.usage_heading)));
-        assert!(rendered.contains(&format!("\n{}:\n", help.options_heading)));
+        for locale in [Locale::En, Locale::Ja] {
+            let help = HelpMessages::for_locale(locale);
+            let rendered = build_command(locale).render_help().to_string();
+            assert!(rendered.contains(&format!("{}: uv-sbom [OPTIONS]", help.usage_heading)));
+            assert!(rendered.contains(&format!("\n{}:\n", help.options_heading)));
+        }
+    }
+
+    /// `Locale::Ja` renders the Japanese table (#1237): headings, about, option
+    /// help, and — in long help only — the notes.
+    #[test]
+    fn test_build_command_ja_renders_japanese_help() {
+        let help = HelpMessages::for_locale(Locale::Ja);
+
+        let short = build_command(Locale::Ja).render_help().to_string();
+        assert!(short.starts_with(help.about), "{short}");
+        assert!(short.contains("使い方: uv-sbom [OPTIONS]"), "{short}");
+        assert!(short.contains("\nオプション:\n"), "{short}");
+        assert!(short.contains(help.format), "{short}");
+        assert!(!short.contains(help.explain_note), "{short}");
+
+        let long = build_command(Locale::Ja).render_long_help().to_string();
+        assert!(long.contains(help.incident), "{long}");
+        assert!(long.contains(help.explain_note), "{long}");
+        assert!(long.contains(help.show_dependency_tree_note), "{long}");
+        assert!(!long.contains("Output format: json or markdown"), "{long}");
     }
 
     #[test]

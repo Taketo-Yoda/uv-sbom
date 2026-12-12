@@ -1,9 +1,13 @@
 //! `--help` string table (#1190): the `HelpMessages` type and its per-locale
-//! lookup. The tables themselves live in `en.rs` / `ja.rs`, next to `Messages`.
+//! lookup. The tables live in `help/en.rs` and `help/ja.rs`, separate from the
+//! `Messages` catalogs; the EN/JA cross-locale tests live here, in `mod tests`.
 
-use super::en::EN_HELP_MESSAGES;
-use super::ja::JA_HELP_MESSAGES;
+mod en;
+mod ja;
+
 use super::Locale;
+use en::EN_HELP_MESSAGES;
+use ja::JA_HELP_MESSAGES;
 
 /// Translatable strings for the CLI `--help` output (#1190).
 ///
@@ -18,7 +22,8 @@ use super::Locale;
 /// report text, and can be tested independently.
 ///
 /// Adding a field? Follow `.claude/conventions/i18n.md` → "`--help` strings":
-/// also add it to `all_help_fields!` in `mod tests` (compile-enforced) and a
+/// add it to both tables, to `all_help_fields!` in `mod tests` below
+/// (compile-enforced), and a
 /// matching `mut_arg` to `build_command` in `src/cli/mod.rs` (checked at test
 /// time by `test_build_command_sets_help_for_every_option`).
 pub struct HelpMessages {
@@ -71,9 +76,6 @@ pub struct HelpMessages {
 
 impl HelpMessages {
     /// Return the static `--help` string table for the given locale.
-    ///
-    /// `Locale::Ja` currently returns the English table; Japanese strings are
-    /// added in #1237.
     pub fn for_locale(locale: Locale) -> &'static Self {
         match locale {
             Locale::En => &EN_HELP_MESSAGES,
@@ -86,20 +88,21 @@ impl HelpMessages {
 mod tests {
     use super::*;
 
-    /// Expands to `[(field_name, en_value); N]` for every listed `HelpMessages` field.
+    /// Expands to `[(field_name, en_value, ja_value); N]` for every listed
+    /// `HelpMessages` field.
     ///
     /// When adding a field to `HelpMessages`, add its name here too. The exhaustive
     /// destructure (deliberately no `..`) makes an unlisted field a compile error.
     macro_rules! all_help_fields {
         ($($f:ident),+ $(,)?) => {{
             let HelpMessages { $($f: _),+ } = &EN_HELP_MESSAGES;
-            [$((stringify!($f), EN_HELP_MESSAGES.$f)),+]
+            [$((stringify!($f), EN_HELP_MESSAGES.$f, JA_HELP_MESSAGES.$f)),+]
         }};
     }
 
-    #[test]
-    fn test_all_help_fields_non_empty() {
-        let fields = all_help_fields!(
+    /// 33 options + `about` + 2 section headings + 2 long-help notes.
+    fn help_fields() -> [(&'static str, &'static str, &'static str); 38] {
+        all_help_fields!(
             about,
             usage_heading,
             options_heading,
@@ -138,41 +141,57 @@ mod tests {
             incident,
             explain_note,
             show_dependency_tree_note,
-        );
-        // 33 options + about + 2 section headings + 2 long-help notes.
-        assert_eq!(fields.len(), 38);
-        for (name, en) in fields {
-            assert!(!en.trim().is_empty(), "empty EN help string for {name}");
-            // Short help is one line without a trailing period: clap strips a
-            // trailing period from derived short help, so a stored one would
-            // make `--help` differ from the pre-#1236 output. The long-help
-            // notes are full sentences and keep theirs.
-            if !name.ends_with("_note") {
+        )
+    }
+
+    /// Every `--help` string, in both locales, is one non-empty line. Short help
+    /// has no trailing `.` / `。` (clap strips a trailing period from derived
+    /// short help, so the English table omits it to match the pre-#1236 output,
+    /// and Japanese follows suit); the long-help notes are full sentences.
+    #[test]
+    fn test_all_help_fields_shape() {
+        for (name, en, ja) in help_fields() {
+            for (locale, text) in [("EN", en), ("JA", ja)] {
                 assert!(
-                    !en.ends_with('.'),
-                    "EN help string for {name} ends with '.'"
+                    !text.trim().is_empty(),
+                    "empty {locale} help string for {name}"
                 );
+                assert!(
+                    !text.contains('\n'),
+                    "{locale} help string for {name} spans lines"
+                );
+                if !name.ends_with("_note") {
+                    assert!(
+                        !text.ends_with('.') && !text.ends_with('。'),
+                        "{locale} help string for {name} ends with a period"
+                    );
+                }
             }
-            assert!(!en.contains('\n'), "EN help string for {name} spans lines");
         }
     }
 
+    /// The Japanese table is a translation of the English one: same `{}`
+    /// placeholder count, and every `--flag` the English text names is also
+    /// named in the Japanese text, so a translation cannot drop an option
+    /// reference.
     #[test]
-    fn test_help_for_locale_en_returns_english_table() {
-        let help = HelpMessages::for_locale(Locale::En);
-        assert!(std::ptr::eq(help, &EN_HELP_MESSAGES));
-        assert_eq!(
-            help.about,
-            "Generate SBOMs for Python projects managed by uv"
-        );
-        assert_eq!(help.usage_heading, "Usage");
-        assert_eq!(help.options_heading, "Options");
-    }
-
-    #[test]
-    fn test_help_for_locale_ja_falls_back_to_english_until_translated() {
-        // Temporary fallback; replace with JA assertions in #1237.
-        let help = HelpMessages::for_locale(Locale::Ja);
-        assert!(std::ptr::eq(help, &EN_HELP_MESSAGES));
+    fn test_all_help_fields_cross_locale_parity() {
+        for (name, en, ja) in help_fields() {
+            assert_eq!(
+                en.matches("{}").count(),
+                ja.matches("{}").count(),
+                "placeholder count mismatch in help field `{name}`"
+            );
+            for flag in en
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .filter(|t| t.starts_with("--") && t.len() > 2)
+            {
+                assert!(
+                    ja.contains(flag),
+                    "JA help string for `{name}` does not mention {flag}"
+                );
+            }
+            assert_ne!(en, ja, "JA help string for `{name}` is untranslated");
+        }
     }
 }

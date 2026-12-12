@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Localized `--help` output** — the help language is chosen before the arguments are parsed, from `--lang`, then the `LC_MESSAGES` and `LANG` environment variables (e.g. `LANG=ja_JP.UTF-8`), defaulting to English; `--lang en` forces English help on a Japanese system. The config file's `lang` key does not affect `--help`, and English help output is unchanged (#1190, #1234, #1235, #1236)
+- **Localized `--help` output** — the help language is chosen before the arguments are parsed, from `--lang`, then the `LC_MESSAGES` and `LANG` environment variables (e.g. `LANG=ja_JP.UTF-8`), defaulting to English; `--lang en` forces English help on a Japanese system. With a Japanese locale (or `--lang ja`), the program description, section headings, and every option description are shown in Japanese. The config file's `lang` key does not affect `--help`, and English help output is unchanged (#1190, #1234, #1235, #1236, #1237)
 
 ### Fixed
 - **`--check-cve` / `--suggest-fix` no longer report a GIT commit SHA or another release line's backport as the "Fixed Version"** — the fixed version is now taken only from PyPI `ECOSYSTEM` ranges that contain the locked version (the smallest fix above it), the same rule `--incident` uses. Previously the first `fixed` event of any range was used, so e.g. certifi 2023.7.22 showed a commit SHA for PYSEC-2024-230 and urllib3 2.0.4 showed 1.26.19 for GHSA-34jh-p97f-mpxf, producing invalid constraints and no-op upgrade advice in the Vulnerability Resolution Guide. An advisory with no matching fix now shows no fixed version (#1218)
