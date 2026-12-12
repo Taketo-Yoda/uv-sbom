@@ -1143,6 +1143,38 @@ mod help_output_tests {
     }
 
     #[test]
+    fn test_japanese_help_localizes_help_and_version_flags() {
+        let short = help_stdout(&["-h"], &[("LANG", "ja_JP.UTF-8")]);
+        assert!(
+            short.contains("  -h, --help\n          ヘルプを表示（'--help' で詳細を表示）\n"),
+            "{short}"
+        );
+        assert!(
+            short.contains("  -V, --version\n          バージョンを表示\n"),
+            "{short}"
+        );
+        let long = help_stdout(&["--help"], &[("LANG", "ja_JP.UTF-8")]);
+        assert!(
+            long.contains("  -h, --help\n          ヘルプを表示（'-h' で概要を表示）\n"),
+            "{long}"
+        );
+        for out in [short, long] {
+            assert!(!out.contains("Print help"), "{out}");
+            assert!(!out.contains("Print version"), "{out}");
+        }
+    }
+
+    #[test]
+    fn test_version_flags_print_version_in_both_locales() {
+        let expected = format!("uv-sbom {}\n", env!("CARGO_PKG_VERSION"));
+        for env in [&[][..], &[("LANG", "ja_JP.UTF-8")][..]] {
+            for flag in ["-V", "--version"] {
+                assert_eq!(help_stdout(&[flag], env), expected, "{flag} {env:?}");
+            }
+        }
+    }
+
+    #[test]
     fn test_lang_en_overrides_japanese_system_locale_for_help() {
         assert_eq!(
             help_stdout(&["--lang", "en", "--help"], &[("LANG", "ja_JP.UTF-8")]),

@@ -8,7 +8,7 @@ pub mod workspace_summary;
 
 use std::ffi::OsString;
 
-use clap::{Command, CommandFactory, FromArgMatches, Parser};
+use clap::{Arg, ArgAction, Command, CommandFactory, FromArgMatches, Parser};
 
 use crate::application::dto::OutputFormat;
 use crate::i18n::{HelpMessages, Locale};
@@ -151,7 +151,10 @@ pub struct Args {
 /// `Args` keeps `#[derive(Parser)]` for argument definitions and validation;
 /// this only injects the localized text: the program `about`, each option's
 /// help (plus the long-help-only notes shown by `--help`), and the `Usage` and
-/// `Options` section headings via [`help_template`]. With [`Locale::En`] the
+/// `Options` section headings via [`help_template`]. clap's built-in
+/// `-h, --help` and `-V, --version` flags are replaced by explicit `help` /
+/// `version` args with the same IDs, flags, and actions (#1259), because clap
+/// does not let `mut_arg` change the auto-generated ones. With [`Locale::En`] the
 /// rendered `-h` / `--help` output is byte-for-byte the pre-#1236 output,
 /// pinned by `tests/fixtures/help/`.
 pub fn build_command(locale: Locale) -> Command {
@@ -161,6 +164,8 @@ pub fn build_command(locale: Locale) -> Command {
     // `mut_arg` IDs are the `Args` field names; clap panics on an unknown ID,
     // so a renamed field fails every test that builds the command.
     cmd.help_template(template)
+        .disable_help_flag(true)
+        .disable_version_flag(true)
         .mut_arg("format", |a| a.help(h.format))
         .mut_arg("path", |a| a.help(h.path))
         .mut_arg("output", |a| a.help(h.output))
@@ -204,6 +209,23 @@ pub fn build_command(locale: Locale) -> Command {
         })
         .mut_arg("dependency_tree_depth", |a| a.help(h.dependency_tree_depth))
         .mut_arg("incident", |a| a.help(h.incident))
+        // Added after every `Args` option, so they render last, help before
+        // version, as clap's auto-generated flags did.
+        .arg(
+            Arg::new("help")
+                .short('h')
+                .long("help")
+                .action(ArgAction::Help)
+                .help(h.help)
+                .long_help(h.help_long),
+        )
+        .arg(
+            Arg::new("version")
+                .short('V')
+                .long("version")
+                .action(ArgAction::Version)
+                .help(h.version),
+        )
 }
 
 /// Parses `args` (including the program name) with the help localized for
@@ -584,6 +606,24 @@ mod tests {
         );
     }
 
+    /// The built-in `-h, --help` / `-V, --version` descriptions follow the
+    /// locale (#1259): `-h` shows `help`, `--help` shows `help_long`, and
+    /// Japanese help carries no English description for them.
+    #[test]
+    fn test_build_command_localizes_help_and_version_flags() {
+        let ja = HelpMessages::for_locale(Locale::Ja);
+        let short = build_command(Locale::Ja).render_help().to_string();
+        assert!(short.contains(&format!("  -h, --help\n          {}\n", ja.help)));
+        assert!(short.contains(&format!("  -V, --version\n          {}\n", ja.version)));
+        let long = build_command(Locale::Ja).render_long_help().to_string();
+        assert!(long.contains(&format!("  -h, --help\n          {}\n", ja.help_long)));
+        assert!(long.contains(&format!("  -V, --version\n          {}\n", ja.version)));
+        for rendered in [short, long] {
+            assert!(!rendered.contains("Print help"), "{rendered}");
+            assert!(!rendered.contains("Print version"), "{rendered}");
+        }
+    }
+
     /// Every option gets its help from `HelpMessages`, in every locale: an
     /// `Args` field with no `mut_arg` in `build_command` would render with an
     /// empty description, since `Args` has no doc comments.
@@ -667,6 +707,29 @@ mod tests {
 
         let err = try_parse_args_from(Locale::En, ["uv-sbom", "--lang", "fr"]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::ValueValidation);
+
+        // The explicit help/version args (#1259) keep clap's behavior: both
+        // locales still display help / the version, and errors still point
+        // at `--help`.
+        for locale in [Locale::En, Locale::Ja] {
+            for (flag, kind) in [
+                ("-h", ErrorKind::DisplayHelp),
+                ("--help", ErrorKind::DisplayHelp),
+                ("-V", ErrorKind::DisplayVersion),
+                ("--version", ErrorKind::DisplayVersion),
+            ] {
+                let err = try_parse_args_from(locale, ["uv-sbom", flag]).unwrap_err();
+                assert_eq!(err.kind(), kind, "{flag} in {locale:?}");
+                assert!(!err.use_stderr(), "{flag} in {locale:?}");
+            }
+            let err = try_parse_args_from(locale, ["uv-sbom", "--no-such-flag"]).unwrap_err();
+            assert!(
+                err.render()
+                    .to_string()
+                    .contains("For more information, try '--help'."),
+                "{locale:?}"
+            );
+        }
     }
 
     #[test]

@@ -12,7 +12,8 @@ use ja::JA_HELP_MESSAGES;
 /// Translatable strings for the CLI `--help` output (#1190).
 ///
 /// One field per `Args` option (same name, same order as `src/cli/mod.rs`),
-/// plus the program `about` text, the section headings, and two notes that
+/// plus the program `about` text, the section headings, the built-in
+/// `-h, --help` / `-V, --version` descriptions, and two notes that
 /// only the long `--help` output appends to an option's help. Each option
 /// string is the option's short help — one line, without a trailing period
 /// (clap would strip it) — and `cli::build_command` injects them all at
@@ -67,6 +68,13 @@ pub struct HelpMessages {
     pub dependency_tree_depth: &'static str,
     pub incident: &'static str,
 
+    // clap's built-in `-h, --help` and `-V, --version` flags (#1259), rendered
+    // last, help before version. `help` is shown by `-h`, `help_long` by
+    // `--help`; `build_command` adds them with `.arg` rather than `mut_arg`.
+    pub help: &'static str,
+    pub help_long: &'static str,
+    pub version: &'static str,
+
     // Long-help-only notes: `--help` prints them after the option's help,
     // separated by a blank line; `-h` does not. Full sentences, so they keep
     // their trailing period.
@@ -100,8 +108,9 @@ mod tests {
         }};
     }
 
-    /// 33 options + `about` + 2 section headings + 2 long-help notes.
-    fn help_fields() -> [(&'static str, &'static str, &'static str); 38] {
+    /// 33 options + `about` + 2 section headings + 3 built-in flag descriptions
+    /// + 2 long-help notes.
+    fn help_fields() -> [(&'static str, &'static str, &'static str); 41] {
         all_help_fields!(
             about,
             usage_heading,
@@ -139,6 +148,9 @@ mod tests {
             show_dependency_tree,
             dependency_tree_depth,
             incident,
+            help,
+            help_long,
+            version,
             explain_note,
             show_dependency_tree_note,
         )
