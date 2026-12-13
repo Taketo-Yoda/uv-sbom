@@ -3,8 +3,8 @@
 //! These structs provide a query-optimized view of the resolution guide,
 //! showing which direct dependencies introduce vulnerable transitive packages.
 
-use super::version_jump_view::VersionJumpView;
 use super::vulnerability_view::SeverityView;
+use super::VersionJumpView;
 
 /// View representation of the resolution guide section
 ///

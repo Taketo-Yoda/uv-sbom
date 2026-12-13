@@ -3,7 +3,7 @@
 //! Lives at the `formatters` level (not inside `markdown_formatter`) so the incident
 //! Markdown formatter can reuse it.
 
-use crate::application::read_models::version_jump_view::VersionJumpView;
+use crate::application::read_models::VersionJumpView;
 use crate::i18n::Messages;
 
 /// Returns the localized label for a version jump (e.g. `major` / `メジャー`).

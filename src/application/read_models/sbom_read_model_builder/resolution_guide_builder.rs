@@ -1,8 +1,8 @@
 use super::super::resolution_guide_view::{
     IntroducedByView, ResolutionEntryView, ResolutionGuideView,
 };
-use crate::application::read_models::version_jump_view::VersionJumpView;
 use crate::application::read_models::vulnerability_view::SeverityView;
+use crate::application::read_models::VersionJumpView;
 use crate::sbom_generation::domain::resolution_guide::ResolutionEntry;
 use crate::sbom_generation::domain::services::version_jump_classifier;
 

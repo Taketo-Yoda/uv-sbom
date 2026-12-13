@@ -51,7 +51,6 @@ pub use sbom_read_model_builder::SbomReadModelBuilder;
 pub use upgrade_recommendation_view::{
     ConstraintOutcomeView, ConstraintSuggestionView, UpgradeEntryView, UpgradeRecommendationView,
 };
-#[allow(unused_imports)]
 pub use version_jump_view::VersionJumpView;
 #[allow(unused_imports)]
 pub use vulnerability_view::{
