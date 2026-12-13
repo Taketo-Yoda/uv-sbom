@@ -4,9 +4,10 @@ use std::path::Path;
 /// Typed errors raised by `ProjectConfigReader` implementations that callers may
 /// want to recognize (e.g. to render a localized message).
 ///
-/// The `#[error(...)]` text is the English `Display` contract. Adapters return this
-/// type instead of building localized text themselves; callers that hold a `Locale`
-/// (such as `GenerateSbomUseCase`) downcast and localize it.
+/// The `#[error(...)]` text is the untranslated English fallback text, matched
+/// byte-for-byte by existing tests. Adapters return this type instead of
+/// building localized text themselves; callers that hold a `Locale` (such as
+/// `GenerateSbomUseCase`) downcast and localize it.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ProjectConfigError {
     /// `pyproject.toml` does not exist in the project directory.

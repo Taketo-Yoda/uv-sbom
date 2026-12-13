@@ -13,8 +13,8 @@ pub const CONFIG_FILENAME: &str = "uv-sbom.config.yml";
 /// Errors produced while generating, loading, or validating a config file.
 ///
 /// Variants carry structured data only; the `#[error(...)]` templates below are
-/// the English rendering and the library's `Display` contract (matched
-/// byte-for-byte by existing tests). The locale-aware rendering used by the CLI
+/// the untranslated English fallback text, matched byte-for-byte by existing
+/// tests. The locale-aware rendering used by the CLI
 /// lives in `src/cli/error_display.rs`, not here — this module must stay free
 /// of any `i18n` dependency (see `.claude/CLAUDE.md` → "Error Message
 /// Localization Policy", decided in #832).
