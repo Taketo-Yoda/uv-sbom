@@ -173,8 +173,9 @@ mod tests {
         ]
     }
 
-    /// Drift guard: the `#[error(...)]` template on `ConfigError` (the library's
-    /// `Display` contract) must stay byte-for-byte in sync with `EN_MESSAGES`.
+    /// Drift guard: the `#[error(...)]` templates on `ConfigError` (the
+    /// untranslated English fallback text) must stay byte-for-byte in sync
+    /// with `EN_MESSAGES`.
     /// If a future edit changes one without the other, this test fails instead
     /// of silently leaving `--lang en`/default output as a stale duplicate.
     #[test]
