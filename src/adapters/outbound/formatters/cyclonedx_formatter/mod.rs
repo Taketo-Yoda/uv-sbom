@@ -291,6 +291,7 @@ mod tests {
                 vulnerable_package: "requests".to_string(),
                 current_version: "2.31.0".to_string(),
                 fixed_version: Some("2.32.0".to_string()),
+                version_jump: None,
                 severity: SeverityView::High,
                 vulnerability_id: "CVE-2024-1234".to_string(),
                 introduced_by: vec![IntroducedByView {
@@ -346,6 +347,7 @@ mod tests {
                 vulnerable_package: "requests".to_string(),
                 current_version: "2.31.0".to_string(),
                 fixed_version: Some("2.32.0".to_string()),
+                version_jump: None,
                 severity: SeverityView::High,
                 vulnerability_id: "CVE-2024-1234".to_string(),
                 introduced_by: vec![

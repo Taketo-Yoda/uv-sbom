@@ -72,6 +72,11 @@ pub struct Messages {
     pub col_vuln_id: &'static str,
     pub col_cvss: &'static str,
 
+    // Version jump magnitude labels (#1268)
+    pub version_jump_major: &'static str,
+    pub version_jump_minor: &'static str,
+    pub version_jump_patch: &'static str,
+
     // Progress messages (formatter/main layer)
     pub progress_generating_json: &'static str,
     pub progress_generating_markdown: &'static str,
@@ -604,6 +609,9 @@ mod tests {
             col_severity,
             col_vuln_id,
             col_cvss,
+            version_jump_major,
+            version_jump_minor,
+            version_jump_patch,
             progress_generating_json,
             progress_generating_markdown,
             progress_verifying_links,

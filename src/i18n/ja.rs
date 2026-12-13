@@ -24,6 +24,11 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     col_vuln_id: "脆弱性ID",
     col_cvss: "CVSS",
 
+    // Version jump magnitude labels (#1268)
+    version_jump_major: "メジャー",
+    version_jump_minor: "マイナー",
+    version_jump_patch: "パッチ",
+
     // Progress messages
     progress_generating_json: "📝 CycloneDX JSON形式で出力を生成中...",
     progress_generating_markdown: "📝 Markdown形式で出力を生成中...",
