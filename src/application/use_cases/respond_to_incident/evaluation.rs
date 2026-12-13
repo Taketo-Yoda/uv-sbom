@@ -4,6 +4,7 @@
 
 use super::{ProjectScope, RespondToIncidentUseCase};
 use crate::application::read_models::incident_report::{IncidentFinding, IncidentGuidance};
+use crate::application::read_models::VersionJumpView;
 use crate::i18n::Messages;
 use crate::ports::outbound::{
     AdvisoryRepository, LockfileReader, PackageSourceKind, PackageSourceMap, ProjectConfigReader,
@@ -11,6 +12,7 @@ use crate::ports::outbound::{
 };
 use crate::sbom_generation::domain::advisory::{Advisory, IncidentVerdict, ReleaseStatus};
 use crate::sbom_generation::domain::services::advisory_range_matcher::AdvisoryRangeMatcher;
+use crate::sbom_generation::domain::services::version_jump_classifier;
 use crate::sbom_generation::domain::{
     DependencyGraph, Package, PackageName, TargetedSimulationOutcome, UvLockSimulator,
 };
@@ -164,12 +166,18 @@ where
             _ => NextAction::guidance(Some(unreleased_guidance(lookup.as_ref()))),
         };
 
+        let version_jump = fixed_version
+            .as_deref()
+            .and_then(|fixed| version_jump_classifier::classify(locked_version, fixed))
+            .map(VersionJumpView::from);
+
         let finding = IncidentFinding {
             package_name: name.to_string(),
             locked_version: locked_version.to_string(),
             is_direct,
             paths,
             fixed_version,
+            version_jump,
             release_status: release_status.map(Into::into),
             verdict: verdict.into(),
             upgrade_command: action.upgrade_command,

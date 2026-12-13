@@ -52,6 +52,7 @@ mod tests {
         IncidentFinding, IncidentGuidance, IncidentSource, IncidentVerdictView,
         MemberIncidentResult, ReleaseStatusView,
     };
+    use crate::application::read_models::version_jump_view::VersionJumpView;
     use crate::application::read_models::vulnerability_view::SeverityView;
     use serde_json::{json, Value};
     use std::collections::BTreeSet;
@@ -71,6 +72,7 @@ mod tests {
                 is_direct: false,
                 paths: vec![vec!["flask".to_string(), "requests".to_string()]],
                 fixed_version: Some("2.31.0".to_string()),
+                version_jump: Some(VersionJumpView::Minor),
                 release_status: Some(ReleaseStatusView::NotFound),
                 verdict: IncidentVerdictView::AffectedFixUnreleased,
                 upgrade_command: None,
@@ -137,6 +139,7 @@ mod tests {
                 "is_direct",
                 "paths",
                 "fixed_version",
+                "version_jump",
                 "release_status",
                 "verdict",
                 "upgrade_command",
@@ -158,6 +161,7 @@ mod tests {
         let finding = &json["findings"][0];
         assert_eq!(finding["verdict"], json!("affected_fix_unreleased"));
         assert_eq!(finding["release_status"], json!("not_found"));
+        assert_eq!(finding["version_jump"], json!("minor"));
         assert_eq!(finding["upgrade_command"], Value::Null);
         assert_eq!(finding["paths"], json!([["flask", "requests"]]));
         assert_eq!(finding["guidance"], json!({"kind": "no_released_fix"}));

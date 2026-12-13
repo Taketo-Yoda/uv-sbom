@@ -57,8 +57,12 @@ impl SbomReadModelBuilder {
             &packages,
         );
 
-        let upgrade_recommendations = upgrade_recommendations
-            .map(upgrade_recommendation_builder::build_upgrade_recommendations);
+        let upgrade_recommendations = upgrade_recommendations.map(|recs| {
+            upgrade_recommendation_builder::build_upgrade_recommendations(
+                recs,
+                vulnerability_result,
+            )
+        });
 
         let abandoned_packages = check_results.abandoned_packages_report.clone();
         let non_pypi_packages = check_results.non_pypi_packages_report.clone();
