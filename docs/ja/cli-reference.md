@@ -76,8 +76,6 @@ Options:
 > LANG=ja_JP.UTF-8 uv-sbom --help            # 日本語のヘルプ
 > LANG=ja_JP.UTF-8 uv-sbom --lang en --help  # 英語のヘルプ
 > ```
->
-> 組み込みの `-h, --help` と `-V, --version` の説明は、実際のヘルプ出力では常に英語で表示されます（上記のオプション一覧は説明用の訳です）。
 
 ## 出力例
 

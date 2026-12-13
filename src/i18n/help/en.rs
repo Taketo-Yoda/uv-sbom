@@ -45,6 +45,10 @@ pub(super) static EN_HELP_MESSAGES: HelpMessages = HelpMessages {
     dependency_tree_depth: "Maximum depth for the dependency tree visualization (default: 3)",
     incident: "Incident response: check whether one advisory (GHSA-, PYSEC-, CVE-, OSV- or MAL- ID) affects this project, whether the fix is released, and which command to run. For an advisory not yet in OSV, pass a quoted package range instead, e.g. \"foo<2.3.2\" or \"foo>=2.0,<2.3.2\" (operators >=, <, <= only; the quotes are needed because < is a shell redirection). Outputs Markdown unless --format is given. With --workspace, evaluates every workspace member and prints one combined report. The config file's `format` and vulnerability/license/maintenance check keys are ignored in this mode",
 
+    help: "Print help (see more with '--help')",
+    help_long: "Print help (see a summary with '-h')",
+    version: "Print version",
+
     explain_note: "Intentionally has no config-file key: this is a one-off diagnostic query, not a persistent policy setting (see Issue #767).",
     show_dependency_tree_note: "Intentionally has no config-file key: this is a one-off visualization request, not a persistent policy setting (same rationale as `--explain`, see Issue #767).",
 };

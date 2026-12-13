@@ -76,8 +76,6 @@ Options:
 > LANG=ja_JP.UTF-8 uv-sbom --help            # Japanese help
 > LANG=ja_JP.UTF-8 uv-sbom --lang en --help  # English help
 > ```
->
-> The built-in `-h, --help` and `-V, --version` descriptions are always shown in English.
 
 ## Output Examples
 
