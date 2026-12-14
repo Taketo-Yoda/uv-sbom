@@ -3,6 +3,8 @@
 //! This module provides view-optimized structs for rendering upgrade recommendations
 //! produced by the UpgradeAdvisor domain service.
 
+use crate::application::read_models::version_jump_view::VersionJumpView;
+
 /// View model aggregating all upgrade recommendation entries
 #[derive(Debug, Clone)]
 pub struct UpgradeRecommendationView {
@@ -35,6 +37,8 @@ pub enum UpgradeEntryView {
         transitive_dep: String,
         resolved_version: String,
         vulnerability_id: String,
+        /// Magnitude of the transitive dependency's version jump (#1269).
+        version_jump: Option<VersionJumpView>,
     },
     /// Upgrading the direct dependency does NOT resolve the vulnerability
     Unresolvable {

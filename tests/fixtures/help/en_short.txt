@@ -1,0 +1,75 @@
+Generate SBOMs for Python projects managed by uv
+
+Usage: uv-sbom [OPTIONS]
+
+Options:
+  -f, --format <FORMAT>
+          Output format: json or markdown (default: json; markdown in --incident mode)
+  -p, --path <PATH>
+          Path to the project directory (defaults to current directory)
+  -o, --output <OUTPUT>
+          Output file path (if not specified, outputs to stdout)
+  -e, --exclude <PATTERN>
+          Exclude packages matching patterns (supports wildcards: *) Can be specified multiple times: -e "pkg-a" -e "debug-*"
+      --dry-run
+          Validate configuration without performing network operations or generating output
+      --no-check-cve
+          Disable CVE vulnerability checking (enabled by default) Vulnerability data provided by OSV (https://osv.dev) under CC-BY 4.0
+      --severity-threshold <SEVERITY_THRESHOLD>
+          Severity threshold for vulnerability check (low/medium/high/critical)
+      --cvss-threshold <CVSS_THRESHOLD>
+          CVSS threshold for vulnerability check (0.0-10.0)
+      --suggest-fix
+          Suggest upgrade paths for vulnerable transitive dependencies
+      --verify-links
+          Verify PyPI links exist before generating hyperlinks (requires network access, Markdown format only)
+  -c, --config <PATH>
+          Explicit config file path (overrides auto-discovery)
+  -i, --ignore-cve <CVE_ID>
+          CVE IDs to ignore (can be specified multiple times)
+      --check-license
+          Check license compliance against a policy (Markdown format only)
+      --check-abandoned
+          Check for abandoned/unmaintained packages (no upstream release within threshold days)
+      --abandoned-threshold-days <DAYS>
+          Inactivity threshold in days for abandoned-package detection (default: 730)
+      --check-yanked
+          Check for locked package versions that have been yanked on PyPI
+      --check-non-pypi
+          Check for packages sourced from non-PyPI origins (git, path, url, private registries)
+      --check-exploitability
+          Enrich CVE results with EPSS scores and CISA KEV status (requires CVE checking)
+      --license-allow <LICENSE_ALLOW>
+          Allowed license patterns (comma-separated, requires --check-license) Supports wildcards: "MIT,Apache-2.0,BSD-*"
+      --license-deny <LICENSE_DENY>
+          Denied license patterns (comma-separated, requires --check-license) Supports wildcards: "GPL-*,AGPL-*"
+      --init
+          Generate a uv-sbom.config.yml template file
+      --workspace
+          Analyze all workspace members (requires a uv workspace root with [manifest] in uv.lock)
+      --diff <REF_OR_PATH>
+          Compare current uv.lock against a base (git ref, tag, commit SHA, or path to a uv.lock file)
+      --lang <LANG>
+          Output language for human-readable formats: en (default) or ja
+      --exclude-groups <EXCLUDE_GROUPS>
+          Exclude packages reachable only through the specified dependency groups (comma-separated). Example: --exclude-groups dev,test,lint
+      --production-only
+          Exclude all non-default dependency groups (production-only mode). Equivalent to --exclude-groups <all-groups>
+      --target-python <VERSION>
+          Target Python version for compatibility checking (PEP 440 format, e.g. 3.13)
+      --explain <PACKAGE_NAME>
+          Trace the dependency path(s) from direct dependencies to the given package (Markdown format only)
+      --baseline <PATH>
+          Path to a vulnerability baseline file for suppressing previously-accepted findings
+      --update-baseline
+          Update the baseline file with all current vulnerability findings after SBOM generation
+      --show-dependency-tree
+          Render an ASCII tree visualization of the direct→transitive dependency structure (Markdown format only)
+      --dependency-tree-depth <DEPTH>
+          Maximum depth for the dependency tree visualization (default: 3)
+      --incident <ID_OR_RANGE>
+          Incident response: check whether one advisory (GHSA-, PYSEC-, CVE-, OSV- or MAL- ID) affects this project, whether the fix is released, and which command to run. For an advisory not yet in OSV, pass a quoted package range instead, e.g. "foo<2.3.2" or "foo>=2.0,<2.3.2" (operators >=, <, <= only; the quotes are needed because < is a shell redirection). Outputs Markdown unless --format is given. With --workspace, evaluates every workspace member and prints one combined report. The config file's `format` and vulnerability/license/maintenance check keys are ignored in this mode
+  -h, --help
+          Print help (see more with '--help')
+  -V, --version
+          Print version

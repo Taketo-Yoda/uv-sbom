@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-14
+
+### Added
+- **MAL-aware verdicts and removal guidance in `--incident` mode** — when evaluating a malicious-package advisory (`MAL-*` ID), `--incident` now skips the release-status lookup and dry-run simulation (meaningless for malware) and produces removal-focused guidance ("remove immediately and audit your environment") instead of generic upgrade advice. The verdict is `AffectedNoFix` (exit code 4) with a `malicious_package_removal` guidance tag in JSON output. Fully localized with `--lang ja`. In CycloneDX JSON output, each malicious-package advisory now carries a `uv-sbom:advisory-type` vulnerability property with value `malicious`, so downstream tools can tell malware (remove the package) from an ordinary vulnerability (upgrade it); regular vulnerabilities get no such property (#1246, #1265, #1266)
+- **Version jump labels (major/minor/patch) across vulnerability output** — the magnitude of the version jump from the current version is now shown in three places: the Resolution Guide's Fixed Version cell (e.g. `2.0.7 (major)`), the Upgrade Advisor's Recommended Action column (e.g. `resolves h11 to 0.16.0, minor`), and `--incident` Patch status and JSON `version_jump` field (e.g. `fixed in 2.0.6 (patch)`). Decided by the first PEP 440 release segment that differs (a different epoch counts as major; pre/post/dev suffixes are ignored). Calendar-versioned packages (first release segment ≥ 2000, e.g. `certifi`) and unparseable versions get no label. Labels are localized with `--lang ja` (#1191, #1268, #1269, #1270)
+- **Localized `--help` output** — the help language is chosen before the arguments are parsed, from `--lang`, then the `LC_MESSAGES` and `LANG` environment variables (e.g. `LANG=ja_JP.UTF-8`), defaulting to English; `--lang en` forces English help on a Japanese system. With a Japanese locale (or `--lang ja`), the program description, section headings, every option description, and the built-in `-h, --help` and `-V, --version` descriptions are shown in Japanese. The config file's `lang` key does not affect `--help`, and English help output is unchanged (#1190, #1234, #1235, #1236, #1237, #1259)
+
+### Fixed
+- **`--check-cve` / `--suggest-fix` no longer report a GIT commit SHA or another release line's backport as the "Fixed Version"** — the fixed version is now taken only from PyPI `ECOSYSTEM` ranges that contain the locked version (the smallest fix above it), the same rule `--incident` uses. Previously the first `fixed` event of any range was used, so e.g. certifi 2023.7.22 showed a commit SHA for PYSEC-2024-230 and urllib3 2.0.4 showed 1.26.19 for GHSA-34jh-p97f-mpxf, producing invalid constraints and no-op upgrade advice in the Vulnerability Resolution Guide. An advisory with no matching fix now shows no fixed version (#1218)
+
 ## [4.2.0] - 2026-12-06
 
 ### Added

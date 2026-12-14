@@ -1,0 +1,3 @@
+# The `--help` fixtures are compared byte-for-byte with clap's output, which
+# always uses LF; keep them LF on Windows checkouts (core.autocrlf) too.
+tests/fixtures/help/*.txt text eol=lf

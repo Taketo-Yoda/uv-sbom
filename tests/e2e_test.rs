@@ -77,16 +77,13 @@ async fn test_e2e_json_format() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -101,21 +98,19 @@ async fn test_e2e_json_format() {
 
     // Build read model and format as JSON
     let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
     let formatter = CycloneDxFormatter::new();
@@ -141,16 +136,13 @@ async fn test_e2e_markdown_format() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -166,21 +158,19 @@ async fn test_e2e_markdown_format() {
 
     // Build read model and format as Markdown
     let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
     let formatter = MarkdownFormatter::new(uv_sbom::i18n::Locale::En);
@@ -207,16 +197,13 @@ async fn test_e2e_nonexistent_project() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -239,16 +226,13 @@ async fn test_e2e_package_count() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -283,16 +267,13 @@ async fn test_e2e_exclude_single_package() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -327,16 +308,13 @@ async fn test_e2e_exclude_multiple_packages() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -375,16 +353,13 @@ async fn test_e2e_exclude_with_wildcard() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -419,16 +394,13 @@ async fn test_e2e_exclude_all_packages_error() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -469,16 +441,13 @@ async fn test_e2e_exclude_root_project_preserves_dependency_classification() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -527,16 +496,13 @@ async fn test_e2e_exclude_root_project_markdown_output() {
     let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
 
     let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
         uv_sbom::i18n::Locale::En,
     );
 
@@ -554,21 +520,19 @@ async fn test_e2e_exclude_root_project_markdown_output() {
 
     // Build read model and format as Markdown
     let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
     let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         None,
         None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
     let formatter = MarkdownFormatter::new(uv_sbom::i18n::Locale::En);
@@ -1110,5 +1074,111 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!sbom.contains("\"ruff\""));
         assert!(sbom.contains("\"pytest\""));
         assert!(sbom.contains("\"requests\""));
+    }
+}
+
+// Localized `--help` (#1190): the English output must stay byte-for-byte the
+// output captured in `tests/fixtures/help/` before help strings moved from
+// `Args` doc comments to `HelpMessages` (#1236).
+mod help_output_tests {
+    use assert_cmd::cargo::cargo_bin_cmd;
+
+    const EN_SHORT: &str = include_str!("fixtures/help/en_short.txt");
+    const EN_LONG: &str = include_str!("fixtures/help/en_long.txt");
+
+    fn help_stdout(args: &[&str], env: &[(&str, &str)]) -> String {
+        let mut cmd = cargo_bin_cmd!("uv-sbom");
+        cmd.args(args).env_remove("LANG").env_remove("LC_MESSAGES");
+        for (key, value) in env {
+            cmd.env(key, value);
+        }
+        let output = cmd.output().expect("failed to run uv-sbom");
+        assert!(
+            output.status.success(),
+            "help exited with {}",
+            output.status
+        );
+        let stdout = String::from_utf8(output.stdout).expect("help output is not UTF-8");
+        // clap takes the usage line's binary name from argv[0], which is
+        // `uv-sbom.exe` on Windows; the fixtures hold the platform-neutral name.
+        // Matched without the localized `Usage` heading so Japanese help is
+        // normalized too.
+        stdout.replacen(": uv-sbom.exe [OPTIONS]", ": uv-sbom [OPTIONS]", 1)
+    }
+
+    #[test]
+    fn test_short_help_without_locale_matches_english_baseline() {
+        assert_eq!(help_stdout(&["-h"], &[]), EN_SHORT);
+    }
+
+    #[test]
+    fn test_long_help_without_locale_matches_english_baseline() {
+        assert_eq!(help_stdout(&["--help"], &[]), EN_LONG);
+    }
+
+    #[test]
+    fn test_long_help_follows_japanese_lang_env() {
+        let out = help_stdout(&["--help"], &[("LANG", "ja_JP.UTF-8")]);
+        assert_ne!(out, EN_LONG);
+        assert!(out.contains("使い方: uv-sbom [OPTIONS]"), "{out}");
+        assert!(out.contains("\nオプション:\n"), "{out}");
+        assert!(
+            out.contains("脆弱性チェックの深刻度しきい値（low/medium/high/critical）"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn test_short_help_follows_japanese_lc_messages_env() {
+        let out = help_stdout(&["-h"], &[("LC_MESSAGES", "ja_JP.UTF-8")]);
+        assert_ne!(out, EN_SHORT);
+        assert!(out.contains("使い方: uv-sbom [OPTIONS]"), "{out}");
+        assert!(out.contains("\nオプション:\n"), "{out}");
+    }
+
+    #[test]
+    fn test_lang_ja_flag_selects_japanese_help() {
+        let out = help_stdout(&["--lang", "ja", "-h"], &[]);
+        assert!(out.contains("\nオプション:\n"), "{out}");
+    }
+
+    #[test]
+    fn test_japanese_help_localizes_help_and_version_flags() {
+        let short = help_stdout(&["-h"], &[("LANG", "ja_JP.UTF-8")]);
+        assert!(
+            short.contains("  -h, --help\n          ヘルプを表示（'--help' で詳細を表示）\n"),
+            "{short}"
+        );
+        assert!(
+            short.contains("  -V, --version\n          バージョンを表示\n"),
+            "{short}"
+        );
+        let long = help_stdout(&["--help"], &[("LANG", "ja_JP.UTF-8")]);
+        assert!(
+            long.contains("  -h, --help\n          ヘルプを表示（'-h' で概要を表示）\n"),
+            "{long}"
+        );
+        for out in [short, long] {
+            assert!(!out.contains("Print help"), "{out}");
+            assert!(!out.contains("Print version"), "{out}");
+        }
+    }
+
+    #[test]
+    fn test_version_flags_print_version_in_both_locales() {
+        let expected = format!("uv-sbom {}\n", env!("CARGO_PKG_VERSION"));
+        for env in [&[][..], &[("LANG", "ja_JP.UTF-8")][..]] {
+            for flag in ["-V", "--version"] {
+                assert_eq!(help_stdout(&[flag], env), expected, "{flag} {env:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_lang_en_overrides_japanese_system_locale_for_help() {
+        assert_eq!(
+            help_stdout(&["--lang", "en", "--help"], &[("LANG", "ja_JP.UTF-8")]),
+            EN_LONG
+        );
     }
 }

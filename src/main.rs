@@ -19,24 +19,28 @@ use adapters::outbound::network::{
     PyPiLicenseRepository, PyPiMaintenanceRepository, PyPiReleaseClient,
 };
 use adapters::outbound::uv::{UvLockAdapter, UvWorkspaceReader};
+use application::dto::CheckResults;
 use application::dto::{
     DiffRequest, IncidentRequest, OutputFormat, SbomRequest, SbomResponse, WorkspaceIncidentRequest,
 };
 use application::read_models::incident_report::IncidentVerdictView;
 use application::read_models::SbomReadModelBuilder;
-use application::use_cases::{GenerateDiffUseCase, GenerateSbomUseCase, RespondToIncidentUseCase};
-use clap::Parser;
+use application::use_cases::{
+    GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
+    RespondToIncidentUseCase,
+};
 use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use cli::error_display::{render_config_error, render_error_chain};
 use cli::exclude_groups::resolve_exclude_groups;
 use cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
+use cli::locale::detect_locale;
 use cli::runner::{
     display_banner, resolve_suggest_fix, validate_project_path, warn_if_format_defaulted,
 };
 use cli::workspace_summary::{
     render_uncovered_root_groups_warning, render_workspace_aggregate, EnabledChecks, MemberFindings,
 };
-use cli::{Args, DEFAULT_DEPENDENCY_TREE_DEPTH};
+use cli::{try_parse_args_from, Args, DEFAULT_DEPENDENCY_TREE_DEPTH};
 use i18n::{Locale, Messages};
 use ports::outbound::{
     BaselineRepository, DiffSource, GroupRoots, LockfileParseResult, LockfileReader,
@@ -191,16 +195,20 @@ fn build_use_case<LR: LockfileReader>(
     };
 
     Ok(GenerateSbomUseCase::new(
-        lockfile_reader,
-        project_config_reader,
-        license_repository,
-        progress_reporter,
-        vulnerability_repository,
-        maintenance_repository,
-        compatibility_repository,
-        uv_lock_simulator,
-        exploitability_repository,
-        yanked_repository,
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts {
+            vulnerability_repository,
+            maintenance_repository,
+            compatibility_repository,
+            uv_lock_simulator,
+            exploitability_repository,
+            yanked_repository,
+        },
         locale,
     ))
 }
@@ -374,24 +382,29 @@ async fn render_and_present(
     // Extract applied_group_filter before moving other response fields
     let applied_group_filter = response.applied_group_filter;
 
+    // Bundle check results before moving other response fields
+    let check_results = CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        abandoned_packages_report: response.abandoned_packages_report,
+        non_pypi_packages_report: response.non_pypi_packages_report,
+        python_compatibility_report: response.python_compatibility_report,
+        yanked_packages_report: response.yanked_packages_report,
+        explain_view: response.explain_view,
+        dependency_tree: response.dependency_tree,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+    };
+
     // Build read model first so we can extract package names for verification
     let read_model = SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        response.vulnerability_check_result.as_ref(),
-        response.license_compliance_result.as_ref(),
         project_component_info
             .as_ref()
             .map(|(n, v)| (n.as_str(), v.as_str())),
         response.upgrade_recommendations.as_deref(),
-        response.abandoned_packages_report.as_ref(),
-        response.non_pypi_packages_report.as_ref(),
-        response.python_compatibility_report.as_ref(),
-        response.yanked_packages_report.as_ref(),
-        response.explain_view.as_ref(),
-        response.dependency_tree.as_ref(),
-        response.baseline_suppressed_count,
+        &check_results,
         &applied_group_filter,
     );
 
@@ -419,12 +432,12 @@ async fn render_and_present(
     presenter.present(&formatted_output)?;
 
     // Determine if vulnerabilities, license violations, abandoned or yanked packages were detected
-    let has_abandoned = response
+    let has_abandoned = check_results
         .abandoned_packages_report
         .as_ref()
         .map(|r| !r.is_empty())
         .unwrap_or(false);
-    let has_yanked = response
+    let has_yanked = check_results
         .yanked_packages_report
         .as_ref()
         .map(|r| !r.is_empty())
@@ -439,8 +452,12 @@ async fn render_and_present(
 
 #[tokio::main]
 async fn main() {
-    // Parse command-line arguments first to catch argument errors early
-    let args = match Args::try_parse() {
+    // Parse command-line arguments first to catch argument errors early.
+    // clap renders `--help` while parsing, so the help language is detected
+    // from the raw arguments and the environment before clap runs (#1190).
+    // That locale is used for `--help` only; report output keeps its own
+    // resolution (CLI > config file > default) below.
+    let args = match try_parse_args_from(detect_locale(), std::env::args_os()) {
         Ok(args) => args,
         Err(e) => {
             // Print the error message (clap formats these nicely)

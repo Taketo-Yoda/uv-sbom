@@ -4,6 +4,7 @@
 //! showing which direct dependencies introduce vulnerable transitive packages.
 
 use super::vulnerability_view::SeverityView;
+use super::VersionJumpView;
 
 /// View representation of the resolution guide section
 ///
@@ -27,6 +28,10 @@ pub struct ResolutionEntryView {
     pub current_version: String,
     /// Version that fixes the vulnerability (if available)
     pub fixed_version: Option<String>,
+    /// Magnitude of the `current_version` → `fixed_version` jump (#1268).
+    /// `None` when there is no fixed version, either version is not PEP 440,
+    /// the package uses calendar versioning, or the release segments are equal.
+    pub version_jump: Option<VersionJumpView>,
     /// Severity of the vulnerability
     pub severity: SeverityView,
     /// Vulnerability ID (e.g., CVE-2024-XXXXX)
@@ -69,6 +74,7 @@ mod tests {
             vulnerable_package: "urllib3".to_string(),
             current_version: "1.26.5".to_string(),
             fixed_version: Some("1.26.18".to_string()),
+            version_jump: None,
             severity: SeverityView::High,
             vulnerability_id: "CVE-2023-43804".to_string(),
             introduced_by: vec![IntroducedByView {
@@ -98,6 +104,7 @@ mod tests {
             vulnerable_package: "some-pkg".to_string(),
             current_version: "0.1.0".to_string(),
             fixed_version: None,
+            version_jump: None,
             severity: SeverityView::Critical,
             vulnerability_id: "CVE-2024-0001".to_string(),
             introduced_by: vec![],

@@ -1,3 +1,4 @@
+use crate::adapters::outbound::formatters::version_jump_label::version_jump_label;
 use crate::application::read_models::{
     ConstraintOutcomeView, ConstraintSuggestionView, IntroducedByView, UpgradeEntryView,
     UpgradeRecommendationView, VulnerabilityView,
@@ -55,12 +56,18 @@ pub(super) fn find_upgrade_action(
                 transitive_dep,
                 resolved_version,
                 vulnerability_id: vid,
-                ..
+                version_jump,
             } if vid == vulnerability_id => {
-                return Messages::format(
+                let base = Messages::format(
                     messages.action_upgrade,
                     &[direct_dep, target_version, transitive_dep, resolved_version],
                 );
+                if let Some(jump) = version_jump {
+                    let label = version_jump_label(messages, *jump);
+                    let trimmed = base.trim_end_matches(')');
+                    return format!("{trimmed}, {label})");
+                }
+                return base;
             }
             UpgradeEntryView::Unresolvable {
                 direct_dep_name,

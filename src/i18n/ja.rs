@@ -24,6 +24,11 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     col_vuln_id: "脆弱性ID",
     col_cvss: "CVSS",
 
+    // Version jump magnitude labels (#1268)
+    version_jump_major: "メジャー",
+    version_jump_minor: "マイナー",
+    version_jump_patch: "パッチ",
+
     // Progress messages
     progress_generating_json: "📝 CycloneDX JSON形式で出力を生成中...",
     progress_generating_markdown: "📝 Markdown形式で出力を生成中...",
@@ -362,6 +367,8 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     incident_title_manual: "## インシデントレポート（手動指定の範囲）: `{}`",
     incident_manual_notice: "⚠️ この影響範囲はユーザーが指定したものです。脆弱性データベースの記録ではなく、検証もされていません。",
     incident_status_no_fixed_version_manual: "指定された範囲に修正バージョンの記載なし",
+    incident_guidance_malicious_removal: "**{}** は悪意のあるパッケージとして報告されています。直ちに削除し、環境の侵害（漏洩した認証情報、不審なネットワーク通信、変更されたファイル）を監査してください。",
+    incident_status_malicious: "⚠️ 悪意のあるパッケージ — 直ちに削除してください",
 };
 
 #[cfg(test)]

@@ -70,7 +70,7 @@ where
         } else {
             msgs.label_dependency_plural
         };
-        self.progress_reporter.report(&Messages::format(
+        self.required.progress_reporter.report(&Messages::format(
             msgs.progress_analyzing_upgrade_paths,
             &[&unique_dep_count.to_string(), unit],
         ));
@@ -78,7 +78,7 @@ where
         // `None` is unreachable in production (the CLI composition root always
         // injects a real simulator); it exists only for tests that deliberately
         // omit one.
-        let recommendations = match self.uv_lock_simulator.as_ref() {
+        let recommendations = match self.optional.uv_lock_simulator.as_ref() {
             Some(simulator) => {
                 let simulation_outcomes = SimulateUpgradesUseCase::new(simulator)
                     .run(&entries, &request.project_path)
@@ -101,7 +101,7 @@ where
                     vulnerability_id,
                     ..
                 } => {
-                    self.progress_reporter.report(&Messages::format(
+                    self.required.progress_reporter.report(&Messages::format(
                         msgs.progress_upgrade_resolves,
                         &[
                             direct_dep_name,
@@ -118,7 +118,7 @@ where
                     vulnerability_id,
                     ..
                 } => {
-                    self.progress_reporter.report(&Messages::format(
+                    self.required.progress_reporter.report(&Messages::format(
                         msgs.progress_upgrade_unresolvable,
                         &[direct_dep_name, reason, vulnerability_id],
                     ));
@@ -127,7 +127,7 @@ where
                     direct_dep_name,
                     error,
                 } => {
-                    self.progress_reporter.report(&Messages::format(
+                    self.required.progress_reporter.report(&Messages::format(
                         msgs.progress_upgrade_simulation_failed,
                         &[direct_dep_name, error],
                     ));
@@ -382,7 +382,7 @@ mod tests {
         #[tokio::test]
         async fn test_advise_returns_empty_when_no_simulator_injected() {
             // No `.with_simulator(...)` — documents the injected-`None` branch:
-            // `self.uv_lock_simulator` is `None`, so `advise_upgrades_if_requested`
+            // `self.optional.uv_lock_simulator` is `None`, so `advise_upgrades_if_requested`
             // must not panic or call a simulator, even with real entries present.
             let use_case = UseCaseBuilder::default().build();
             let request = SbomRequest::builder()

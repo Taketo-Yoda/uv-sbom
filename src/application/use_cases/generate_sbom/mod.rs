@@ -3,7 +3,7 @@ mod filtering;
 mod response;
 mod upgrade;
 
-use crate::application::dto::{SbomRequest, SbomResponse};
+use crate::application::dto::{CheckResults, SbomRequest, SbomResponse};
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
@@ -13,6 +13,25 @@ use crate::ports::outbound::{
 use crate::sbom_generation::domain::services::{BaselineFilter, VulnerabilityChecker};
 use crate::sbom_generation::domain::UvLockSimulator;
 use crate::shared::Result;
+
+/// Bundles the four always-required port implementations for `GenerateSbomUseCase`.
+pub struct RequiredPorts<LR, PCR, LREPO, PR> {
+    pub lockfile_reader: LR,
+    pub project_config_reader: PCR,
+    pub license_repository: LREPO,
+    pub progress_reporter: PR,
+}
+
+/// Bundles the six optional port implementations for `GenerateSbomUseCase`.
+#[derive(Default)]
+pub struct OptionalPorts<VREPO, MREPO, PCREPO = (), USIM = (), EREPO = (), YREPO = ()> {
+    pub vulnerability_repository: Option<VREPO>,
+    pub maintenance_repository: Option<MREPO>,
+    pub compatibility_repository: Option<PCREPO>,
+    pub uv_lock_simulator: Option<USIM>,
+    pub exploitability_repository: Option<EREPO>,
+    pub yanked_repository: Option<YREPO>,
+}
 
 /// GenerateSbomUseCase - Core use case for SBOM generation
 ///
@@ -42,16 +61,8 @@ pub struct GenerateSbomUseCase<
     EREPO = (),
     YREPO = (),
 > {
-    lockfile_reader: LR,
-    project_config_reader: PCR,
-    license_repository: LREPO,
-    progress_reporter: PR,
-    vulnerability_repository: Option<VREPO>,
-    maintenance_repository: Option<MREPO>,
-    compatibility_repository: Option<PCREPO>,
-    uv_lock_simulator: Option<USIM>,
-    exploitability_repository: Option<EREPO>,
-    yanked_repository: Option<YREPO>,
+    required: RequiredPorts<LR, PCR, LREPO, PR>,
+    optional: OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>,
     locale: Locale,
 }
 
@@ -70,31 +81,14 @@ where
     YREPO: YankedStatusRepository + Clone,
 {
     /// Creates a new GenerateSbomUseCase with injected dependencies
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        lockfile_reader: LR,
-        project_config_reader: PCR,
-        license_repository: LREPO,
-        progress_reporter: PR,
-        vulnerability_repository: Option<VREPO>,
-        maintenance_repository: Option<MREPO>,
-        compatibility_repository: Option<PCREPO>,
-        uv_lock_simulator: Option<USIM>,
-        exploitability_repository: Option<EREPO>,
-        yanked_repository: Option<YREPO>,
+        required: RequiredPorts<LR, PCR, LREPO, PR>,
+        optional: OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>,
         locale: Locale,
     ) -> Self {
         Self {
-            lockfile_reader,
-            project_config_reader,
-            license_repository,
-            progress_reporter,
-            vulnerability_repository,
-            maintenance_repository,
-            compatibility_repository,
-            uv_lock_simulator,
-            exploitability_repository,
-            yanked_repository,
+            required,
+            optional,
             locale,
         }
     }
@@ -250,12 +244,9 @@ where
         );
 
         // Step 12: Build and return response
-        Ok(self.build_response(
-            enriched_packages,
-            dependency_graph,
+        let check_results = CheckResults {
             vulnerability_check_result,
             license_compliance_result,
-            upgrade_recommendations,
             abandoned_packages_report,
             non_pypi_packages_report,
             python_compatibility_report,
@@ -263,6 +254,13 @@ where
             explain_view,
             dependency_tree,
             baseline_suppressed_count,
+        };
+
+        Ok(self.build_response(
+            enriched_packages,
+            dependency_graph,
+            upgrade_recommendations,
+            check_results,
             request.exclude_groups.clone(),
         ))
     }
@@ -433,25 +431,29 @@ mod tests {
 
             pub(crate) fn build(self) -> TestUseCase {
                 GenerateSbomUseCase::new(
-                    MockLockfileReader {
-                        packages: self.packages,
-                        deps: self.deps,
-                        group_roots: self.group_roots,
-                        source_map: self.source_map,
-                        member_lockfile: self.member_lockfile,
+                    RequiredPorts {
+                        lockfile_reader: MockLockfileReader {
+                            packages: self.packages,
+                            deps: self.deps,
+                            group_roots: self.group_roots,
+                            source_map: self.source_map,
+                            member_lockfile: self.member_lockfile,
+                        },
+                        project_config_reader: MockProjectConfigReader {
+                            project_name: self.project_name,
+                            pyproject_missing: self.pyproject_missing,
+                        },
+                        license_repository: MockLicenseRepository,
+                        progress_reporter: MockProgressReporter,
                     },
-                    MockProjectConfigReader {
-                        project_name: self.project_name,
-                        pyproject_missing: self.pyproject_missing,
+                    OptionalPorts {
+                        vulnerability_repository: self.vuln,
+                        maintenance_repository: self.maint,
+                        compatibility_repository: self.pyc,
+                        uv_lock_simulator: self.sim,
+                        exploitability_repository: None::<()>,
+                        yanked_repository: None::<()>,
                     },
-                    MockLicenseRepository,
-                    MockProgressReporter,
-                    self.vuln,
-                    self.maint,
-                    self.pyc,
-                    self.sim,
-                    None::<()>,
-                    None::<()>,
                     self.locale,
                 )
             }

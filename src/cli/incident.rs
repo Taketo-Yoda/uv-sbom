@@ -8,10 +8,12 @@ use crate::application::read_models::incident_report::IncidentVerdictView;
 use crate::sbom_generation::domain::incident_target::{
     IncidentTarget, ManualAffectedSpec, ManualSpecError,
 };
+use crate::sbom_generation::domain::vulnerability::MALICIOUS_ADVISORY_PREFIX;
 use crate::shared::error::ExitCode;
 
 /// Advisory ID prefixes accepted by `--incident`, in their canonical case.
-const ADVISORY_ID_PREFIXES: [&str; 5] = ["GHSA-", "PYSEC-", "CVE-", "OSV-", "MAL-"];
+const ADVISORY_ID_PREFIXES: [&str; 5] =
+    ["GHSA-", "PYSEC-", "CVE-", "OSV-", MALICIOUS_ADVISORY_PREFIX];
 
 /// Characters that appear in a version-range spec but never in an advisory ID.
 const SPEC_OPERATOR_CHARS: [char; 6] = ['<', '>', '=', '!', '~', ','];

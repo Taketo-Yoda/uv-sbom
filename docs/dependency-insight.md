@@ -255,8 +255,8 @@ The following transitive dependencies have known vulnerabilities. The table show
 
 | Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Vulnerability ID |
 |--------------------|---------|---------------|----------|---------------------------|-----------------|
-| urllib3 | 1.26.15 | >= 2.0.7 | 🟠 HIGH | requests (2.31.0) | [CVE-2024-XXXXX](https://nvd.nist.gov/vuln/detail/CVE-2024-XXXXX) |
-| h11 | 0.14.0 | >= 0.14.4 | 🟠 HIGH | httpx (0.24.0) | [CVE-2024-ZZZZZ](https://nvd.nist.gov/vuln/detail/CVE-2024-ZZZZZ) |
+| urllib3 | 1.26.15 | 2.0.7 (major) | 🟠 HIGH | requests (2.31.0) | [CVE-2024-XXXXX](https://nvd.nist.gov/vuln/detail/CVE-2024-XXXXX) |
+| h11 | 0.14.0 | 0.14.4 (patch) | 🟠 HIGH | httpx (0.24.0) | [CVE-2024-ZZZZZ](https://nvd.nist.gov/vuln/detail/CVE-2024-ZZZZZ) |
 
 ### Dependency Chains
 
@@ -265,6 +265,8 @@ The following transitive dependencies have known vulnerabilities. The table show
 ```
 
 > **Note:** The `### Dependency Chains` subsection is only rendered when at least one vulnerable package is reachable via a multi-hop chain (chain length > 2). It is omitted entirely when all vulnerable packages are introduced directly by a first-level dependency.
+
+> **Version jump label:** When the current and fixed versions are both valid PEP 440 versions, the Fixed Version cell is followed by the magnitude of the jump — `(major)`, `(minor)`, or `(patch)` — taken from the first release segment that differs, so you can tell a quick patch bump from an upgrade that may need planning. It is a factual description of the version change, not a compatibility judgment. Calendar-versioned packages (first release segment ≥ 2000, e.g. `certifi 2023.7.22 → 2024.2.2`) and unparseable versions get no label. With `--lang ja`, the labels are `(メジャー)`, `(マイナー)`, and `(パッチ)`.
 
 ### CycloneDX JSON output
 
@@ -302,7 +304,7 @@ uv-sbom generate --suggest-fix
 ```
 
 **Output**: Adds a "Recommended Action" column to the Vulnerability Resolution Guide showing:
-- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1)`: when an upgrade fixes the vulnerability
+- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1, minor)`: when an upgrade fixes the vulnerability (the version jump label — major/minor/patch — indicates the magnitude of the transitive package version change)
 - `⚠️ Cannot resolve: latest httpx still pins idna < 3.7`: when no upgrade helps (see [Constraint-Dependencies Workaround](#constraint-dependencies-workaround) below for what happens next)
 - `❓ Could not analyze: <error>`: when simulation failed
 
@@ -346,12 +348,14 @@ uv-sbom -p examples/suggest-fix-project --suggest-fix -f markdown
 
 | Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action | Vulnerability ID |
 |--------------------|---------|---------------|----------|----------------------------|--------------------|------------------|
-| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0) | GHSA-vqfr-h8mv-ghfj |
-| urllib3 | 2.0.4 | 2.6.0 | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | GHSA-2xpw-w6gg-jr37 |
-| idna | 3.4 | 3.7 | 🟡 MEDIUM | httpx (0.24.1), requests (2.31.0) | ⚠️ Cannot resolve: upgrading httpx still resolves idna to 3.4 which does not satisfy >= 3.7 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.20) | GHSA-jjg7-2v4v-x38h |
+| h11 | 0.14.0 | 0.16.0 (minor) | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0, minor) | GHSA-vqfr-h8mv-ghfj |
+| urllib3 | 2.0.4 | 2.6.0 (minor) | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | GHSA-2xpw-w6gg-jr37 |
+| idna | 3.4 | 3.7 (minor) | 🟡 MEDIUM | httpx (0.24.1), requests (2.31.0) | ⚠️ Cannot resolve: upgrading httpx still resolves idna to 3.4 which does not satisfy >= 3.7 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.20) | GHSA-jjg7-2v4v-x38h |
 ```
 
 _(Excerpt. Vulnerability counts and resolved versions may change as new CVEs are published.)_
+
+> **Version jump label in Recommended Action:** Upgradable entries append the version jump magnitude — `major`, `minor`, or `patch` — to the resolution note (e.g., `resolves h11 to 0.16.0, minor`). The label describes the transitive package version change from its current locked version to the resolved version. Calendar-versioned and unparseable versions get no label. With `--lang ja`, the labels are `メジャー`, `マイナー`, `パッチ`.
 
 **Applying the workaround:**
 

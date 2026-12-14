@@ -417,6 +417,7 @@ mod tests {
     use crate::application::read_models::incident_report::{
         IncidentVerdictView, ReleaseStatusView,
     };
+    use crate::application::read_models::VersionJumpView;
     use crate::application::use_cases::test_doubles::{
         MockLockfileReader, MockProjectConfigReader, MockUvLockSimulator,
     };
@@ -641,6 +642,7 @@ mod tests {
                 is_direct: true,
                 paths: vec![],
                 fixed_version: Some("2.31.0".to_string()),
+                version_jump: Some(VersionJumpView::Minor),
                 release_status: Some(ReleaseStatusView::Released),
                 verdict: IncidentVerdictView::AffectedFixReleased,
                 upgrade_command: Some("uv lock --upgrade-package requests==2.31.0".to_string()),

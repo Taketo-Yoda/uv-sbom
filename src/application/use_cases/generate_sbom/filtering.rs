@@ -47,21 +47,23 @@ where
         request: &SbomRequest,
     ) -> Result<PackagesWithDependencyMap> {
         let msgs = Messages::for_locale(self.locale);
-        self.progress_reporter.report(&Messages::format(
+        self.required.progress_reporter.report(&Messages::format(
             msgs.progress_loading_lockfile,
             &[&request.project_path.display().to_string()],
         ));
 
         let (packages, dependency_map) = match request.workspace_member.as_deref() {
             Some(member) => self
+                .required
                 .lockfile_reader
                 .read_and_parse_lockfile_for_member(&request.project_path, member)?,
             None => self
+                .required
                 .lockfile_reader
                 .read_and_parse_lockfile(&request.project_path)?,
         };
 
-        self.progress_reporter.report(&Messages::format(
+        self.required.progress_reporter.report(&Messages::format(
             msgs.progress_detected_packages,
             &[&packages.len().to_string()],
         ));
@@ -99,7 +101,7 @@ where
         let outcome = project_scope::filter_by_patterns(packages, &request.exclude_patterns)?;
 
         if outcome.excluded_count > 0 {
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_packages_excluded,
                 &[&outcome.excluded_count.to_string()],
             ));
@@ -118,10 +120,12 @@ where
 
         // Warn about unmatched patterns
         for pattern in outcome.unmatched_patterns {
-            self.progress_reporter.report_error(&Messages::format(
-                msgs.warn_exclude_pattern_unmatched,
-                &[&pattern],
-            ));
+            self.required
+                .progress_reporter
+                .report_error(&Messages::format(
+                    msgs.warn_exclude_pattern_unmatched,
+                    &[&pattern],
+                ));
         }
 
         Ok(outcome.packages)
@@ -150,7 +154,7 @@ where
         let original_count = packages.len();
         let filtered = match request.workspace_member.as_deref() {
             Some(member) => project_scope::filter_by_groups_for_member(
-                &self.lockfile_reader,
+                &self.required.lockfile_reader,
                 &request.project_path,
                 member,
                 packages,
@@ -158,7 +162,7 @@ where
                 &request.exclude_groups,
             )?,
             None => project_scope::filter_by_groups(
-                &self.lockfile_reader,
+                &self.required.lockfile_reader,
                 &request.project_path,
                 packages,
                 dependency_map,
@@ -170,7 +174,7 @@ where
         if excluded_count > 0 {
             let msgs = Messages::for_locale(self.locale);
             let group_names = request.exclude_groups.join(", ");
-            self.progress_reporter.report(&Messages::format(
+            self.required.progress_reporter.report(&Messages::format(
                 msgs.progress_excluded_groups,
                 &[&excluded_count.to_string(), &group_names],
             ));
@@ -201,12 +205,14 @@ where
         }
 
         let msgs = Messages::for_locale(self.locale);
-        self.progress_reporter.report(msgs.progress_parsing_deps);
+        self.required
+            .progress_reporter
+            .report(msgs.progress_parsing_deps);
 
         // The adapter returns a typed ProjectConfigError rather than localized text;
         // `read_project_name_localized` localizes it where Messages is in scope.
         let project_name = project_scope::read_project_name_localized(
-            &self.project_config_reader,
+            &self.required.project_config_reader,
             &request.project_path,
             msgs,
         )?;
@@ -228,11 +234,11 @@ where
             );
         }
 
-        self.progress_reporter.report(&Messages::format(
+        self.required.progress_reporter.report(&Messages::format(
             msgs.progress_direct_deps,
             &[&graph.direct_dependency_count().to_string()],
         ));
-        self.progress_reporter.report(&Messages::format(
+        self.required.progress_reporter.report(&Messages::format(
             msgs.progress_transitive_deps,
             &[&graph.transitive_dependency_count().to_string()],
         ));

@@ -4,7 +4,7 @@
 //! format into them, keeping only `ECOSYSTEM` ranges and flattening each
 //! `introduced` → `fixed` / `last_affected` interval into one `AffectedRange`.
 
-use super::vulnerability::Severity;
+use super::vulnerability::{Severity, MALICIOUS_ADVISORY_PREFIX};
 
 /// A single security advisory (e.g. a GHSA or PYSEC entry).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +25,17 @@ pub struct AffectedPackage {
     pub ranges: Vec<AffectedRange>,
     /// Explicitly enumerated affected versions.
     pub versions: Vec<String>,
+}
+
+impl Advisory {
+    /// Returns `true` when the primary ID or any alias starts with `MAL-`.
+    pub fn is_malicious(&self) -> bool {
+        self.id.starts_with(MALICIOUS_ADVISORY_PREFIX)
+            || self
+                .aliases
+                .iter()
+                .any(|alias| alias.starts_with(MALICIOUS_ADVISORY_PREFIX))
+    }
 }
 
 /// One affected interval.
@@ -61,4 +72,34 @@ pub enum IncidentVerdict {
     AffectedFixUnreleased,
     /// Affected, and the advisory names no fixed version.
     AffectedNoFix,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn advisory(id: &str, aliases: &[&str]) -> Advisory {
+        Advisory {
+            id: id.to_string(),
+            aliases: aliases.iter().map(|a| a.to_string()).collect(),
+            summary: None,
+            severity: None,
+            affected: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn test_is_malicious_primary_id() {
+        assert!(advisory("MAL-2024-1234", &[]).is_malicious());
+    }
+
+    #[test]
+    fn test_is_malicious_via_alias() {
+        assert!(advisory("PYSEC-2024-5678", &["MAL-2024-9999"]).is_malicious());
+    }
+
+    #[test]
+    fn test_not_malicious() {
+        assert!(!advisory("GHSA-abcd-1234", &["PYSEC-2024-5678"]).is_malicious());
+    }
 }

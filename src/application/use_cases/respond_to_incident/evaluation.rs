@@ -4,6 +4,7 @@
 
 use super::{ProjectScope, RespondToIncidentUseCase};
 use crate::application::read_models::incident_report::{IncidentFinding, IncidentGuidance};
+use crate::application::read_models::VersionJumpView;
 use crate::i18n::Messages;
 use crate::ports::outbound::{
     AdvisoryRepository, LockfileReader, PackageSourceKind, PackageSourceMap, ProjectConfigReader,
@@ -11,6 +12,7 @@ use crate::ports::outbound::{
 };
 use crate::sbom_generation::domain::advisory::{Advisory, IncidentVerdict, ReleaseStatus};
 use crate::sbom_generation::domain::services::advisory_range_matcher::AdvisoryRangeMatcher;
+use crate::sbom_generation::domain::services::version_jump_classifier;
 use crate::sbom_generation::domain::{
     DependencyGraph, Package, PackageName, TargetedSimulationOutcome, UvLockSimulator,
 };
@@ -95,6 +97,7 @@ where
         caches: &mut EvaluationCaches,
         msgs: &Messages,
     ) -> (Vec<IncidentFinding>, IncidentVerdict) {
+        let is_malicious = advisory.is_malicious();
         let mut seen: HashSet<(String, String)> = HashSet::new();
         let mut findings: Vec<IncidentFinding> = Vec::new();
         let mut verdicts: Vec<IncidentVerdict> = Vec::new();
@@ -111,6 +114,7 @@ where
                     simulation_root,
                     caches,
                     msgs,
+                    is_malicious,
                 )
                 .await;
             findings.push(finding);
@@ -135,13 +139,36 @@ where
         simulation_root: &Path,
         caches: &mut EvaluationCaches,
         msgs: &Messages,
+        is_malicious: bool,
     ) -> (IncidentFinding, IncidentVerdict) {
         let name = package.name();
         let locked_version = package.version();
 
         let matched = AdvisoryRangeMatcher::match_package(advisory, name, locked_version);
-        let fixed_version = matched.as_ref().and_then(|m| m.fixed_version.clone());
         let (is_direct, paths) = dependency_position(graph, name);
+
+        // MAL advisories: no meaningful upgrade target — skip release lookup
+        // and simulation; every affected finding gets AffectedNoFix + removal
+        // guidance (#1265).
+        if is_malicious && matched.is_some() {
+            let verdict = IncidentVerdict::AffectedNoFix;
+            let finding = IncidentFinding {
+                package_name: name.to_string(),
+                locked_version: locked_version.to_string(),
+                is_direct,
+                paths,
+                fixed_version: None,
+                version_jump: None,
+                release_status: None,
+                verdict: verdict.into(),
+                upgrade_command: None,
+                command_verified: false,
+                guidance: Some(IncidentGuidance::MaliciousPackageRemoval),
+            };
+            return (finding, verdict);
+        }
+
+        let fixed_version = matched.as_ref().and_then(|m| m.fixed_version.clone());
 
         let lookup = match fixed_version.as_deref() {
             Some(fixed) => Some(
@@ -164,12 +191,18 @@ where
             _ => NextAction::guidance(Some(unreleased_guidance(lookup.as_ref()))),
         };
 
+        let version_jump = fixed_version
+            .as_deref()
+            .and_then(|fixed| version_jump_classifier::classify(locked_version, fixed))
+            .map(VersionJumpView::from);
+
         let finding = IncidentFinding {
             package_name: name.to_string(),
             locked_version: locked_version.to_string(),
             is_direct,
             paths,
             fixed_version,
+            version_jump,
             release_status: release_status.map(Into::into),
             verdict: verdict.into(),
             upgrade_command: action.upgrade_command,
@@ -671,5 +704,85 @@ mod tests {
         ];
         assert_eq!(direct_roots("x", &paths), vec!["a", "b"]);
         assert_eq!(direct_roots("x", &[]), vec!["x"]);
+    }
+
+    #[tokio::test]
+    async fn test_mal_advisory_skips_release_lookup_and_simulation() {
+        let mal_advisory = advisory("MAL-2024-1234", &[], vec![affected("evil-package", None)]);
+        let uc = use_case(
+            lock(
+                vec![pkg("evil-package", "1.0.0")],
+                &[(PROJECT, &["evil-package"])],
+            ),
+            MockAdvisoryRepository::default().with("MAL-2024-1234", Ok(Some(mal_advisory))),
+            MockReleaseRepository::default(),
+            MockUvLockSimulator::default(),
+        );
+
+        let report = uc.execute(request("MAL-2024-1234")).await.unwrap();
+
+        assert_eq!(report.findings.len(), 1);
+        let finding = &report.findings[0];
+        assert_eq!(finding.verdict, IncidentVerdictView::AffectedNoFix);
+        assert_eq!(finding.fixed_version, None);
+        assert_eq!(finding.release_status, None);
+        assert_eq!(finding.upgrade_command, None);
+        assert_eq!(
+            finding.guidance,
+            Some(IncidentGuidance::MaliciousPackageRemoval)
+        );
+        assert!(uc.release_repository.calls.lock().unwrap().is_empty());
+        assert!(uc.simulator.targeted_call_log().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_mal_advisory_not_affected_when_outside_range() {
+        let mal_advisory = advisory(
+            "MAL-2024-1234",
+            &[],
+            vec![affected("evil-package", Some("1.0.1"))],
+        );
+        let uc = use_case(
+            lock(
+                vec![pkg("evil-package", "2.0.0")],
+                &[(PROJECT, &["evil-package"])],
+            ),
+            MockAdvisoryRepository::default().with("MAL-2024-1234", Ok(Some(mal_advisory))),
+            MockReleaseRepository::default(),
+            MockUvLockSimulator::default(),
+        );
+
+        let report = uc.execute(request("MAL-2024-1234")).await.unwrap();
+
+        assert_eq!(report.findings.len(), 1);
+        assert_eq!(report.findings[0].verdict, IncidentVerdictView::NotAffected);
+    }
+
+    #[tokio::test]
+    async fn test_mal_advisory_via_alias_triggers_mal_path() {
+        let mal_advisory = advisory(
+            "PYSEC-2024-5678",
+            &["MAL-2024-9999"],
+            vec![affected("evil-package", Some("2.0.0"))],
+        );
+        let uc = use_case(
+            lock(
+                vec![pkg("evil-package", "1.0.0")],
+                &[(PROJECT, &["evil-package"])],
+            ),
+            MockAdvisoryRepository::default().with("PYSEC-2024-5678", Ok(Some(mal_advisory))),
+            MockReleaseRepository::default(),
+            MockUvLockSimulator::default(),
+        );
+
+        let report = uc.execute(request("PYSEC-2024-5678")).await.unwrap();
+
+        let finding = &report.findings[0];
+        assert_eq!(finding.verdict, IncidentVerdictView::AffectedNoFix);
+        assert_eq!(
+            finding.guidance,
+            Some(IncidentGuidance::MaliciousPackageRemoval)
+        );
+        assert!(uc.release_repository.calls.lock().unwrap().is_empty());
     }
 }

@@ -41,6 +41,7 @@ where
         }
 
         let source_map = self
+            .required
             .lockfile_reader
             .read_and_parse_package_sources(&request.project_path)?;
 

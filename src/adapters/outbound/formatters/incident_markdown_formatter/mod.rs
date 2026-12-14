@@ -3,6 +3,7 @@
 
 mod workspace;
 
+use super::version_jump_label::version_jump_label;
 use crate::application::read_models::incident_report::{
     IncidentFinding, IncidentGuidance, IncidentReport, IncidentSource, IncidentVerdictView,
     ReleaseStatusView,
@@ -284,6 +285,9 @@ impl IncidentMarkdownFormatter {
             Some(IncidentGuidance::NotFromPyPi) => {
                 Messages::format(msgs.incident_guidance_not_from_pypi, &[name, fixed])
             }
+            Some(IncidentGuidance::MaliciousPackageRemoval) => {
+                Messages::format(msgs.incident_guidance_malicious_removal, &[name])
+            }
             None => return Vec::new(),
         };
         vec![guidance]
@@ -291,6 +295,9 @@ impl IncidentMarkdownFormatter {
 
     fn patch_status(&self, finding: &IncidentFinding, source: IncidentSource) -> String {
         let msgs = self.messages;
+        if finding.guidance == Some(IncidentGuidance::MaliciousPackageRemoval) {
+            return msgs.incident_status_malicious.to_string();
+        }
         let Some(fixed) = &finding.fixed_version else {
             return match (finding.verdict, source) {
                 (IncidentVerdictView::NotAffected, _) => msgs.incident_status_not_applicable,
@@ -308,9 +315,13 @@ impl IncidentMarkdownFormatter {
             }
             None => msgs.incident_status_unknown,
         };
+        let fixed_text = match finding.version_jump {
+            Some(jump) => format!("{} ({})", fixed, version_jump_label(msgs, jump)),
+            None => fixed.to_string(),
+        };
         format!(
             "{} — {}",
-            Messages::format(msgs.incident_status_fixed_in, &[fixed]),
+            Messages::format(msgs.incident_status_fixed_in, &[&fixed_text]),
             status
         )
     }
@@ -353,6 +364,7 @@ mod tests {
             is_direct: true,
             paths: vec![],
             fixed_version: Some("2.31.0".to_string()),
+            version_jump: Some(crate::application::read_models::VersionJumpView::Minor),
             release_status: Some(ReleaseStatusView::Released),
             verdict,
             upgrade_command: None,
@@ -419,7 +431,7 @@ mod tests {
 
 ### 2. Patch status
 
-- **requests**: fixed in 2.31.0 — released
+- **requests**: fixed in 2.31.0 (minor) — released
 
 ### 3. Next action
 
@@ -550,7 +562,9 @@ uv sync
 
             let out = en(&report(vec![f]));
 
-            assert!(out.contains(&format!("- **requests**: fixed in 2.31.0 — {label}")));
+            assert!(out.contains(&format!(
+                "- **requests**: fixed in 2.31.0 (minor) — {label}"
+            )));
             assert!(out.contains("No released fix is available for **requests** yet."));
             assert!(out.contains("Affected — fix not yet released"));
         }
@@ -598,8 +612,9 @@ uv sync
 
         let out = en(&report(vec![f]));
 
-        assert!(out
-            .contains("- **requests**: fixed in 2.31.0 — release status unknown (lookup failed)"));
+        assert!(out.contains(
+            "- **requests**: fixed in 2.31.0 (minor) — release status unknown (lookup failed)"
+        ));
         assert!(out.contains(
             "Could not check whether **requests** 2.31.0 is released: connection reset. Check PyPI manually before upgrading."
         ));
@@ -617,13 +632,34 @@ uv sync
         let out = en(&report(vec![f]));
 
         assert!(out.contains(
-            "- **requests**: fixed in 2.31.0 — not hosted on PyPI — release status not checked"
+            "- **requests**: fixed in 2.31.0 (minor) — not hosted on PyPI — release status not checked"
         ));
         assert!(out.contains(
             "**requests** is not installed from PyPI; check its source for a release containing the fix (2.31.0)."
         ));
         assert!(!out.contains("lookup failed"));
         assert!(!out.contains("No released fix"));
+    }
+
+    #[test]
+    fn test_patch_status_no_version_jump_label_when_none() {
+        let f = IncidentFinding {
+            version_jump: None,
+            ..finding(IncidentVerdictView::AffectedFixReleased)
+        };
+        let out = en(&report(vec![f]));
+        assert!(out.contains("- **requests**: fixed in 2.31.0 — released"));
+        assert!(!out.contains("(minor)"));
+    }
+
+    #[test]
+    fn test_patch_status_shows_major_label() {
+        let f = IncidentFinding {
+            version_jump: Some(crate::application::read_models::VersionJumpView::Major),
+            ..finding(IncidentVerdictView::AffectedFixReleased)
+        };
+        let out = en(&report(vec![f]));
+        assert!(out.contains("- **requests**: fixed in 2.31.0 (major) — released"));
     }
 
     #[test]
@@ -716,7 +752,7 @@ uv sync
             "### 1. 影響",
             "(直接依存)",
             "### 2. パッチ状況",
-            "- **requests**: 2.31.0 で修正 — リリース済み",
+            "- **requests**: 2.31.0 (マイナー) で修正 — リリース済み",
             "### 3. 次のアクション",
             "試行解決で検証済み（uv.lock は変更されていません）:",
             "uv lock --upgrade-package requests==2.31.0\nuv sync",
@@ -817,8 +853,9 @@ uv sync
             ..finding(IncidentVerdictView::AffectedFixUnreleased)
         };
         let out = ja(&report(vec![not_pypi]));
-        assert!(out
-            .contains("- **requests**: 2.31.0 で修正 — PyPI 以外のソース — リリース状況は未確認"));
+        assert!(out.contains(
+            "- **requests**: 2.31.0 (マイナー) で修正 — PyPI 以外のソース — リリース状況は未確認"
+        ));
         assert!(out.contains(
             "**requests** は PyPI 以外からインストールされています。修正（2.31.0）を含むリリースをソース側で確認してください。"
         ));
@@ -956,8 +993,96 @@ uv sync
             "not installed from PyPI",
             "not hosted on PyPI",
             "not checked",
+            "Malicious package",
+            "remove immediately",
+            "Remove it immediately",
+            "audit your environment",
         ] {
             assert!(!out.contains(label), "JA output contains {label:?}:\n{out}");
         }
+    }
+
+    fn mal_finding() -> IncidentFinding {
+        IncidentFinding {
+            package_name: "evil-package".to_string(),
+            locked_version: "1.0.0".to_string(),
+            is_direct: true,
+            paths: vec![],
+            fixed_version: None,
+            version_jump: None,
+            release_status: None,
+            verdict: IncidentVerdictView::AffectedNoFix,
+            upgrade_command: None,
+            command_verified: false,
+            guidance: Some(IncidentGuidance::MaliciousPackageRemoval),
+        }
+    }
+
+    fn mal_report() -> IncidentReport {
+        IncidentReport {
+            advisory_id: "MAL-2024-1234".to_string(),
+            source: IncidentSource::Osv,
+            resolved_from: None,
+            aliases: vec![],
+            severity: None,
+            summary: Some("Credential exfiltration via postinstall script".to_string()),
+            affected_packages: vec!["evil-package".to_string()],
+            findings: vec![mal_finding()],
+            overall: IncidentVerdictView::AffectedNoFix,
+        }
+    }
+
+    #[test]
+    fn test_mal_patch_status_en() {
+        let report = mal_report();
+        let out = en(&report);
+        assert!(
+            out.contains("⚠️ Malicious package — remove immediately"),
+            "missing MAL patch status in:\n{out}"
+        );
+    }
+
+    #[test]
+    fn test_mal_next_action_en() {
+        let report = mal_report();
+        let out = en(&report);
+        assert!(
+            out.contains("**evil-package** is flagged as a malicious package"),
+            "missing MAL guidance in:\n{out}"
+        );
+        assert!(
+            out.contains("audit your environment"),
+            "missing audit guidance in:\n{out}"
+        );
+    }
+
+    #[test]
+    fn test_mal_full_layout_en() {
+        let report = mal_report();
+        let out = en(&report);
+        assert!(out.contains("MAL-2024-1234"));
+        assert!(
+            !out.contains("```sh"),
+            "MAL report should not have upgrade commands:\n{out}"
+        );
+        assert!(
+            !out.contains("uv lock"),
+            "MAL report should not have uv lock:\n{out}"
+        );
+    }
+
+    #[test]
+    fn test_mal_ja_fully_localized() {
+        let report = mal_report();
+        let out = ja(&report);
+        assert!(
+            out.contains("悪意のあるパッケージ"),
+            "missing JA MAL status in:\n{out}"
+        );
+        assert!(
+            out.contains("直ちに削除"),
+            "missing JA removal guidance in:\n{out}"
+        );
+        assert_no_english_labels(&out);
     }
 }

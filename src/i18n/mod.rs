@@ -4,14 +4,21 @@
 //! for English and Japanese. No external i18n crates are used.
 //!
 //! Layout: `mod.rs` holds `Locale`, `Messages`, `Messages::for_locale`,
-//! `Messages::format`, and the cross-locale tests; `en.rs` holds `EN_MESSAGES`
-//! and `ja.rs` holds `JA_MESSAGES`, each with its single-locale tests.
+//! `Messages::format`, and the cross-locale tests; `help/mod.rs` holds the
+//! `--help` string table type `HelpMessages`, its lookup and its cross-locale
+//! tests, with the tables `EN_HELP_MESSAGES` / `JA_HELP_MESSAGES` in
+//! `help/en.rs` / `help/ja.rs`;
+//! `en.rs` holds `EN_MESSAGES` and `ja.rs` holds `JA_MESSAGES`, each with its
+//! single-locale tests.
 
 mod en;
+mod help;
 mod ja;
 
 use en::EN_MESSAGES;
 use ja::JA_MESSAGES;
+
+pub use help::HelpMessages;
 
 /// Supported output locales.
 ///
@@ -64,6 +71,11 @@ pub struct Messages {
     pub col_severity: &'static str,
     pub col_vuln_id: &'static str,
     pub col_cvss: &'static str,
+
+    // Version jump magnitude labels (#1268)
+    pub version_jump_major: &'static str,
+    pub version_jump_minor: &'static str,
+    pub version_jump_patch: &'static str,
 
     // Progress messages (formatter/main layer)
     pub progress_generating_json: &'static str,
@@ -401,6 +413,8 @@ pub struct Messages {
     pub incident_title_manual: &'static str,
     pub incident_manual_notice: &'static str,
     pub incident_status_no_fixed_version_manual: &'static str,
+    pub incident_guidance_malicious_removal: &'static str,
+    pub incident_status_malicious: &'static str,
 }
 
 impl Messages {
@@ -597,6 +611,9 @@ mod tests {
             col_severity,
             col_vuln_id,
             col_cvss,
+            version_jump_major,
+            version_jump_minor,
+            version_jump_patch,
             progress_generating_json,
             progress_generating_markdown,
             progress_verifying_links,
@@ -862,6 +879,8 @@ mod tests {
             incident_title_manual,
             incident_manual_notice,
             incident_status_no_fixed_version_manual,
+            incident_guidance_malicious_removal,
+            incident_status_malicious,
         );
         for (name, en, ja) in fields {
             let (en_count, ja_count) = (en.matches("{}").count(), ja.matches("{}").count());

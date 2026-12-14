@@ -4,6 +4,24 @@ use crate::application::read_models::{
     VulnerabilityView,
 };
 
+/// Property name classifying the kind of advisory a vulnerability entry represents.
+const ADVISORY_TYPE_PROPERTY: &str = "uv-sbom:advisory-type";
+
+/// Property value marking an OSV malicious-package (`MAL-`) advisory.
+const ADVISORY_TYPE_MALICIOUS: &str = "malicious";
+
+/// Build the advisory-type [`Property`] for a vulnerability.
+///
+/// Returns `Some` only for an OSV malicious-package (`MAL-`) advisory, so consumers
+/// can tell malware (remove the package) from an ordinary vulnerability (upgrade it).
+/// Regular vulnerabilities get no advisory-type property.
+pub(in super::super) fn advisory_type(vuln: &VulnerabilityView) -> Option<Property> {
+    vuln.is_malicious.then(|| Property {
+        name: ADVISORY_TYPE_PROPERTY.to_string(),
+        value: ADVISORY_TYPE_MALICIOUS.to_string(),
+    })
+}
+
 /// Build vulnerability [`Property`] entries from a resolution guide and upgrade recommendations.
 ///
 /// Returns `None` when no properties are applicable for the given vulnerability.
@@ -121,4 +139,41 @@ pub(in super::super) fn from_license_compliance(
     }
 
     props
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::read_models::SeverityView;
+
+    fn vulnerability(is_malicious: bool) -> VulnerabilityView {
+        VulnerabilityView {
+            bom_ref: "vuln-001".to_string(),
+            id: "MAL-2024-1234".to_string(),
+            affected_component: "pkg:pypi/evil-pkg@1.0.0".to_string(),
+            affected_component_name: "evil-pkg".to_string(),
+            affected_version: "1.0.0".to_string(),
+            cvss_score: None,
+            cvss_vector: None,
+            severity: SeverityView::None,
+            fixed_version: None,
+            description: None,
+            source_url: None,
+            epss_percentile: None,
+            in_kev: None,
+            is_malicious,
+        }
+    }
+
+    #[test]
+    fn test_advisory_type_malicious_returns_property() {
+        let property = advisory_type(&vulnerability(true)).unwrap();
+        assert_eq!(property.name, "uv-sbom:advisory-type");
+        assert_eq!(property.value, "malicious");
+    }
+
+    #[test]
+    fn test_advisory_type_regular_returns_none() {
+        assert!(advisory_type(&vulnerability(false)).is_none());
+    }
 }

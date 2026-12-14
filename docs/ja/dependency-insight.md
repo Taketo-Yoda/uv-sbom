@@ -263,8 +263,8 @@ The following transitive dependencies have known vulnerabilities. The table show
 
 | Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Vulnerability ID |
 |--------------------|---------|---------------|----------|---------------------------|-----------------|
-| urllib3 | 1.26.15 | >= 2.0.7 | 🟠 HIGH | requests (2.31.0) | [CVE-2024-XXXXX](https://nvd.nist.gov/vuln/detail/CVE-2024-XXXXX) |
-| h11 | 0.14.0 | >= 0.14.4 | 🟠 HIGH | httpx (0.24.0) | [CVE-2024-ZZZZZ](https://nvd.nist.gov/vuln/detail/CVE-2024-ZZZZZ) |
+| urllib3 | 1.26.15 | 2.0.7 (major) | 🟠 HIGH | requests (2.31.0) | [CVE-2024-XXXXX](https://nvd.nist.gov/vuln/detail/CVE-2024-XXXXX) |
+| h11 | 0.14.0 | 0.14.4 (patch) | 🟠 HIGH | httpx (0.24.0) | [CVE-2024-ZZZZZ](https://nvd.nist.gov/vuln/detail/CVE-2024-ZZZZZ) |
 
 ### Dependency Chains
 
@@ -273,6 +273,8 @@ The following transitive dependencies have known vulnerabilities. The table show
 ```
 
 > `### Dependency Chains` サブセクションは、少なくとも1つの脆弱なパッケージがマルチホップチェーン（チェーン長 > 2）を経由して到達可能な場合にのみレンダリングされます。すべての脆弱なパッケージが第1レベルの依存関係によって直接導入されている場合、完全に省略されます。
+
+> **バージョンジャンプのラベル:** 現在のバージョンと修正済みバージョンがどちらも有効な PEP 440 バージョンの場合、修正済みバージョンのセルに、最初に異なるリリースセグメントから判定したジャンプの大きさ（`(メジャー)`、`(マイナー)`、`(パッチ)`）が付きます。すぐ適用できるパッチ更新か、計画が必要になりうるアップグレードかを一目で判断できます。これはバージョン変化の事実を示すもので、互換性の判断ではありません。カレンダーバージョニングのパッケージ（最初のリリースセグメントが 2000 以上。例: `certifi 2023.7.22 → 2024.2.2`）や解析できないバージョンにはラベルが付きません。`--lang en`（既定）では `(major)`、`(minor)`、`(patch)` と表示されます。
 
 ### CycloneDX JSON 出力
 
@@ -312,7 +314,7 @@ uv-sbom generate --suggest-fix
 出力
 
 脆弱性解決ガイドに「Recommended Action」列が追加されます。
-- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1)`：アップグレードで脆弱性が修正される場合
+- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1, minor)`：アップグレードで脆弱性が修正される場合（バージョンジャンプラベル（major/minor/patch）は間接パッケージのバージョン変更の大きさを示します）
 - `⚠️ Cannot resolve: latest httpx still pins idna < 3.7`：アップグレードでは解決できない場合（次の「[制約依存関係によるワークアラウンド](#制約依存関係によるワークアラウンド)」で追加のサジェスションが表示されます）
 - `❓ Could not analyze: <error>`：シミュレーションが失敗した場合
 
@@ -356,12 +358,14 @@ uv-sbom -p examples/suggest-fix-project --suggest-fix -f markdown
 
 | Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action | Vulnerability ID |
 |--------------------|---------|---------------|----------|----------------------------|--------------------|------------------|
-| h11 | 0.14.0 | 0.16.0 | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0) | GHSA-vqfr-h8mv-ghfj |
-| urllib3 | 2.0.4 | 2.6.0 | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | GHSA-2xpw-w6gg-jr37 |
-| idna | 3.4 | 3.7 | 🟡 MEDIUM | httpx (0.24.1), requests (2.31.0) | ⚠️ Cannot resolve: upgrading httpx still resolves idna to 3.4 which does not satisfy >= 3.7 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.20) | GHSA-jjg7-2v4v-x38h |
+| h11 | 0.14.0 | 0.16.0 (minor) | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0, minor) | GHSA-vqfr-h8mv-ghfj |
+| urllib3 | 2.0.4 | 2.6.0 (minor) | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | GHSA-2xpw-w6gg-jr37 |
+| idna | 3.4 | 3.7 (minor) | 🟡 MEDIUM | httpx (0.24.1), requests (2.31.0) | ⚠️ Cannot resolve: upgrading httpx still resolves idna to 3.4 which does not satisfy >= 3.7 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.20) | GHSA-jjg7-2v4v-x38h |
 ```
 
 _（抜粋。脆弱性の件数や解決されるバージョンは新しい CVE の公開に伴い変動する場合があります。）_
+
+> **Recommended Action のバージョンジャンプラベル:** アップグレード可能なエントリには、解決ノートにバージョンジャンプの大きさ — `major`、`minor`、`patch` — が付記されます（例：`resolves h11 to 0.16.0, minor`）。ラベルは間接パッケージの現在のロックバージョンから解決バージョンへの変更幅を表します。カレンダーバージョニングおよびパース不能なバージョンにはラベルが付きません。`--lang ja` 使用時は `メジャー`、`マイナー`、`パッチ` と表示されます。
 
 ワークアラウンドの適用方法
 
