@@ -172,6 +172,10 @@ pub enum IncidentGuidance {
         /// The error message (English, from the adapter).
         reason: String,
     },
+    /// The advisory is a malicious-package advisory (`MAL-*`); the package
+    /// should be removed immediately and the environment audited. No upgrade
+    /// target is meaningful.
+    MaliciousPackageRemoval,
 }
 
 /// Result of evaluating one advisory against every member of a uv workspace
@@ -399,6 +403,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(IncidentGuidance::NotFromPyPi).unwrap(),
             json!({"kind": "not_from_pypi"})
+        );
+        assert_eq!(
+            serde_json::to_value(IncidentGuidance::MaliciousPackageRemoval).unwrap(),
+            json!({"kind": "malicious_package_removal"})
         );
     }
 

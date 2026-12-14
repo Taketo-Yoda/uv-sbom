@@ -413,6 +413,8 @@ pub struct Messages {
     pub incident_title_manual: &'static str,
     pub incident_manual_notice: &'static str,
     pub incident_status_no_fixed_version_manual: &'static str,
+    pub incident_guidance_malicious_removal: &'static str,
+    pub incident_status_malicious: &'static str,
 }
 
 impl Messages {
@@ -877,6 +879,8 @@ mod tests {
             incident_title_manual,
             incident_manual_notice,
             incident_status_no_fixed_version_manual,
+            incident_guidance_malicious_removal,
+            incident_status_malicious,
         );
         for (name, en, ja) in fields {
             let (en_count, ja_count) = (en.matches("{}").count(), ja.matches("{}").count());

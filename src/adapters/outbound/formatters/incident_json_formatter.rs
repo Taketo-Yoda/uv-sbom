@@ -273,4 +273,38 @@ mod tests {
         assert_eq!(value["members"][1]["overall"], json!("not_affected"));
         assert_eq!(value["overall"], json!("affected_fix_unreleased"));
     }
+
+    #[test]
+    fn test_malicious_package_removal_guidance_tag() {
+        let mal = IncidentReport {
+            advisory_id: "MAL-2024-1234".to_string(),
+            source: IncidentSource::Osv,
+            resolved_from: None,
+            aliases: vec![],
+            severity: None,
+            summary: None,
+            affected_packages: vec!["evil-package".to_string()],
+            findings: vec![IncidentFinding {
+                package_name: "evil-package".to_string(),
+                locked_version: "1.0.0".to_string(),
+                is_direct: true,
+                paths: vec![],
+                fixed_version: None,
+                release_status: None,
+                verdict: IncidentVerdictView::AffectedNoFix,
+                upgrade_command: None,
+                command_verified: false,
+                guidance: Some(IncidentGuidance::MaliciousPackageRemoval),
+            }],
+            overall: IncidentVerdictView::AffectedNoFix,
+        };
+        let value: Value =
+            serde_json::from_str(&IncidentJsonFormatter::new().format(&mal).unwrap()).unwrap();
+        assert_eq!(
+            value["findings"][0]["guidance"],
+            json!({"kind": "malicious_package_removal"})
+        );
+        assert_eq!(value["findings"][0]["verdict"], json!("affected_no_fix"));
+        assert_eq!(value["findings"][0]["fixed_version"], Value::Null);
+    }
 }
