@@ -364,6 +364,8 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     incident_title_manual: "## Incident Report (manual range): `{}`",
     incident_manual_notice: "⚠️ This affected range was supplied by you. It is not taken from a vulnerability database and has not been verified.",
     incident_status_no_fixed_version_manual: "the supplied range names no fixed version",
+    incident_guidance_malicious_removal: "**{}** is flagged as a malicious package. Remove it immediately, then audit your environment for signs of compromise (leaked credentials, unexpected network activity, modified files).",
+    incident_status_malicious: "⚠️ Malicious package — remove immediately",
 };
 
 #[cfg(test)]

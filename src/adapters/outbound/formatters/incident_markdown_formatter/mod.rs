@@ -285,6 +285,9 @@ impl IncidentMarkdownFormatter {
             Some(IncidentGuidance::NotFromPyPi) => {
                 Messages::format(msgs.incident_guidance_not_from_pypi, &[name, fixed])
             }
+            Some(IncidentGuidance::MaliciousPackageRemoval) => {
+                Messages::format(msgs.incident_guidance_malicious_removal, &[name])
+            }
             None => return Vec::new(),
         };
         vec![guidance]
@@ -292,6 +295,9 @@ impl IncidentMarkdownFormatter {
 
     fn patch_status(&self, finding: &IncidentFinding, source: IncidentSource) -> String {
         let msgs = self.messages;
+        if finding.guidance == Some(IncidentGuidance::MaliciousPackageRemoval) {
+            return msgs.incident_status_malicious.to_string();
+        }
         let Some(fixed) = &finding.fixed_version else {
             return match (finding.verdict, source) {
                 (IncidentVerdictView::NotAffected, _) => msgs.incident_status_not_applicable,
@@ -987,8 +993,96 @@ uv sync
             "not installed from PyPI",
             "not hosted on PyPI",
             "not checked",
+            "Malicious package",
+            "remove immediately",
+            "Remove it immediately",
+            "audit your environment",
         ] {
             assert!(!out.contains(label), "JA output contains {label:?}:\n{out}");
         }
+    }
+
+    fn mal_finding() -> IncidentFinding {
+        IncidentFinding {
+            package_name: "evil-package".to_string(),
+            locked_version: "1.0.0".to_string(),
+            is_direct: true,
+            paths: vec![],
+            fixed_version: None,
+            version_jump: None,
+            release_status: None,
+            verdict: IncidentVerdictView::AffectedNoFix,
+            upgrade_command: None,
+            command_verified: false,
+            guidance: Some(IncidentGuidance::MaliciousPackageRemoval),
+        }
+    }
+
+    fn mal_report() -> IncidentReport {
+        IncidentReport {
+            advisory_id: "MAL-2024-1234".to_string(),
+            source: IncidentSource::Osv,
+            resolved_from: None,
+            aliases: vec![],
+            severity: None,
+            summary: Some("Credential exfiltration via postinstall script".to_string()),
+            affected_packages: vec!["evil-package".to_string()],
+            findings: vec![mal_finding()],
+            overall: IncidentVerdictView::AffectedNoFix,
+        }
+    }
+
+    #[test]
+    fn test_mal_patch_status_en() {
+        let report = mal_report();
+        let out = en(&report);
+        assert!(
+            out.contains("⚠️ Malicious package — remove immediately"),
+            "missing MAL patch status in:\n{out}"
+        );
+    }
+
+    #[test]
+    fn test_mal_next_action_en() {
+        let report = mal_report();
+        let out = en(&report);
+        assert!(
+            out.contains("**evil-package** is flagged as a malicious package"),
+            "missing MAL guidance in:\n{out}"
+        );
+        assert!(
+            out.contains("audit your environment"),
+            "missing audit guidance in:\n{out}"
+        );
+    }
+
+    #[test]
+    fn test_mal_full_layout_en() {
+        let report = mal_report();
+        let out = en(&report);
+        assert!(out.contains("MAL-2024-1234"));
+        assert!(
+            !out.contains("```sh"),
+            "MAL report should not have upgrade commands:\n{out}"
+        );
+        assert!(
+            !out.contains("uv lock"),
+            "MAL report should not have uv lock:\n{out}"
+        );
+    }
+
+    #[test]
+    fn test_mal_ja_fully_localized() {
+        let report = mal_report();
+        let out = ja(&report);
+        assert!(
+            out.contains("悪意のあるパッケージ"),
+            "missing JA MAL status in:\n{out}"
+        );
+        assert!(
+            out.contains("直ちに削除"),
+            "missing JA removal guidance in:\n{out}"
+        );
+        assert_no_english_labels(&out);
     }
 }
