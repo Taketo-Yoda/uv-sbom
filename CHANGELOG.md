@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-14
+
 ### Added
 - **MAL-aware verdicts and removal guidance in `--incident` mode** — when evaluating a malicious-package advisory (`MAL-*` ID), `--incident` now skips the release-status lookup and dry-run simulation (meaningless for malware) and produces removal-focused guidance ("remove immediately and audit your environment") instead of generic upgrade advice. The verdict is `AffectedNoFix` (exit code 4) with a `malicious_package_removal` guidance tag in JSON output. Fully localized with `--lang ja`. In CycloneDX JSON output, each malicious-package advisory now carries a `uv-sbom:advisory-type` vulnerability property with value `malicious`, so downstream tools can tell malware (remove the package) from an ordinary vulnerability (upgrade it); regular vulnerabilities get no such property (#1246, #1265, #1266)
 - **Version jump labels (major/minor/patch) across vulnerability output** — the magnitude of the version jump from the current version is now shown in three places: the Resolution Guide's Fixed Version cell (e.g. `2.0.7 (major)`), the Upgrade Advisor's Recommended Action column (e.g. `resolves h11 to 0.16.0, minor`), and `--incident` Patch status and JSON `version_jump` field (e.g. `fixed in 2.0.6 (patch)`). Decided by the first PEP 440 release segment that differs (a different epoch counts as major; pre/post/dev suffixes are ignored). Calendar-versioned packages (first release segment ≥ 2000, e.g. `certifi`) and unparseable versions get no label. Labels are localized with `--lang ja` (#1191, #1268, #1269, #1270)
