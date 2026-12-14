@@ -314,7 +314,7 @@ uv-sbom generate --suggest-fix
 出力
 
 脆弱性解決ガイドに「Recommended Action」列が追加されます。
-- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1, minor)`：アップグレードで脆弱性が修正される場合（バージョンジャンプラベル — major/minor/patch — は間接パッケージのバージョン変更の大きさを示します）
+- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1, minor)`：アップグレードで脆弱性が修正される場合（バージョンジャンプラベル（major/minor/patch）は間接パッケージのバージョン変更の大きさを示します）
 - `⚠️ Cannot resolve: latest httpx still pins idna < 3.7`：アップグレードでは解決できない場合（次の「[制約依存関係によるワークアラウンド](#制約依存関係によるワークアラウンド)」で追加のサジェスションが表示されます）
 - `❓ Could not analyze: <error>`：シミュレーションが失敗した場合
 
