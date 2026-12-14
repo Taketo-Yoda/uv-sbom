@@ -699,11 +699,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_mal_advisory_skips_release_lookup_and_simulation() {
-        let mal_advisory = advisory(
-            "MAL-2024-1234",
-            &[],
-            vec![affected("evil-package", None)],
-        );
+        let mal_advisory = advisory("MAL-2024-1234", &[], vec![affected("evil-package", None)]);
         let uc = use_case(
             lock(
                 vec![pkg("evil-package", "1.0.0")],
@@ -750,10 +746,7 @@ mod tests {
         let report = uc.execute(request("MAL-2024-1234")).await.unwrap();
 
         assert_eq!(report.findings.len(), 1);
-        assert_eq!(
-            report.findings[0].verdict,
-            IncidentVerdictView::NotAffected
-        );
+        assert_eq!(report.findings[0].verdict, IncidentVerdictView::NotAffected);
     }
 
     #[tokio::test]
@@ -768,16 +761,12 @@ mod tests {
                 vec![pkg("evil-package", "1.0.0")],
                 &[(PROJECT, &["evil-package"])],
             ),
-            MockAdvisoryRepository::default()
-                .with("PYSEC-2024-5678", Ok(Some(mal_advisory))),
+            MockAdvisoryRepository::default().with("PYSEC-2024-5678", Ok(Some(mal_advisory))),
             MockReleaseRepository::default(),
             MockUvLockSimulator::default(),
         );
 
-        let report = uc
-            .execute(request("PYSEC-2024-5678"))
-            .await
-            .unwrap();
+        let report = uc.execute(request("PYSEC-2024-5678")).await.unwrap();
 
         let finding = &report.findings[0];
         assert_eq!(finding.verdict, IncidentVerdictView::AffectedNoFix);

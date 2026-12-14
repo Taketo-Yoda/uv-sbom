@@ -1029,8 +1029,14 @@ uv sync
         let report = mal_report();
         let out = en(&report);
         assert!(out.contains("MAL-2024-1234"));
-        assert!(!out.contains("```sh"), "MAL report should not have upgrade commands:\n{out}");
-        assert!(!out.contains("uv lock"), "MAL report should not have uv lock:\n{out}");
+        assert!(
+            !out.contains("```sh"),
+            "MAL report should not have upgrade commands:\n{out}"
+        );
+        assert!(
+            !out.contains("uv lock"),
+            "MAL report should not have uv lock:\n{out}"
+        );
     }
 
     #[test]
