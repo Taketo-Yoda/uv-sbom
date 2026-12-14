@@ -41,7 +41,7 @@ Real output against [`examples/suggest-fix-project`](../examples/suggest-fix-pro
 
 ### 2. Patch status
 
-- **urllib3**: fixed in 2.0.6 — released
+- **urllib3**: fixed in 2.0.6 (patch) — released
 
 ### 3. Next action
 
@@ -96,8 +96,10 @@ uv-sbom --incident GHSA-v845-jxx5-vc9f --output incident.md
 The report is **Markdown by default** (unlike SBOM generation, which defaults to JSON). It has three sections:
 
 1. **Impact**: each package the advisory names, its locked version, the verdict, and whether it is a direct or transitive dependency (with dependency paths).
-2. **Patch status**: the fixed version and whether it is released on PyPI.
+2. **Patch status**: the fixed version and whether it is released on PyPI. When the current and fixed versions are both valid PEP 440 versions, the fixed version is followed by a version jump label — `(major)`, `(minor)`, or `(patch)` — indicating the magnitude of the upgrade. Calendar-versioned packages (first release segment >= 2000) and unparseable versions get no label. With `--lang ja`, the labels are `(メジャー)`, `(マイナー)`, `(パッチ)`.
 3. **Next action**: a copy-paste `uv lock --upgrade-package <name>==<fixed>` + `uv sync` command. It is verified with a dry-run resolution first, and your `uv.lock` is not modified. If the upgrade cannot be resolved, or no fix is released, you get guidance instead. When the blocked package is itself a direct dependency, the guidance tells you to relax its version requirement in `pyproject.toml` to allow the fixed version.
+
+In `--format json`, each finding includes a `"version_jump"` field (`"major"`, `"minor"`, `"patch"`, or `null`).
 
 Example against `examples/suggest-fix-project` (exit code `1`):
 
@@ -117,7 +119,7 @@ Example against `examples/suggest-fix-project` (exit code `1`):
 
 ### 2. Patch status
 
-- **urllib3**: fixed in 2.0.6 — released
+- **urllib3**: fixed in 2.0.6 (patch) — released
 
 ### 3. Next action
 
@@ -163,7 +165,7 @@ None of the affected packages (starlette) are reachable from this member.
 
 ### 2. Patch status
 
-- **starlette**: fixed in 1.3.1 — released
+- **starlette**: fixed in 1.3.1 (minor) — released
 
 ### 3. Next action
 
@@ -223,7 +225,7 @@ Example against `examples/suggest-fix-project` (exit code `1`):
 
 ### 2. Patch status
 
-- **urllib3**: fixed in 2.0.6 — released
+- **urllib3**: fixed in 2.0.6 (patch) — released
 
 ### 3. Next action
 
