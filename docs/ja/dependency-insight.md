@@ -314,7 +314,7 @@ uv-sbom generate --suggest-fix
 出力
 
 脆弱性解決ガイドに「Recommended Action」列が追加されます。
-- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1)`：アップグレードで脆弱性が修正される場合
+- `⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1, minor)`：アップグレードで脆弱性が修正される場合（バージョンジャンプラベル（major/minor/patch）は間接パッケージのバージョン変更の大きさを示します）
 - `⚠️ Cannot resolve: latest httpx still pins idna < 3.7`：アップグレードでは解決できない場合（次の「[制約依存関係によるワークアラウンド](#制約依存関係によるワークアラウンド)」で追加のサジェスションが表示されます）
 - `❓ Could not analyze: <error>`：シミュレーションが失敗した場合
 
@@ -358,12 +358,14 @@ uv-sbom -p examples/suggest-fix-project --suggest-fix -f markdown
 
 | Vulnerable Package | Current | Fixed Version | Severity | Introduced By (Direct Dep) | Recommended Action | Vulnerability ID |
 |--------------------|---------|---------------|----------|----------------------------|--------------------|------------------|
-| h11 | 0.14.0 | 0.16.0 (minor) | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0) | GHSA-vqfr-h8mv-ghfj |
+| h11 | 0.14.0 | 0.16.0 (minor) | 🔴 CRITICAL | httpx (0.24.1) | ⬆️ Upgrade httpx → 0.28.1 (resolves h11 to 0.16.0, minor) | GHSA-vqfr-h8mv-ghfj |
 | urllib3 | 2.0.4 | 2.6.0 (minor) | 🟠 HIGH | requests (2.31.0) | ⚠️ Cannot resolve: upgrading requests still resolves urllib3 to 2.0.4 which does not satisfy >= 2.6.0 💡 Workaround: add `"urllib3>=2.6.0"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 2.8.0) | GHSA-2xpw-w6gg-jr37 |
 | idna | 3.4 | 3.7 (minor) | 🟡 MEDIUM | httpx (0.24.1), requests (2.31.0) | ⚠️ Cannot resolve: upgrading httpx still resolves idna to 3.4 which does not satisfy >= 3.7 💡 Workaround: add `"idna>=3.7"` to `[tool.uv].constraint-dependencies` (✅ verified: resolves to 3.20) | GHSA-jjg7-2v4v-x38h |
 ```
 
 _（抜粋。脆弱性の件数や解決されるバージョンは新しい CVE の公開に伴い変動する場合があります。）_
+
+> **Recommended Action のバージョンジャンプラベル:** アップグレード可能なエントリには、解決ノートにバージョンジャンプの大きさ — `major`、`minor`、`patch` — が付記されます（例：`resolves h11 to 0.16.0, minor`）。ラベルは間接パッケージの現在のロックバージョンから解決バージョンへの変更幅を表します。カレンダーバージョニングおよびパース不能なバージョンにはラベルが付きません。`--lang ja` 使用時は `メジャー`、`マイナー`、`パッチ` と表示されます。
 
 ワークアラウンドの適用方法
 

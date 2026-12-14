@@ -232,6 +232,7 @@ mod tests {
                 transitive_dep: "urllib3".to_string(),
                 resolved_version: "2.2.1".to_string(),
                 vulnerability_id: "CVE-2024-XXXXX".to_string(),
+                version_jump: None,
             }],
         });
 
@@ -555,6 +556,7 @@ mod tests {
                 transitive_dep: "urllib3".to_string(),
                 resolved_version: "2.2.1".to_string(),
                 vulnerability_id: "CVE-2024-XXXXX".to_string(),
+                version_jump: None,
             }],
         };
 

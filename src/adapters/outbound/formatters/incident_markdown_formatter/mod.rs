@@ -3,6 +3,7 @@
 
 mod workspace;
 
+use super::version_jump_label::version_jump_label;
 use crate::application::read_models::incident_report::{
     IncidentFinding, IncidentGuidance, IncidentReport, IncidentSource, IncidentVerdictView,
     ReleaseStatusView,
@@ -308,9 +309,13 @@ impl IncidentMarkdownFormatter {
             }
             None => msgs.incident_status_unknown,
         };
+        let fixed_text = match finding.version_jump {
+            Some(jump) => format!("{} ({})", fixed, version_jump_label(msgs, jump)),
+            None => fixed.to_string(),
+        };
         format!(
             "{} — {}",
-            Messages::format(msgs.incident_status_fixed_in, &[fixed]),
+            Messages::format(msgs.incident_status_fixed_in, &[&fixed_text]),
             status
         )
     }
@@ -353,6 +358,7 @@ mod tests {
             is_direct: true,
             paths: vec![],
             fixed_version: Some("2.31.0".to_string()),
+            version_jump: Some(crate::application::read_models::VersionJumpView::Minor),
             release_status: Some(ReleaseStatusView::Released),
             verdict,
             upgrade_command: None,
@@ -419,7 +425,7 @@ mod tests {
 
 ### 2. Patch status
 
-- **requests**: fixed in 2.31.0 — released
+- **requests**: fixed in 2.31.0 (minor) — released
 
 ### 3. Next action
 
@@ -550,7 +556,9 @@ uv sync
 
             let out = en(&report(vec![f]));
 
-            assert!(out.contains(&format!("- **requests**: fixed in 2.31.0 — {label}")));
+            assert!(out.contains(&format!(
+                "- **requests**: fixed in 2.31.0 (minor) — {label}"
+            )));
             assert!(out.contains("No released fix is available for **requests** yet."));
             assert!(out.contains("Affected — fix not yet released"));
         }
@@ -598,8 +606,9 @@ uv sync
 
         let out = en(&report(vec![f]));
 
-        assert!(out
-            .contains("- **requests**: fixed in 2.31.0 — release status unknown (lookup failed)"));
+        assert!(out.contains(
+            "- **requests**: fixed in 2.31.0 (minor) — release status unknown (lookup failed)"
+        ));
         assert!(out.contains(
             "Could not check whether **requests** 2.31.0 is released: connection reset. Check PyPI manually before upgrading."
         ));
@@ -617,13 +626,34 @@ uv sync
         let out = en(&report(vec![f]));
 
         assert!(out.contains(
-            "- **requests**: fixed in 2.31.0 — not hosted on PyPI — release status not checked"
+            "- **requests**: fixed in 2.31.0 (minor) — not hosted on PyPI — release status not checked"
         ));
         assert!(out.contains(
             "**requests** is not installed from PyPI; check its source for a release containing the fix (2.31.0)."
         ));
         assert!(!out.contains("lookup failed"));
         assert!(!out.contains("No released fix"));
+    }
+
+    #[test]
+    fn test_patch_status_no_version_jump_label_when_none() {
+        let f = IncidentFinding {
+            version_jump: None,
+            ..finding(IncidentVerdictView::AffectedFixReleased)
+        };
+        let out = en(&report(vec![f]));
+        assert!(out.contains("- **requests**: fixed in 2.31.0 — released"));
+        assert!(!out.contains("(minor)"));
+    }
+
+    #[test]
+    fn test_patch_status_shows_major_label() {
+        let f = IncidentFinding {
+            version_jump: Some(crate::application::read_models::VersionJumpView::Major),
+            ..finding(IncidentVerdictView::AffectedFixReleased)
+        };
+        let out = en(&report(vec![f]));
+        assert!(out.contains("- **requests**: fixed in 2.31.0 (major) — released"));
     }
 
     #[test]
@@ -716,7 +746,7 @@ uv sync
             "### 1. 影響",
             "(直接依存)",
             "### 2. パッチ状況",
-            "- **requests**: 2.31.0 で修正 — リリース済み",
+            "- **requests**: 2.31.0 (マイナー) で修正 — リリース済み",
             "### 3. 次のアクション",
             "試行解決で検証済み（uv.lock は変更されていません）:",
             "uv lock --upgrade-package requests==2.31.0\nuv sync",
@@ -817,8 +847,9 @@ uv sync
             ..finding(IncidentVerdictView::AffectedFixUnreleased)
         };
         let out = ja(&report(vec![not_pypi]));
-        assert!(out
-            .contains("- **requests**: 2.31.0 で修正 — PyPI 以外のソース — リリース状況は未確認"));
+        assert!(out.contains(
+            "- **requests**: 2.31.0 (マイナー) で修正 — PyPI 以外のソース — リリース状況は未確認"
+        ));
         assert!(out.contains(
             "**requests** は PyPI 以外からインストールされています。修正（2.31.0）を含むリリースをソース側で確認してください。"
         ));

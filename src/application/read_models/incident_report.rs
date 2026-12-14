@@ -12,6 +12,7 @@
 //! The domain enums are mirrored by view enums so the domain layer stays free
 //! of serde.
 
+use crate::application::read_models::version_jump_view::VersionJumpView;
 use crate::application::read_models::vulnerability_view::SeverityView;
 use crate::sbom_generation::domain::advisory::{IncidentVerdict, ReleaseStatus};
 use serde::{Serialize, Serializer};
@@ -62,6 +63,8 @@ pub struct IncidentFinding {
     /// The smallest fixed version above the locked version, as written in the
     /// advisory. `None` when the package is not affected or no fix exists.
     pub fixed_version: Option<String>,
+    /// Magnitude of the `locked_version` → `fixed_version` jump (#1270).
+    pub version_jump: Option<VersionJumpView>,
     /// PyPI release status of `fixed_version`. `None` when there is no fixed
     /// version, the lookup failed (`guidance` is `ReleaseLookupFailed`), or the
     /// package does not come from PyPI (`guidance` is `NotFromPyPi`).
@@ -290,6 +293,7 @@ mod tests {
             is_direct: true,
             paths: vec![],
             fixed_version: Some("2.31.0".to_string()),
+            version_jump: Some(VersionJumpView::Minor),
             release_status: Some(ReleaseStatusView::Released),
             verdict: IncidentVerdictView::AffectedFixReleased,
             upgrade_command: Some("uv lock --upgrade-package requests==2.31.0".to_string()),
@@ -417,6 +421,20 @@ mod tests {
         assert_eq!(value["resolved_from"], Value::Null);
         assert_eq!(value["summary"], Value::Null);
         assert_eq!(value["findings"][0]["guidance"], Value::Null);
+    }
+
+    #[test]
+    fn test_version_jump_serializes_as_string_or_null() {
+        let with_jump = finding();
+        let value: Value = serde_json::to_value(&with_jump).unwrap();
+        assert_eq!(value["version_jump"], json!("minor"));
+
+        let without_jump = IncidentFinding {
+            version_jump: None,
+            ..finding()
+        };
+        let value: Value = serde_json::to_value(&without_jump).unwrap();
+        assert_eq!(value["version_jump"], Value::Null);
     }
 
     fn member(name: &str, findings: Vec<IncidentFinding>) -> MemberIncidentResult {
