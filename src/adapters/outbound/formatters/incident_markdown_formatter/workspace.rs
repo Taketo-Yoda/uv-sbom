@@ -177,7 +177,11 @@ mod tests {
             ("worker", vec![transitive_from("celery")]),
         ]));
 
-        assert_eq!(out.matches("- **requests**: fixed in 2.31.0 (minor)").count(), 1);
+        assert_eq!(
+            out.matches("- **requests**: fixed in 2.31.0 (minor)")
+                .count(),
+            1
+        );
         assert_eq!(
             out.matches("uv lock --upgrade-package requests==2.31.0")
                 .count(),

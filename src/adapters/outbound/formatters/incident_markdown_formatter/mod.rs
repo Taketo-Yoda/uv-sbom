@@ -556,7 +556,9 @@ uv sync
 
             let out = en(&report(vec![f]));
 
-            assert!(out.contains(&format!("- **requests**: fixed in 2.31.0 (minor) — {label}")));
+            assert!(out.contains(&format!(
+                "- **requests**: fixed in 2.31.0 (minor) — {label}"
+            )));
             assert!(out.contains("No released fix is available for **requests** yet."));
             assert!(out.contains("Affected — fix not yet released"));
         }
