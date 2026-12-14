@@ -2,7 +2,9 @@ use super::super::resolution_guide_view::{
     IntroducedByView, ResolutionEntryView, ResolutionGuideView,
 };
 use crate::application::read_models::vulnerability_view::SeverityView;
+use crate::application::read_models::VersionJumpView;
 use crate::sbom_generation::domain::resolution_guide::ResolutionEntry;
+use crate::sbom_generation::domain::services::version_jump_classifier;
 
 /// Builds resolution guide view from domain resolution entries
 ///
@@ -35,10 +37,16 @@ fn build_resolution_entry_view(entry: &ResolutionEntry) -> ResolutionEntryView {
         .map(|e| (Some(e.epss_percentile()), Some(e.in_kev())))
         .unwrap_or((None, None));
 
+    let version_jump = entry
+        .fixed_version()
+        .and_then(|fixed| version_jump_classifier::classify(entry.current_version(), fixed))
+        .map(VersionJumpView::from);
+
     ResolutionEntryView {
         vulnerable_package: entry.vulnerable_package().to_string(),
         current_version: entry.current_version().to_string(),
         fixed_version: entry.fixed_version().map(|v| v.to_string()),
+        version_jump,
         severity: SeverityView::from(entry.severity()),
         vulnerability_id: entry.vulnerability_id().to_string(),
         introduced_by,
@@ -133,6 +141,34 @@ mod tests {
     }
 
     #[test]
+    fn test_build_resolution_guide_classifies_version_jump() {
+        let cases = [
+            ("1.26.5", "2.0.7", Some(VersionJumpView::Major)),
+            ("2.28.0", "2.32.3", Some(VersionJumpView::Minor)),
+            ("1.26.5", "1.26.18", Some(VersionJumpView::Patch)),
+            ("2023.7.22", "2024.2.2", None),
+            ("1.0.0", "abc123def", None),
+        ];
+        for (current, fixed, expected) in cases {
+            let entries = vec![th::resolution_entry(
+                "pkg",
+                current,
+                Some(fixed),
+                Severity::High,
+                "CVE-2024-0001",
+                &[("parent", "1.0.0")],
+            )];
+
+            let guide = build_resolution_guide(&entries);
+
+            assert_eq!(
+                guide.entries[0].version_jump, expected,
+                "{current} -> {fixed}"
+            );
+        }
+    }
+
+    #[test]
     fn test_build_resolution_guide_without_fixed_version() {
         let entries = vec![th::resolution_entry(
             "vulnerable-pkg",
@@ -147,6 +183,7 @@ mod tests {
 
         assert_eq!(guide.entries.len(), 1);
         assert_eq!(guide.entries[0].fixed_version, None);
+        assert_eq!(guide.entries[0].version_jump, None);
         assert_eq!(guide.entries[0].severity, SeverityView::Critical);
     }
 

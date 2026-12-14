@@ -5,6 +5,7 @@ mod diff_markdown_formatter;
 mod incident_json_formatter;
 mod incident_markdown_formatter;
 mod markdown_formatter;
+mod version_jump_label;
 
 pub use cyclonedx_formatter::CycloneDxFormatter;
 pub use diff_json_formatter::DiffJsonFormatter;

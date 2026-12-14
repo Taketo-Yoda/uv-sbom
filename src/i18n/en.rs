@@ -24,6 +24,11 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     col_vuln_id: "Vulnerability ID",
     col_cvss: "CVSS",
 
+    // Version jump magnitude labels (#1268)
+    version_jump_major: "major",
+    version_jump_minor: "minor",
+    version_jump_patch: "patch",
+
     // Progress messages
     progress_generating_json: "📝 Generating CycloneDX JSON format output...",
     progress_generating_markdown: "📝 Generating Markdown format output...",
