@@ -611,4 +611,112 @@ mod tests {
         assert!(!json.contains("\"uv-sbom:recommended-action\""));
         assert!(!json.contains("\"uv-sbom:resolved-version\""));
     }
+
+    // ============================================================
+    // Malicious-package advisory type tests
+    // ============================================================
+
+    fn malicious_vulnerability() -> VulnerabilityView {
+        VulnerabilityView {
+            bom_ref: "vuln-mal".to_string(),
+            id: "MAL-2024-1234".to_string(),
+            affected_component: "pkg:pypi/evil-pkg@1.0.0".to_string(),
+            affected_component_name: "evil-pkg".to_string(),
+            affected_version: "1.0.0".to_string(),
+            cvss_score: None,
+            cvss_vector: None,
+            severity: SeverityView::None,
+            fixed_version: None,
+            description: Some("Malicious code in evil-pkg".to_string()),
+            source_url: None,
+            epss_percentile: None,
+            in_kev: None,
+            is_malicious: true,
+        }
+    }
+
+    fn report_with(actionable: Vec<VulnerabilityView>) -> VulnerabilityReportView {
+        let total_count = actionable.len();
+        VulnerabilityReportView {
+            actionable,
+            informational: vec![],
+            summary: VulnerabilitySummary {
+                total_count,
+                affected_package_count: total_count,
+            },
+        }
+    }
+
+    #[test]
+    fn test_format_malicious_vulnerability_has_advisory_type_property() {
+        let mut model = create_test_read_model();
+        model.vulnerabilities = Some(report_with(vec![malicious_vulnerability()]));
+
+        let json = CycloneDxFormatter::new().format(&model).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        let vuln = &parsed["vulnerabilities"][0];
+        assert_eq!(vuln["id"], "MAL-2024-1234");
+        assert_eq!(
+            vuln["properties"],
+            serde_json::json!([{ "name": "uv-sbom:advisory-type", "value": "malicious" }])
+        );
+    }
+
+    #[test]
+    fn test_format_malicious_advisory_type_precedes_resolution_guide_properties() {
+        use crate::application::read_models::{
+            IntroducedByView, ResolutionEntryView, ResolutionGuideView,
+        };
+
+        let mut model = create_test_read_model();
+        model.vulnerabilities = Some(report_with(vec![malicious_vulnerability()]));
+        model.resolution_guide = Some(ResolutionGuideView {
+            entries: vec![ResolutionEntryView {
+                vulnerable_package: "evil-pkg".to_string(),
+                current_version: "1.0.0".to_string(),
+                fixed_version: None,
+                version_jump: None,
+                severity: SeverityView::None,
+                vulnerability_id: "MAL-2024-1234".to_string(),
+                introduced_by: vec![IntroducedByView {
+                    package_name: "my-app".to_string(),
+                    version: "1.0.0".to_string(),
+                }],
+                dependency_chains: vec![],
+                epss_percentile: None,
+                in_kev: None,
+            }],
+        });
+
+        let json = CycloneDxFormatter::new().format(&model).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        let props = parsed["vulnerabilities"][0]["properties"]
+            .as_array()
+            .unwrap();
+        assert_eq!(props.len(), 2);
+        assert_eq!(props[0]["name"], "uv-sbom:advisory-type");
+        assert_eq!(props[0]["value"], "malicious");
+        assert_eq!(props[1]["name"], "uv-sbom:introduced-by");
+        assert_eq!(props[1]["value"], "my-app@1.0.0");
+    }
+
+    #[test]
+    fn test_format_non_malicious_vulnerability_has_no_advisory_type_property() {
+        let mut model = create_test_read_model();
+        let mut regular = malicious_vulnerability();
+        regular.id = "CVE-2024-9999".to_string();
+        regular.is_malicious = false;
+        model.vulnerabilities = Some(report_with(vec![malicious_vulnerability(), regular]));
+
+        let json = CycloneDxFormatter::new().format(&model).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        let regular_entry = &parsed["vulnerabilities"][1];
+        assert_eq!(regular_entry["id"], "CVE-2024-9999");
+        // No guide and not malicious: the properties field is omitted entirely.
+        assert!(regular_entry.get("properties").is_none());
+        assert_eq!(json.matches("\"uv-sbom:advisory-type\"").count(), 1);
+    }
 }
