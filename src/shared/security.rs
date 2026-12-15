@@ -376,6 +376,26 @@ pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Strips userinfo (credentials) from a URL string.
+///
+/// Turns `https://user:pass@host/path` into `https://host/path`.
+/// If parsing fails or the URL has no authority, returns the input unchanged.
+pub fn redact_url_credentials(url: &str) -> String {
+    if let Some(scheme_end) = url.find("://") {
+        let after_scheme = &url[scheme_end + 3..];
+        if let Some(at_pos) = after_scheme.find('@') {
+            let after_at = &after_scheme[at_pos + 1..];
+            if !after_at.is_empty()
+                && (after_at.starts_with(|c: char| c.is_ascii_alphanumeric())
+                    || after_at.starts_with('['))
+            {
+                return format!("{}{}", &url[..scheme_end + 3], after_at);
+            }
+        }
+    }
+    url.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,5 +641,34 @@ mod tests {
             std::os::unix::fs::symlink(target.path(), &link).unwrap();
             assert!(validate_path_containment(dir.path(), &link).is_err());
         }
+    }
+
+    #[test]
+    fn test_redact_url_credentials_strips_userinfo() {
+        assert_eq!(
+            redact_url_credentials("https://user:pass@example.com/repo"),
+            "https://example.com/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_strips_user_only() {
+        assert_eq!(
+            redact_url_credentials("https://token@github.com/org/repo.git"),
+            "https://github.com/org/repo.git"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_no_userinfo_unchanged() {
+        assert_eq!(
+            redact_url_credentials("https://github.com/org/repo"),
+            "https://github.com/org/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_non_url_unchanged() {
+        assert_eq!(redact_url_credentials("not a url"), "not a url");
     }
 }

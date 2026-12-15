@@ -3,6 +3,7 @@ use crate::application::dto::SbomRequest;
 use crate::application::read_models::non_pypi_package::{
     NonPyPiPackageView, NonPyPiPackagesReport,
 };
+use crate::shared::security::redact_url_credentials;
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
     ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
@@ -58,7 +59,7 @@ where
                     name: pkg.name().to_string(),
                     version: pkg.version().to_string(),
                     source_label: kind.label().to_string(),
-                    source_location: kind.value().to_string(),
+                    source_location: redact_url_credentials(kind.value()),
                     is_direct: direct_names.contains(pkg.name()),
                 })
             })

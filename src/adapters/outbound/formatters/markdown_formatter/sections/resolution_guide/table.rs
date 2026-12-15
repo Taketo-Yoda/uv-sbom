@@ -140,7 +140,7 @@ mod tests {
         assert!(markdown.contains("1.26.15"));
         assert!(markdown.contains(">= 2.0.7"));
         assert!(markdown.contains("🟠 HIGH"));
-        assert!(markdown.contains("requests (2.31.0)"));
+        assert!(markdown.contains("requests \\(2.31.0\\)"));
         assert!(
             markdown.contains("[CVE-2024-XXXXX](https://nvd.nist.gov/vuln/detail/CVE-2024-XXXXX)")
         );
@@ -175,7 +175,7 @@ mod tests {
         let formatter = crate::adapters::outbound::formatters::MarkdownFormatter::new(Locale::En);
         let markdown = formatter.format(&model).unwrap();
 
-        assert!(markdown.contains("requests (2.31.0), httpx (0.25.0)"));
+        assert!(markdown.contains("requests \\(2.31.0\\), httpx \\(0.25.0\\)"));
     }
     #[test]
     fn test_resolution_guide_ghsa_link() {
@@ -240,7 +240,7 @@ mod tests {
         let markdown = formatter.format(&model).unwrap();
 
         assert!(markdown.contains("Recommended Action"));
-        assert!(markdown.contains("⬆️ Upgrade requests → 2.32.3 (resolves urllib3 to 2.2.1)"));
+        assert!(markdown.contains("⬆️ Upgrade requests → 2.32.3 \\(resolves urllib3 to 2.2.1\\)"));
     }
     #[test]
     fn test_render_resolution_guide_with_unresolvable_recommendation() {
@@ -277,7 +277,7 @@ mod tests {
         let markdown = formatter.format(&model).unwrap();
 
         assert!(markdown.contains("Recommended Action"));
-        assert!(markdown.contains("⚠️ Cannot resolve: latest httpx still pins idna < 3.7"));
+        assert!(markdown.contains("⚠️ Cannot resolve: latest httpx still pins idna \\< 3.7"));
     }
     #[test]
     fn test_render_resolution_guide_with_simulation_failed() {
@@ -356,7 +356,7 @@ mod tests {
 
         assert!(markdown.contains("⚠️ Cannot resolve:"));
         assert!(markdown.contains("💡 Workaround:"));
-        assert!(markdown.contains("idna>=3.7"));
+        assert!(markdown.contains("idna\\>=3.7"));
         assert!(markdown.contains("constraint-dependencies"));
         assert!(markdown.contains("verified: resolves to 3.10"));
     }
@@ -404,7 +404,7 @@ mod tests {
 
         assert!(markdown.contains("⚠️ 解決不可:"));
         assert!(markdown.contains("💡 回避策:"));
-        assert!(markdown.contains("idna>=3.7"));
+        assert!(markdown.contains("idna\\>=3.7"));
         assert!(markdown.contains("検証済み: 3.10に解決"));
     }
     #[test]
@@ -606,7 +606,7 @@ mod tests {
             .format(&model)
             .unwrap();
 
-        assert!(markdown.contains("| urllib3 | 1.26.5 | 2.0.7 (major) |"));
+        assert!(markdown.contains("| urllib3 | 1.26.5 | 2.0.7 \\(major\\) |"));
     }
     #[test]
     fn test_render_resolution_guide_version_jump_label_ja() {
@@ -622,7 +622,7 @@ mod tests {
             .format(&model)
             .unwrap();
 
-        assert!(markdown.contains("| urllib3 | 1.26.5 | 1.26.18 (パッチ) |"));
+        assert!(markdown.contains("| urllib3 | 1.26.5 | 1.26.18 \\(パッチ\\) |"));
     }
     #[test]
     fn test_render_resolution_guide_without_version_jump_has_no_label() {

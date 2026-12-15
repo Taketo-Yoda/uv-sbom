@@ -118,8 +118,8 @@ mod tests {
             "2 package(s) incompatible with the target Python version (1 direct, 1 transitive)."
         ));
         assert!(output.contains("| Package | Version | Requires-Python | Type |"));
-        assert!(output.contains("| legacy-lib | 1.0.0 | >=3.8,<3.12 | Direct dependencies |"));
-        assert!(output.contains("| old-dep | 1.0.0 | >=3.9,<3.12 | Transitive dependencies |"));
+        assert!(output.contains("| legacy-lib | 1.0.0 | \\>=3.8,\\<3.12 | Direct dependencies |"));
+        assert!(output.contains("| old-dep | 1.0.0 | \\>=3.9,\\<3.12 | Transitive dependencies |"));
     }
 
     #[test]
@@ -134,7 +134,7 @@ mod tests {
             "1個のパッケージがターゲットPythonバージョンと非互換です（直接依存 1件、間接依存 0件）。"
         ));
         assert!(output.contains("| パッケージ | バージョン | Requires-Python | 種別 |"));
-        assert!(output.contains("| legacy-lib | 1.0.0 | >=3.8,<3.12 | 直接依存パッケージ |"));
+        assert!(output.contains("| legacy-lib | 1.0.0 | \\>=3.8,\\<3.12 | 直接依存パッケージ |"));
     }
 
     #[test]
