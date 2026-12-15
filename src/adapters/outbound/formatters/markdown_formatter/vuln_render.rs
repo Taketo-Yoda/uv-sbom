@@ -739,7 +739,7 @@ Remove these packages and rotate any credentials they may have accessed.\n\n\
         assert!(output.contains(
             "| [evil-pkg](https://pypi.org/project/evil-pkg/) | 1.0.0 | \
 [MAL-2024-1234](https://osv.dev/vulnerability/MAL-2024-1234) | \
-Malicious code in evil-pkg (PyPI) |\n"
+Malicious code in evil-pkg \\(PyPI\\) |\n"
         ));
     }
 
@@ -753,7 +753,7 @@ Malicious code in evil-pkg (PyPI) |\n"
 
         assert!(output.contains("| パッケージ | "));
         assert!(output.contains(" | 説明 |\n"));
-        assert!(output.contains(" | Malicious code in evil-pkg (PyPI) |\n"));
+        assert!(output.contains(" | Malicious code in evil-pkg \\(PyPI\\) |\n"));
     }
 
     #[test]

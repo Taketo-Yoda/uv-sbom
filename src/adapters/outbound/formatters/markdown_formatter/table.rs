@@ -22,14 +22,34 @@ pub(crate) fn truncate_for_table(text: &str, max_len: usize) -> Cow<'_, str> {
     }
 }
 
-/// Escapes pipe characters and line breaks for safe Markdown table rendering.
+/// Escapes Markdown-active characters for safe table rendering.
 ///
+/// Prevents Markdown injection via link/image syntax and inline formatting.
 /// `\r\n` becomes one space, and any remaining `\r` or `\n` becomes a space,
 /// so untrusted text with CRLF line endings stays on one table row.
+/// Control characters (C0/C1) other than whitespace are stripped to prevent
+/// ANSI escape injection in terminal renderers.
 pub(crate) fn escape_markdown_table_cell(text: &str) -> String {
-    text.replace('|', "\\|")
-        .replace("\r\n", " ")
-        .replace(['\r', '\n'], " ")
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                out.push(' ');
+            }
+            '\n' => out.push(' '),
+            '|' | '[' | ']' | '(' | ')' | '<' | '>' | '!' | '`' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if c.is_control() => {}
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// Generates a Markdown table separator row from column header strings.
@@ -162,6 +182,33 @@ mod tests {
         let escaped = escape_markdown_table_cell("x|y\r\nz\rw");
         assert_eq!(escaped, "x\\|y z w");
         assert!(!escaped.contains('\r'));
+    }
+
+    #[test]
+    fn test_escape_markdown_injection_link() {
+        let escaped = escape_markdown_table_cell("[click](https://evil.com)");
+        assert_eq!(escaped, "\\[click\\]\\(https://evil.com\\)");
+    }
+
+    #[test]
+    fn test_escape_markdown_injection_image() {
+        let escaped = escape_markdown_table_cell("![img](https://evil.com/track.png)");
+        assert_eq!(escaped, "\\!\\[img\\]\\(https://evil.com/track.png\\)");
+    }
+
+    #[test]
+    fn test_escape_strips_control_chars() {
+        let input = "normal\x1b[31mred\x1b[0m";
+        let escaped = escape_markdown_table_cell(input);
+        assert_eq!(escaped, "normal\\[31mred\\[0m");
+    }
+
+    #[test]
+    fn test_escape_backtick() {
+        assert_eq!(
+            escape_markdown_table_cell("code `here`"),
+            "code \\`here\\`"
+        );
     }
 
     #[test]
