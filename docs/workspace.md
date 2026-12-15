@@ -59,6 +59,8 @@ Each member gets its own `sbom.json` containing only the packages reachable from
 
 After the per-member table, `--workspace` also prints an aggregate summary showing monorepo-wide health without opening every member's SBOM file: total CVE count, which members have license policy violations, and which members have abandoned / yanked / non-PyPI / Python-incompatible packages flagged. A line only appears for a check that was actually enabled for the run (e.g. `--check-license`); a check that wasn't run never prints a line, even an empty one.
 
+Findings do not change the exit code in this mode. However, if a vulnerability in any member could not be evaluated because its details could not be fetched, the run exits with code `3` after writing all SBOMs (see [Incomplete Vulnerability Checks](security-checks.md#incomplete-vulnerability-checks)).
+
 ## Workspace Root Dependency Groups
 
 A virtual workspace root (a root `pyproject.toml` with no `[project]`) can declare its own `[dependency-groups]`, for example a `lint` group for repository-wide tooling. No member SBOM follows those groups, so `--workspace` prints a warning on stderr naming each root group that is not excluded, as in the last lines of the output above (`examples/workspace` declares `lint = ["ruff"]` at its root). Packages a member reaches through its own dependencies still appear in that member's SBOM. To silence the warning, add the root groups to `--exclude-groups` (or use `--production-only`). stdout and the member SBOM files are unchanged. A root with a `[project]` is a member itself, and its groups are covered by its own SBOM.

@@ -113,7 +113,7 @@ uv-sbom returns the following exit codes:
 | 0 | Success | SBOM generated successfully, no vulnerabilities above threshold, `--help` or `--version` displayed |
 | 1 | Vulnerabilities or policy violations detected | Vulnerabilities above threshold detected, license policy violations found, abandoned or yanked packages found |
 | 2 | Invalid command-line arguments | Unknown option, invalid argument type, malformed `--incident` advisory ID or range |
-| 3 | Application error | Missing uv.lock file, invalid project path, invalid exclude pattern, network error, file write error, unknown `--incident` advisory ID |
+| 3 | Application error | Missing uv.lock file, invalid project path, invalid exclude pattern, network error, file write error, unknown `--incident` advisory ID, [incomplete vulnerability check](security-checks.md#incomplete-vulnerability-checks) |
 | 4 | Affected, no released fix (`--incident` only) | The project is affected by the advisory, but the fix is not yet released on PyPI or no fix exists |
 
 ## Exit Codes with Vulnerability and License Checking
@@ -126,6 +126,7 @@ When using CVE or license checking, the exit code behavior changes based on thre
 | Vulnerabilities found (no threshold specified) | 1 |
 | Vulnerabilities found, all below threshold | 0 |
 | Vulnerabilities found, some above threshold | 1 |
+| Vulnerability details could not be fetched, and no other check fails | 3 |
 | License policy violations detected | 1 |
 | Combined: either check fails | 1 |
 | Combined: both checks pass | 0 |

@@ -7,7 +7,7 @@ use crate::ports::outbound::{
     DiffLockfileReader, DiffSource, LockfileReader, VulnerabilityRepository,
 };
 use crate::sbom_generation::domain::services::{DependencyDiffAnalyzer, ThresholdConfig};
-use crate::sbom_generation::domain::vulnerability::PackageVulnerabilities;
+use crate::sbom_generation::domain::vulnerability::{PackageVulnerabilities, Vulnerability};
 use crate::sbom_generation::domain::Package;
 use crate::shared::Result;
 use std::collections::{HashMap, HashSet};
@@ -109,6 +109,9 @@ where
 ///
 /// Both base and current maps are filtered by `threshold` before the set difference
 /// is computed, so below-threshold CVEs never appear in either `new` or `resolved`.
+/// The difference is taken against the other side's unfiltered keys: a finding
+/// present in both snapshots is unchanged, even if its details could be fetched
+/// for only one of them and it is below the threshold there.
 async fn compute_cve_delta<VR: VulnerabilityRepository + Clone>(
     repo: &VR,
     base: &[Package],
@@ -133,24 +136,45 @@ async fn compute_cve_delta<VR: VulnerabilityRepository + Clone>(
     let base_map = flatten_to_entries(&base_vulns, threshold);
     let current_map = flatten_to_entries(&current_vulns, threshold);
 
-    let base_keys: HashSet<_> = base_map.keys().cloned().collect();
-    let current_keys: HashSet<_> = current_map.keys().cloned().collect();
-
-    let new: Vec<CveDeltaEntry> = current_keys
-        .difference(&base_keys)
-        .filter_map(|k| current_map.get(k).cloned())
-        .collect();
-
-    let resolved: Vec<CveDeltaEntry> = base_keys
-        .difference(&current_keys)
-        .filter_map(|k| base_map.get(k).cloned())
-        .collect();
+    let new = entries_absent_from(current_map, &finding_keys(&base_vulns));
+    let resolved = entries_absent_from(base_map, &finding_keys(&current_vulns));
 
     Ok(CveDeltaView { new, resolved })
 }
 
+/// Identity of a finding: `(package_name, version, cve_id)`.
+type FindingKey = (String, String, String);
+
+fn finding_key(pkg_vulns: &PackageVulnerabilities, vuln: &Vulnerability) -> FindingKey {
+    (
+        pkg_vulns.package_name().to_string(),
+        pkg_vulns.current_version().to_string(),
+        vuln.id().to_string(),
+    )
+}
+
+/// Keys of every finding, regardless of threshold.
+fn finding_keys(pkg_vulns: &[PackageVulnerabilities]) -> HashSet<FindingKey> {
+    pkg_vulns
+        .iter()
+        .flat_map(|pv| pv.vulnerabilities().iter().map(|v| finding_key(pv, v)))
+        .collect()
+}
+
+/// Entries whose key is not in `other_side`.
+fn entries_absent_from(
+    entries: HashMap<FindingKey, CveDeltaEntry>,
+    other_side: &HashSet<FindingKey>,
+) -> Vec<CveDeltaEntry> {
+    entries
+        .into_iter()
+        .filter(|(key, _)| !other_side.contains(key))
+        .map(|(_, entry)| entry)
+        .collect()
+}
+
 /// Converts a flat list of `PackageVulnerabilities` into a map keyed by
-/// `(package_name, version, cve_id)`, filtered by `threshold`.
+/// [`FindingKey`], filtered by `threshold`.
 ///
 /// Filtering happens here, at the `Vulnerability` level, because `CveDeltaEntry`
 /// does not store the raw CVSS score — filtering after entry construction would
@@ -158,18 +182,14 @@ async fn compute_cve_delta<VR: VulnerabilityRepository + Clone>(
 fn flatten_to_entries(
     pkg_vulns: &[PackageVulnerabilities],
     threshold: &ThresholdConfig,
-) -> HashMap<(String, String, String), CveDeltaEntry> {
+) -> HashMap<FindingKey, CveDeltaEntry> {
     let mut map = HashMap::new();
     for pv in pkg_vulns {
         for vuln in pv.vulnerabilities() {
             if !threshold.is_above_threshold(vuln) {
                 continue;
             }
-            let key = (
-                pv.package_name().to_string(),
-                pv.current_version().to_string(),
-                vuln.id().to_string(),
-            );
+            let key = finding_key(pv, vuln);
             let entry = CveDeltaEntry::new(
                 pv.package_name().to_string(),
                 pv.current_version().to_string(),
@@ -192,7 +212,7 @@ mod tests {
         GroupRoots, LockfileParseResult, PackageSourceMap,
     };
     use crate::sbom_generation::domain::dependency_diff::ChangeType;
-    use crate::sbom_generation::domain::vulnerability::{Severity, Vulnerability};
+    use crate::sbom_generation::domain::vulnerability::Severity;
     use crate::sbom_generation::domain::Package;
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
@@ -644,5 +664,53 @@ mod tests {
         assert!(delta.new.is_empty());
         assert_eq!(delta.resolved.len(), 1);
         assert_eq!(delta.resolved[0].cve_id, "CVE-2023-HIGH");
+    }
+
+    /// Runs a `--severity-threshold high` diff of an unchanged `requests 2.31.0`
+    /// with the given findings on each side.
+    async fn delta_for_findings(
+        base: Vec<Vulnerability>,
+        current: Vec<Vulnerability>,
+    ) -> CveDeltaView {
+        let repo = PairedMockVulnerabilityRepository::new(
+            vec![make_pkg_vulns("requests", "2.31.0", base)],
+            vec![make_pkg_vulns("requests", "2.31.0", current)],
+        );
+        let packages = vec![pkg("requests", "2.31.0")];
+        make_use_case_with_vuln_repo(packages.clone(), packages, repo)
+            .execute(git_ref_request_with_severity("main", Severity::High))
+            .await
+            .unwrap()
+            .cve_delta
+            .unwrap()
+    }
+
+    fn without_details(id: &str) -> Vulnerability {
+        Vulnerability::without_details(id.to_string()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_cve_delta_unevaluated_on_one_side_only_is_unchanged() {
+        let low = || make_vuln("CVE-2024-0001", Severity::Low);
+
+        let delta = delta_for_findings(vec![low()], vec![without_details("CVE-2024-0001")]).await;
+        assert!(delta.new.is_empty());
+
+        let delta = delta_for_findings(vec![without_details("CVE-2024-0001")], vec![low()]).await;
+        assert!(delta.resolved.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_cve_delta_new_unevaluated_finding_is_reported() {
+        let delta = delta_for_findings(
+            vec![],
+            vec![
+                without_details("CVE-2024-0001"),
+                without_details("MAL-2024-0001"),
+            ],
+        )
+        .await;
+        assert_eq!(delta.new.len(), 2);
+        assert_eq!(delta.unevaluated_new_count(), 1);
     }
 }

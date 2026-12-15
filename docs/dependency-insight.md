@@ -226,7 +226,7 @@ uv-sbom --diff main --no-check-cve
 
 JSON output includes a top-level `cve_delta` key with `new` and `resolved` arrays. The key is omitted entirely when `--no-check-cve` is passed.
 
-**Severity and CVSS filtering:** `--severity-threshold` and `--cvss-threshold` apply to the CVE delta. Only entries at or above the threshold appear in the tables. The process exits with code `1` when new CVEs above the configured threshold are introduced.
+**Severity and CVSS filtering:** `--severity-threshold` and `--cvss-threshold` apply to the CVE delta. Only entries at or above the threshold, and entries with severity `UNKNOWN`, appear in the tables. The process exits with code `1` when new CVEs above the configured threshold are introduced, or with code `3` when the only new CVEs are ones whose details could not be fetched (see [Incomplete Vulnerability Checks](security-checks.md#incomplete-vulnerability-checks)).
 
 ```bash
 # Show only HIGH and above CVE delta entries

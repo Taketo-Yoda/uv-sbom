@@ -703,6 +703,24 @@ mod tests {
     }
 
     #[test]
+    fn test_format_vulnerability_without_details_has_unknown_severity() {
+        let mut model = create_test_read_model();
+        let mut unevaluated = malicious_vulnerability();
+        unevaluated.id = "CVE-2024-9999".to_string();
+        unevaluated.is_malicious = false;
+        unevaluated.severity = SeverityView::Unknown;
+        model.vulnerabilities = Some(report_with(vec![unevaluated]));
+
+        let json = CycloneDxFormatter::new().format(&model).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(
+            parsed["vulnerabilities"][0]["ratings"][0]["severity"],
+            "UNKNOWN"
+        );
+    }
+
+    #[test]
     fn test_format_non_malicious_vulnerability_has_no_advisory_type_property() {
         let mut model = create_test_read_model();
         let mut regular = malicious_vulnerability();
