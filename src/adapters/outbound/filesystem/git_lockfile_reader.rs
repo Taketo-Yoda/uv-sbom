@@ -32,12 +32,12 @@ impl DiffLockfileReader for GitLockfileReader {
                     .current_dir(project_path);
                 sanitize_command_env(&mut cmd);
                 let output = cmd.output().map_err(|e| SbomError::FileReadError {
-                        path: project_path.join("uv.lock"),
-                        details: format!(
-                            "Failed to invoke git: {}. Ensure `git` is installed and on PATH.",
-                            e
-                        ),
-                    })?;
+                    path: project_path.join("uv.lock"),
+                    details: format!(
+                        "Failed to invoke git: {}. Ensure `git` is installed and on PATH.",
+                        e
+                    ),
+                })?;
 
                 if !output.status.success() {
                     let stderr = String::from_utf8_lossy(&output.stderr);

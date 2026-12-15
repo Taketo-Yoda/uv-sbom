@@ -3,13 +3,13 @@ use crate::application::dto::SbomRequest;
 use crate::application::read_models::non_pypi_package::{
     NonPyPiPackageView, NonPyPiPackagesReport,
 };
-use crate::shared::security::redact_url_credentials;
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
     ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
     YankedStatusRepository,
 };
 use crate::sbom_generation::domain::{DependencyGraph, Package, UvLockSimulator};
+use crate::shared::security::redact_url_credentials;
 use crate::shared::Result;
 
 impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>

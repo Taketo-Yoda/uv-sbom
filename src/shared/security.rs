@@ -362,8 +362,7 @@ pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
     }
 
     // Filesystem check: if both paths exist, canonicalize to catch symlinks
-    if let (Ok(canonical_root), Ok(canonical_child)) = (root.canonicalize(), child.canonicalize())
-    {
+    if let (Ok(canonical_root), Ok(canonical_child)) = (root.canonicalize(), child.canonicalize()) {
         if !canonical_child.starts_with(&canonical_root) {
             anyhow::bail!(
                 "Security: resolved path {} is outside the allowed root {}",

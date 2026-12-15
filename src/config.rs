@@ -99,11 +99,7 @@ pub enum ConfigError {
     /// `load_config_from_path` found a config file larger than the allowed
     /// maximum size.
     #[error("Config file too large: {path} ({size} bytes exceeds {max} byte limit)")]
-    FileTooLarge {
-        path: PathBuf,
-        size: u64,
-        max: u64,
-    },
+    FileTooLarge { path: PathBuf, size: u64, max: u64 },
 }
 
 /// Template content for `uv-sbom.config.yml`.

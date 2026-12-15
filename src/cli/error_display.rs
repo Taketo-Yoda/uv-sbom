@@ -46,12 +46,17 @@ pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
         ConfigError::InvalidLang { value } => {
             Messages::format(msgs.error_config_invalid_lang, &[value])
         }
-        ConfigError::InvalidCvssThreshold { value } => {
-            Messages::format(msgs.error_config_invalid_cvss_threshold, &[&value.to_string()])
-        }
+        ConfigError::InvalidCvssThreshold { value } => Messages::format(
+            msgs.error_config_invalid_cvss_threshold,
+            &[&value.to_string()],
+        ),
         ConfigError::FileTooLarge { path, size, max } => Messages::format(
             msgs.error_config_file_too_large,
-            &[&path.display().to_string(), &size.to_string(), &max.to_string()],
+            &[
+                &path.display().to_string(),
+                &size.to_string(),
+                &max.to_string(),
+            ],
         ),
     }
 }

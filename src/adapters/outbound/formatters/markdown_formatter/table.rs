@@ -205,10 +205,7 @@ mod tests {
 
     #[test]
     fn test_escape_backtick() {
-        assert_eq!(
-            escape_markdown_table_cell("code `here`"),
-            "code \\`here\\`"
-        );
+        assert_eq!(escape_markdown_table_cell("code `here`"), "code \\`here\\`");
     }
 
     #[test]
