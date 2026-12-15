@@ -775,6 +775,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<()> {
     let mut member_findings: Vec<MemberFindings> = Vec::new();
 
     for member in &members {
+        if shared::security::validate_path_containment(&workspace_root, &member.absolute_path)
+            .is_err()
+        {
+            continue;
+        }
+
         eprintln!(
             "{}",
             Messages::format(msgs.workspace_processing_member, &[&member.name])

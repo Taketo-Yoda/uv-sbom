@@ -339,6 +339,43 @@ pub fn validate_package_name(name: &str, max_len: usize) -> Result<()> {
     Ok(())
 }
 
+/// Validates that `child` is contained within `root`.
+///
+/// First performs a lexical check: the joined path must not contain `..`
+/// components that escape the root. Then, if both paths exist on disk,
+/// canonicalizes them and verifies containment (catching symlink escapes).
+/// Returns `Ok(())` on success, or an error if the path escapes.
+pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
+    // Lexical check: normalize and reject `..` that escapes
+    let stripped = child.strip_prefix(root).ok();
+    let lexically_safe = stripped.is_some_and(|rel| {
+        rel.components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    });
+
+    if !lexically_safe {
+        anyhow::bail!(
+            "Security: path {} is outside the allowed root {}",
+            child.display(),
+            root.display()
+        );
+    }
+
+    // Filesystem check: if both paths exist, canonicalize to catch symlinks
+    if let (Ok(canonical_root), Ok(canonical_child)) = (root.canonicalize(), child.canonicalize())
+    {
+        if !canonical_child.starts_with(&canonical_root) {
+            anyhow::bail!(
+                "Security: resolved path {} is outside the allowed root {}",
+                child.display(),
+                root.display()
+            );
+        }
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -542,6 +579,47 @@ mod tests {
                 envs.iter().any(|(k, _)| k == &"PATH"),
                 "PATH should be preserved"
             );
+        }
+    }
+
+    #[test]
+    fn test_validate_path_containment_accepts_child() {
+        let dir = TempDir::new().unwrap();
+        let child = dir.path().join("sub");
+        fs::create_dir(&child).unwrap();
+        assert!(validate_path_containment(dir.path(), &child).is_ok());
+    }
+
+    #[test]
+    fn test_validate_path_containment_accepts_nonexistent_child() {
+        let dir = TempDir::new().unwrap();
+        let child = dir.path().join("packages/alpha");
+        assert!(validate_path_containment(dir.path(), &child).is_ok());
+    }
+
+    #[test]
+    fn test_validate_path_containment_rejects_traversal() {
+        let root = Path::new("/workspace");
+        let evil = root.join("../../tmp/evil");
+        assert!(validate_path_containment(root, &evil).is_err());
+    }
+
+    #[test]
+    fn test_validate_path_containment_rejects_absolute_outside() {
+        let root = Path::new("/workspace");
+        let outside = Path::new("/tmp/evil");
+        assert!(validate_path_containment(root, outside).is_err());
+    }
+
+    #[test]
+    fn test_validate_path_containment_rejects_symlink_escape() {
+        let dir = TempDir::new().unwrap();
+        let target = TempDir::new().unwrap();
+        let link = dir.path().join("escape");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target.path(), &link).unwrap();
+            assert!(validate_path_containment(dir.path(), &link).is_err());
         }
     }
 }
