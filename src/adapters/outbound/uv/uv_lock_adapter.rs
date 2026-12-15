@@ -15,7 +15,9 @@ use crate::sbom_generation::domain::package::normalize_name;
 use crate::sbom_generation::domain::{
     SimulationResult, TargetedSimulationOutcome, UvLockSimulator,
 };
-use crate::shared::security::{read_file_with_security, MAX_FILE_SIZE};
+use crate::shared::security::{
+    read_file_with_security, sanitize_async_command_env, validate_package_name, MAX_FILE_SIZE,
+};
 
 /// Program name used to invoke the `uv` CLI (resolved via PATH).
 const UV_PROGRAM: &str = "uv";
@@ -66,9 +68,10 @@ impl UvLockAdapter {
 
     /// Returns whether `<program> --version` runs and exits successfully.
     async fn uv_available(program: &OsStr) -> bool {
-        tokio::process::Command::new(program)
-            .arg("--version")
-            .output()
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.arg("--version");
+        sanitize_async_command_env(&mut cmd);
+        cmd.output()
             .await
             .map(|o| o.status.success())
             .unwrap_or(false)
@@ -196,32 +199,27 @@ impl UvLockAdapter {
     /// timeout. Used by `simulate_with_constraints` after modifying the sandbox
     /// `pyproject.toml` with constraint-dependencies.
     async fn run_uv_lock(program: &OsStr, dir: &Path) -> Result<Output> {
-        timeout(
-            Duration::from_secs(60),
-            tokio::process::Command::new(program)
-                .arg("lock")
-                .current_dir(dir)
-                .output(),
-        )
-        .await
-        .map_err(|_| anyhow!("uv lock command timed out after 60 seconds"))?
-        .map_err(|e| anyhow!("Failed to run uv lock: {}", e))
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.arg("lock").current_dir(dir);
+        sanitize_async_command_env(&mut cmd);
+        timeout(Duration::from_secs(60), cmd.output())
+            .await
+            .map_err(|_| anyhow!("uv lock command timed out after 60 seconds"))?
+            .map_err(|e| anyhow!("Failed to run uv lock: {}", e))
     }
 
     /// Runs `<program> lock --upgrade-package <upgrade_arg>` in `dir` with a
     /// 60-second timeout. `upgrade_arg` is passed as a single process argument;
     /// no shell is involved.
     async fn run_uv_lock_upgrade(program: &OsStr, dir: &Path, upgrade_arg: &str) -> Result<Output> {
-        timeout(
-            Duration::from_secs(60),
-            tokio::process::Command::new(program)
-                .args(["lock", "--upgrade-package", upgrade_arg])
-                .current_dir(dir)
-                .output(),
-        )
-        .await
-        .map_err(|_| anyhow!("uv lock command timed out after 60 seconds"))?
-        .map_err(|e| anyhow!("Failed to run uv lock: {}", e))
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.args(["lock", "--upgrade-package", upgrade_arg])
+            .current_dir(dir);
+        sanitize_async_command_env(&mut cmd);
+        timeout(Duration::from_secs(60), cmd.output())
+            .await
+            .map_err(|_| anyhow!("uv lock command timed out after 60 seconds"))?
+            .map_err(|e| anyhow!("Failed to run uv lock: {}", e))
     }
 
     /// Rejects package names and versions that are not safe to hand to `uv`.
@@ -459,6 +457,8 @@ impl UvLockSimulator for UvLockAdapter {
         package_name: &str,
         project_path: &Path,
     ) -> Result<SimulationResult> {
+        validate_package_name(package_name, MAX_PACKAGE_NAME_LEN)?;
+
         let program = OsStr::new(UV_PROGRAM);
 
         // 1. Verify uv is available in PATH
