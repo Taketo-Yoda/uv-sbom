@@ -76,6 +76,8 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_invalid_format: "Invalid config: format must be one of: json, markdown. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
     error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
+    error_config_invalid_cvss_threshold: "Invalid config: cvss_threshold must be between 0.0 and 10.0. Got: {}",
+    error_config_file_too_large: "Config file too large: {} ({} bytes exceeds {} byte limit)",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 Loading uv.lock file from: {}",

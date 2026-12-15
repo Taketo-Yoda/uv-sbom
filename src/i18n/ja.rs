@@ -76,6 +76,8 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_config_invalid_format: "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_severity_threshold: "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_lang: "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"{}\"",
+    error_config_invalid_cvss_threshold: "設定が不正です: cvss_threshold は 0.0 から 10.0 の範囲内である必要があります。指定値: {}",
+    error_config_file_too_large: "設定ファイルが大きすぎます: {} ({}バイトが上限の{}バイトを超過)",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 uv.lockファイルを読み込み中: {}",

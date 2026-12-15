@@ -90,6 +90,20 @@ pub enum ConfigError {
     /// would reject (accepted: `en`, `ja`).
     #[error("Invalid config: lang must be one of: en, ja. Got: \"{value}\"")]
     InvalidLang { value: String },
+
+    /// `validate_config` found a `cvss_threshold` value outside the valid
+    /// CVSS range (0.0–10.0).
+    #[error("Invalid config: cvss_threshold must be between 0.0 and 10.0. Got: {value}")]
+    InvalidCvssThreshold { value: f64 },
+
+    /// `load_config_from_path` found a config file larger than the allowed
+    /// maximum size.
+    #[error("Config file too large: {path} ({size} bytes exceeds {max} byte limit)")]
+    FileTooLarge {
+        path: PathBuf,
+        size: u64,
+        max: u64,
+    },
 }
 
 /// Template content for `uv-sbom.config.yml`.
@@ -251,7 +265,24 @@ impl IgnoreCve {
 /// warned about here: this function has no `Locale`, so emitting a localized,
 /// user-facing warning is the caller's responsibility (see
 /// `cli::config_resolver::loader::load_config`).
+/// Maximum config file size (1 MiB). Config files should be small; this limit
+/// defends against resource exhaustion from accidentally or maliciously large
+/// files (e.g., YAML billion-laughs anchors).
+const MAX_CONFIG_SIZE: u64 = 1024 * 1024;
+
 pub fn load_config_from_path(path: &Path) -> Result<ConfigFile, ConfigError> {
+    let metadata = std::fs::metadata(path).map_err(|source| ConfigError::ReadFailed {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    if metadata.len() > MAX_CONFIG_SIZE {
+        return Err(ConfigError::FileTooLarge {
+            path: path.to_path_buf(),
+            size: metadata.len(),
+            max: MAX_CONFIG_SIZE,
+        });
+    }
+
     let content = std::fs::read_to_string(path).map_err(|source| ConfigError::ReadFailed {
         path: path.to_path_buf(),
         source,
@@ -303,6 +334,12 @@ fn validate_config(config: &ConfigFile) -> Result<(), ConfigError> {
                     value: unknown.clone(),
                 });
             }
+        }
+    }
+
+    if let Some(threshold) = config.cvss_threshold {
+        if !(0.0..=10.0).contains(&threshold) {
+            return Err(ConfigError::InvalidCvssThreshold { value: threshold });
         }
     }
 
@@ -585,5 +622,33 @@ exclude_groups:
             err.to_string(),
             "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"HIHG\""
         );
+    }
+
+    #[test]
+    fn test_cvss_threshold_validation_rejects_out_of_range() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        fs::write(&config_path, "cvss_threshold: 999.0\n").unwrap();
+        let err = load_config_from_path(&config_path).unwrap_err();
+        assert!(matches!(err, ConfigError::InvalidCvssThreshold { value } if value == 999.0));
+    }
+
+    #[test]
+    fn test_cvss_threshold_validation_accepts_valid_range() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        fs::write(&config_path, "cvss_threshold: 7.5\n").unwrap();
+        let config = load_config_from_path(&config_path).unwrap();
+        assert_eq!(config.cvss_threshold, Some(7.5));
+    }
+
+    #[test]
+    fn test_config_file_size_limit() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        let big_content = "a: ".to_string() + &"x".repeat(2 * 1024 * 1024);
+        fs::write(&config_path, big_content).unwrap();
+        let err = load_config_from_path(&config_path).unwrap_err();
+        assert!(matches!(err, ConfigError::FileTooLarge { .. }));
     }
 }

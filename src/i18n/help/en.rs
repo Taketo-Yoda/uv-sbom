@@ -22,6 +22,7 @@ pub(super) static EN_HELP_MESSAGES: HelpMessages = HelpMessages {
     suggest_fix: "Suggest upgrade paths for vulnerable transitive dependencies",
     verify_links: "Verify PyPI links exist before generating hyperlinks (requires network access, Markdown format only)",
     config: "Explicit config file path (overrides auto-discovery)",
+    no_config: "Disable config file auto-discovery (use only CLI flags)",
     ignore_cve: "CVE IDs to ignore (can be specified multiple times)",
     check_license: "Check license compliance against a policy (Markdown format only)",
     check_abandoned: "Check for abandoned/unmaintained packages (no upstream release within threshold days)",
