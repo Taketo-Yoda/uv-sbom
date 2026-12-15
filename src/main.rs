@@ -32,6 +32,7 @@ use application::use_cases::{
 use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use cli::error_display::{render_config_error, render_error_chain};
 use cli::exclude_groups::resolve_exclude_groups;
+use cli::exit_code::scan_exit_code;
 use cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
 use cli::locale::detect_locale;
 use cli::runner::{
@@ -378,7 +379,9 @@ async fn render_and_present(
     format: OutputFormat,
     verify_links: bool,
     locale: Locale,
-) -> Result<bool> {
+) -> Result<ExitCode> {
+    let unevaluated_count = response.unevaluated_vulnerability_count();
+
     // Extract applied_group_filter before moving other response fields
     let applied_group_filter = response.applied_group_filter;
 
@@ -447,7 +450,21 @@ async fn render_and_present(
         || has_abandoned
         || has_yanked;
 
-    Ok(has_issues)
+    Ok(scan_exit_code(has_issues, unevaluated_count))
+}
+
+/// Warns on stderr that the vulnerability check is incomplete, if any finding
+/// could not be evaluated (#1278).
+fn warn_if_unevaluated(unevaluated_count: usize, msgs: &Messages) {
+    if unevaluated_count > 0 {
+        eprintln!(
+            "{}",
+            Messages::format(
+                msgs.warn_vulns_unevaluated,
+                &[&unevaluated_count.to_string()],
+            )
+        );
+    }
 }
 
 #[tokio::main]
@@ -504,7 +521,7 @@ async fn main() {
             }
         }
         match run_workspace(args, workspace_root).await {
-            Ok(()) => process::exit(ExitCode::Success.as_i32()),
+            Ok(exit_code) => process::exit(exit_code.as_i32()),
             Err(e) => {
                 print_error_chain(&e, msgs);
                 process::exit(ExitCode::ApplicationError.as_i32());
@@ -540,12 +557,7 @@ async fn main() {
     if let Some(ref diff_arg) = args.diff {
         let source = determine_diff_source(diff_arg);
         match run_diff(args, source).await {
-            Ok(has_vulnerabilities) => {
-                if has_vulnerabilities {
-                    process::exit(ExitCode::VulnerabilitiesDetected.as_i32());
-                }
-                process::exit(ExitCode::Success.as_i32());
-            }
+            Ok(exit_code) => process::exit(exit_code.as_i32()),
             Err(e) => {
                 print_error_chain(&e, msgs);
                 process::exit(ExitCode::ApplicationError.as_i32());
@@ -566,12 +578,7 @@ async fn main() {
 
     // Run the main application logic
     match run(args).await {
-        Ok(has_vulnerabilities) => {
-            if has_vulnerabilities {
-                process::exit(ExitCode::VulnerabilitiesDetected.as_i32());
-            }
-            process::exit(ExitCode::Success.as_i32());
-        }
+        Ok(exit_code) => process::exit(exit_code.as_i32()),
         Err(e) => {
             print_error_chain(&e, msgs);
             process::exit(ExitCode::ApplicationError.as_i32());
@@ -581,10 +588,9 @@ async fn main() {
 
 /// Runs the main application logic.
 ///
-/// Returns `Ok(true)` if vulnerabilities were detected above threshold,
-/// `Ok(false)` if no vulnerabilities (or all below threshold),
-/// or `Err` for application errors.
-async fn run(args: Args) -> Result<bool> {
+/// Returns the exit code decided by the findings (see `scan_exit_code`), or
+/// `Err` for application errors.
+async fn run(args: Args) -> Result<ExitCode> {
     // Display startup banner
     display_banner();
 
@@ -700,7 +706,7 @@ async fn run(args: Args) -> Result<bool> {
 
     // Skip output generation for dry-run mode
     if args.dry_run {
-        return Ok(false);
+        return Ok(ExitCode::Success);
     }
 
     // Display progress message
@@ -716,7 +722,9 @@ async fn run(args: Args) -> Result<bool> {
 
     let verify_links = args.verify_links && merged.format == OutputFormat::Markdown;
 
-    render_and_present(
+    let unevaluated_count = response.unevaluated_vulnerability_count();
+
+    let exit_code = render_and_present(
         response,
         project_component_info,
         presenter_type,
@@ -724,7 +732,10 @@ async fn run(args: Args) -> Result<bool> {
         verify_links,
         locale,
     )
-    .await
+    .await?;
+    warn_if_unevaluated(unevaluated_count, msgs);
+
+    Ok(exit_code)
 }
 
 /// Runs workspace mode: generates one SBOM per workspace member.
@@ -734,7 +745,10 @@ async fn run(args: Args) -> Result<bool> {
 /// output to `{member_path}/sbom.{ext}`. Prints a summary table when done,
 /// then a warning naming the virtual root's dependency groups that no member
 /// SBOM covers, if any (#1009).
-async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<()> {
+///
+/// Findings do not affect the returned exit code (#1277), but an incomplete
+/// vulnerability check does, as a failed OSV batch query already did (#1278).
+async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> {
     display_banner();
 
     let early_locale = args.lang.unwrap_or(Locale::En);
@@ -808,7 +822,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<()> {
         let output_path = member.absolute_path.join(format!("sbom.{}", format_ext));
         let presenter_type = PresenterType::File(output_path.clone());
 
-        let _has_issues =
+        let _member_exit_code =
             render_and_present(response, None, presenter_type, merged.format, false, locale)
                 .await?;
 
@@ -844,7 +858,13 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<()> {
         eprintln!("\n{}", warning);
     }
 
-    Ok(())
+    let unevaluated_count = member_findings
+        .iter()
+        .map(|f| f.unevaluated_cve_count)
+        .sum();
+    warn_if_unevaluated(unevaluated_count, msgs);
+
+    Ok(scan_exit_code(false, unevaluated_count))
 }
 
 /// Validates the workspace root, reads `[manifest].members` from its uv.lock,
@@ -952,9 +972,9 @@ async fn run_workspace_incident(
 
 /// Runs --diff mode: compares the current uv.lock against a base source.
 ///
-/// Returns `Ok(true)` if vulnerabilities were detected in new/updated packages
-/// and CVE checking is enabled, `Ok(false)` otherwise.
-async fn run_diff(args: Args, source: DiffSource) -> Result<bool> {
+/// Returns the exit code decided by the newly introduced vulnerabilities (see
+/// `scan_exit_code`); without CVE checking it is always success.
+async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     display_banner();
 
     let early_locale = args.lang.unwrap_or(Locale::En);
@@ -1006,7 +1026,14 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<bool> {
     let presenter = PresenterFactory::create(presenter_type_for(args.output), locale);
     presenter.present(&formatted)?;
 
-    Ok(check_cve && cve_delta.is_some_and(|d| !d.new.is_empty()))
+    let new_count = cve_delta.map_or(0, |d| d.new.len());
+    let unevaluated_count = cve_delta.map_or(0, |d| d.unevaluated_new_count());
+    warn_if_unevaluated(unevaluated_count, msgs);
+
+    Ok(scan_exit_code(
+        new_count > unevaluated_count,
+        unevaluated_count,
+    ))
 }
 
 /// Runs --incident mode: evaluates one advisory against the project, or a

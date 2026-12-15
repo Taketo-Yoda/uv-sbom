@@ -15,7 +15,8 @@ pub enum ExitCode {
     VulnerabilitiesDetected = 1,
     /// Invalid command-line arguments (clap parsing errors)
     InvalidArguments = 2,
-    /// Application error (API error, network error, file I/O error, etc.)
+    /// Application error (API error, network error, file I/O error, etc.), or a
+    /// scan left incomplete because vulnerability details could not be fetched
     ApplicationError = 3,
     /// Incident mode only (`--incident`): the project is affected and no released
     /// fix exists (the fix is not yet on PyPI, or the advisory names none)

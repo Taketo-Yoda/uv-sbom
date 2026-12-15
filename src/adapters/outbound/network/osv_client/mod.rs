@@ -27,11 +27,13 @@ use std::time::Duration;
 /// - Implements rate limiting (10 req/sec) using tokio::time::sleep
 /// - Implements timeout (30 seconds)
 /// - Does not retry failed requests (fail fast for CVE checks)
+/// - Never drops a vulnerability reported by the batch query: if its details
+///   cannot be obtained, it is returned without them (#1278)
 #[derive(Clone)]
 pub struct OsvClient {
     client: Client,
     base_url: String,
-    /// Locale for localizing the per-vulnerability detail-fetch soft-fail warning
+    /// Locale for localizing the per-vulnerability detail-fetch failure warning
     /// (see `fetch_vulnerabilities_with_progress`). Held directly on the adapter
     /// rather than threaded through an application-layer error-return channel,
     /// matching the precedent in `FileSystemWriter`
@@ -327,12 +329,12 @@ impl VulnerabilityRepository for OsvClient {
                 progress_callback(processed_vulns, total_vulns);
 
                 // Fetch detailed vulnerability information (async)
-                match self.fetch_vulnerability_details(&osv_vuln.id).await {
-                    Ok(detailed_vuln) => {
-                        if let Ok(vuln) = self.convert_to_vulnerability(&detailed_vuln, &package) {
-                            vulnerabilities.push(vuln);
-                        }
-                    }
+                let evaluated = self
+                    .fetch_vulnerability_details(&osv_vuln.id)
+                    .await
+                    .and_then(|detailed| self.convert_to_vulnerability(&detailed, &package));
+                match evaluated {
+                    Ok(vuln) => vulnerabilities.push(vuln),
                     Err(e) => {
                         let msgs = Messages::for_locale(self.locale);
                         eprintln!(
@@ -342,6 +344,9 @@ impl VulnerabilityRepository for OsvClient {
                                 &[&osv_vuln.id, &e.to_string()]
                             )
                         );
+                        // The batch query already said it applies, so keep it
+                        // under the batch ID instead of failing open.
+                        vulnerabilities.push(Vulnerability::without_details(osv_vuln.id.clone())?);
                     }
                 }
 
@@ -349,13 +354,11 @@ impl VulnerabilityRepository for OsvClient {
                 tokio::time::sleep(Duration::from_millis(Self::RATE_LIMIT_MS)).await;
             }
 
-            if !vulnerabilities.is_empty() {
-                all_results.push(PackageVulnerabilities::new(
-                    package.name().to_string(),
-                    package.version().to_string(),
-                    vulnerabilities,
-                ));
-            }
+            all_results.push(PackageVulnerabilities::new(
+                package.name().to_string(),
+                package.version().to_string(),
+                vulnerabilities,
+            ));
         }
 
         Ok(all_results)
@@ -402,34 +405,102 @@ mod tests {
         Package::new("requests".to_string(), "2.31.0".to_string()).unwrap()
     }
 
-    /// Mounts a batch-query response reporting exactly one vulnerability id
-    /// (`CVE-2024-0001`) for the single queried package.
-    async fn mount_batch_with_one_vuln(mock_server: &MockServer) {
+    /// Mounts a batch-query response reporting `vuln_ids` for the single
+    /// queried package.
+    async fn mount_batch(mock_server: &MockServer, vuln_ids: &[&str]) {
+        let vulns: Vec<_> = vuln_ids
+            .iter()
+            .map(|id| serde_json::json!({ "id": id }))
+            .collect();
         Mock::given(method("POST"))
             .and(path("/v1/querybatch"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "results": [
-                    { "vulns": [ { "id": "CVE-2024-0001" } ] }
-                ]
-            })))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "results": [ { "vulns": vulns } ] })),
+            )
             .mount(mock_server)
             .await;
     }
 
-    #[tokio::test]
-    async fn test_fetch_vulnerabilities_detail_fetch_failure_is_soft_failed() {
-        // Regression test for the #825 fix: when the per-vulnerability detail
-        // fetch fails, the package is soft-failed (excluded from results, no
-        // panic/error propagation) rather than aborting the whole check. The
-        // exact localized warning text is covered by src/i18n/'s
-        // `test_warn_vuln_detail_fetch_failed_{en,ja}_format` tests; capturing
-        // real stderr output in-process is unreliable, so this test instead
-        // exercises the actual soft-fail code path end-to-end.
+    /// Runs a check where the batch query reports `vuln_id` and the detail
+    /// request answers with `detail`, and returns the single finding.
+    ///
+    /// The localized warning text is covered by the `src/i18n/` tests, because
+    /// capturing stderr in-process is unreliable.
+    async fn fetch_single_finding(
+        vuln_id: &str,
+        detail: ResponseTemplate,
+        locale: Locale,
+    ) -> Vulnerability {
         let mock_server = MockServer::start().await;
-        mount_batch_with_one_vuln(&mock_server).await;
+        mount_batch(&mock_server, &[vuln_id]).await;
+        Mock::given(method("GET"))
+            .and(path(format!("/v1/vulns/{vuln_id}")))
+            .respond_with(detail)
+            .mount(&mock_server)
+            .await;
+
+        let client = OsvClient::new_with_base_url(mock_server.uri(), locale).unwrap();
+        let result = client
+            .fetch_vulnerabilities(vec![test_package()])
+            .await
+            .unwrap();
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].package_name(), "requests");
+        assert_eq!(result[0].vulnerabilities().len(), 1);
+        result[0].vulnerabilities()[0].clone()
+    }
+
+    #[tokio::test]
+    async fn test_fetch_vulnerabilities_detail_fetch_failure_is_kept_as_unevaluated() {
+        // Regression test for #1278: these findings used to be dropped, so a
+        // scan could exit 0 although the batch query had reported them.
+        for detail in [
+            ResponseTemplate::new(500),
+            ResponseTemplate::new(404),
+            ResponseTemplate::new(200).set_body_string("not json"),
+        ] {
+            for locale in [Locale::En, Locale::Ja] {
+                let vuln = fetch_single_finding("CVE-2024-0001", detail.clone(), locale).await;
+                assert_eq!(vuln.id(), "CVE-2024-0001");
+                assert!(vuln.is_unevaluated());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_fetch_vulnerabilities_conversion_failure_is_kept_under_batch_id() {
+        // An empty ID in the detail record makes the domain conversion fail.
+        let detail = ResponseTemplate::new(200).set_body_json(serde_json::json!({ "id": "" }));
+        let vuln = fetch_single_finding("CVE-2024-0001", detail, Locale::En).await;
+        assert_eq!(vuln.id(), "CVE-2024-0001");
+        assert!(vuln.is_unevaluated());
+    }
+
+    #[tokio::test]
+    async fn test_fetch_vulnerabilities_malicious_detail_failure_is_kept() {
+        let vuln =
+            fetch_single_finding("MAL-2024-0001", ResponseTemplate::new(500), Locale::En).await;
+        assert!(vuln.is_malicious());
+        assert!(!vuln.is_unevaluated());
+    }
+
+    #[tokio::test]
+    async fn test_fetch_vulnerabilities_one_detail_failure_keeps_both_findings() {
+        let mock_server = MockServer::start().await;
+        mount_batch(&mock_server, &["CVE-2024-0001", "CVE-2024-0002"]).await;
         Mock::given(method("GET"))
             .and(path("/v1/vulns/CVE-2024-0001"))
             .respond_with(ResponseTemplate::new(500))
+            .mount(&mock_server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/vulns/CVE-2024-0002"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "id": "CVE-2024-0002" })),
+            )
             .mount(&mock_server)
             .await;
 
@@ -439,40 +510,24 @@ mod tests {
             .await
             .unwrap();
 
-        // The only vulnerability failed to fetch details for, so the package
-        // has no successfully-fetched vulnerabilities and is excluded entirely.
-        assert!(result.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_fetch_vulnerabilities_detail_fetch_failure_ja_locale_soft_fails() {
-        // Same as above, but with Locale::Ja, to prove the failure path
-        // works regardless of which locale the client was constructed with
-        // (the localized string itself is verified in src/i18n/).
-        let mock_server = MockServer::start().await;
-        mount_batch_with_one_vuln(&mock_server).await;
-        Mock::given(method("GET"))
-            .and(path("/v1/vulns/CVE-2024-0001"))
-            .respond_with(ResponseTemplate::new(500))
-            .mount(&mock_server)
-            .await;
-
-        let client = OsvClient::new_with_base_url(mock_server.uri(), Locale::Ja).unwrap();
-        let result = client
-            .fetch_vulnerabilities(vec![test_package()])
-            .await
-            .unwrap();
-
-        assert!(result.is_empty());
+        let unevaluated: Vec<(&str, bool)> = result[0]
+            .vulnerabilities()
+            .iter()
+            .map(|v| (v.id(), v.is_unevaluated()))
+            .collect();
+        assert_eq!(
+            unevaluated,
+            vec![("CVE-2024-0001", true), ("CVE-2024-0002", false)]
+        );
     }
 
     #[tokio::test]
     async fn test_fetch_vulnerabilities_detail_fetch_success_happy_path() {
         // Happy-path coverage for the base_url plumbing introduced alongside
-        // the #825 fix: a broken URL template would fail this test even
+        // the #825 change: a broken URL template would fail this test even
         // though the failure-path tests above would still pass.
         let mock_server = MockServer::start().await;
-        mount_batch_with_one_vuln(&mock_server).await;
+        mount_batch(&mock_server, &["CVE-2024-0001"]).await;
         Mock::given(method("GET"))
             .and(path("/v1/vulns/CVE-2024-0001"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({

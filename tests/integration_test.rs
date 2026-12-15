@@ -627,12 +627,19 @@ async fn execute_with_findings(
     vulnerability_id: &str,
     baseline: Option<uv_sbom::sbom_generation::domain::VulnerabilityBaseline>,
 ) -> SbomResponse {
+    execute_with_vulnerability(unscored_vulnerability(vulnerability_id), baseline).await
+}
+
+async fn execute_with_vulnerability(
+    vulnerability: uv_sbom::sbom_generation::domain::Vulnerability,
+    baseline: Option<uv_sbom::sbom_generation::domain::VulnerabilityBaseline>,
+) -> SbomResponse {
     use uv_sbom::sbom_generation::domain::{PackageVulnerabilities, Severity};
 
     let findings = vec![PackageVulnerabilities::new(
         "evil-pkg".to_string(),
         "1.0.0".to_string(),
-        vec![unscored_vulnerability(vulnerability_id)],
+        vec![vulnerability],
     )];
 
     let use_case: GenerateSbomUseCase<_, _, _, _, MockVulnerabilityRepository, (), ()> =
@@ -672,6 +679,34 @@ async fn test_malicious_advisory_exceeds_severity_threshold() {
         result.above_threshold[0].vulnerabilities()[0].id(),
         "MAL-2024-0001"
     );
+}
+
+/// #1278: a finding whose details could not be fetched stays in the result and
+/// marks it as incomplete, instead of disappearing.
+#[tokio::test]
+async fn test_vulnerability_without_details_is_kept_as_unevaluated() {
+    use uv_sbom::sbom_generation::domain::Vulnerability;
+
+    let vulnerability = Vulnerability::without_details("GHSA-xxxx-yyyy-zzzz".to_string()).unwrap();
+    let response = execute_with_vulnerability(vulnerability, None).await;
+
+    assert!(!response.has_vulnerabilities_above_threshold);
+    let result = response.vulnerability_check_result.unwrap();
+    assert_eq!(result.unevaluated_count(), 1);
+    assert_eq!(
+        result.above_threshold[0].vulnerabilities()[0].id(),
+        "GHSA-xxxx-yyyy-zzzz"
+    );
+}
+
+#[tokio::test]
+async fn test_malicious_advisory_without_details_exceeds_threshold() {
+    use uv_sbom::sbom_generation::domain::Vulnerability;
+
+    let vulnerability = Vulnerability::without_details("MAL-2024-0001".to_string()).unwrap();
+    let response = execute_with_vulnerability(vulnerability, None).await;
+
+    assert!(response.has_vulnerabilities_above_threshold);
 }
 
 #[tokio::test]

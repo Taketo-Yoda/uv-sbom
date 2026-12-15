@@ -4,6 +4,7 @@
 //! which CVEs are newly introduced and which have been resolved.
 
 use super::vulnerability_view::SeverityView;
+use crate::sbom_generation::domain::vulnerability::MALICIOUS_ADVISORY_PREFIX;
 
 /// Container describing the change in CVE exposure between two SBOM snapshots.
 #[derive(Debug, Clone, Default)]
@@ -12,6 +13,23 @@ pub struct CveDeltaView {
     pub new: Vec<CveDeltaEntry>,
     /// Resolved CVEs (present in the baseline, absent from the newer snapshot).
     pub resolved: Vec<CveDeltaEntry>,
+}
+
+impl CveDeltaView {
+    /// Returns the number of new entries that could not be evaluated because
+    /// their details were not available.
+    ///
+    /// Malicious-package advisories are not counted: they are confirmed issues
+    /// even without details.
+    pub fn unevaluated_new_count(&self) -> usize {
+        self.new
+            .iter()
+            .filter(|entry| {
+                entry.severity == Some(SeverityView::Unknown)
+                    && !entry.cve_id.starts_with(MALICIOUS_ADVISORY_PREFIX)
+            })
+            .count()
+    }
 }
 
 /// Single CVE change entry for a specific package/version.
@@ -24,7 +42,8 @@ pub struct CveDeltaEntry {
     /// CVE identifier (e.g., "CVE-2024-1234").
     pub cve_id: String,
     /// Severity level. `None` means the CVE has not yet been scored;
-    /// `Some(SeverityView::None)` means it was explicitly scored as no severity.
+    /// `Some(SeverityView::None)` means it was explicitly scored as no severity;
+    /// `Some(SeverityView::Unknown)` means its details could not be fetched.
     pub severity: Option<SeverityView>,
     /// Short description of the vulnerability.
     pub summary: String,
