@@ -45,6 +45,7 @@ pub struct HelpMessages {
     pub suggest_fix: &'static str,
     pub verify_links: &'static str,
     pub config: &'static str,
+    pub no_config: &'static str,
     pub ignore_cve: &'static str,
     pub check_license: &'static str,
     pub check_abandoned: &'static str,
@@ -110,7 +111,7 @@ mod tests {
 
     /// 33 options + `about` + 2 section headings + 3 built-in flag descriptions
     /// + 2 long-help notes.
-    fn help_fields() -> [(&'static str, &'static str, &'static str); 41] {
+    fn help_fields() -> [(&'static str, &'static str, &'static str); 42] {
         all_help_fields!(
             about,
             usage_heading,
@@ -126,6 +127,7 @@ mod tests {
             suggest_fix,
             verify_links,
             config,
+            no_config,
             ignore_cve,
             check_license,
             check_abandoned,

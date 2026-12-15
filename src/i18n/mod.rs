@@ -124,6 +124,8 @@ pub struct Messages {
     pub error_config_invalid_format: &'static str,
     pub error_config_invalid_severity_threshold: &'static str,
     pub error_config_invalid_lang: &'static str,
+    pub error_config_invalid_cvss_threshold: &'static str,
+    pub error_config_file_too_large: &'static str,
 
     // Progress messages (use case layer)
     pub progress_loading_lockfile: &'static str,
@@ -552,6 +554,16 @@ mod tests {
                 JA_MESSAGES.error_config_invalid_lang,
                 1,
             ),
+            (
+                EN_MESSAGES.error_config_invalid_cvss_threshold,
+                JA_MESSAGES.error_config_invalid_cvss_threshold,
+                1,
+            ),
+            (
+                EN_MESSAGES.error_config_file_too_large,
+                JA_MESSAGES.error_config_file_too_large,
+                3,
+            ),
         ];
         for (en, ja, expected_count) in pairs {
             let en_count = en.matches("{}").count();
@@ -652,6 +664,8 @@ mod tests {
             error_config_invalid_format,
             error_config_invalid_severity_threshold,
             error_config_invalid_lang,
+            error_config_invalid_cvss_threshold,
+            error_config_file_too_large,
             progress_loading_lockfile,
             progress_detected_packages,
             progress_parsing_deps,
