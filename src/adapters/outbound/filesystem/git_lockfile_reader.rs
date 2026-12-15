@@ -2,7 +2,7 @@ use super::lockfile_parser::parse_lockfile_content;
 use crate::ports::outbound::{DiffLockfileReader, DiffSource};
 use crate::sbom_generation::domain::Package;
 use crate::shared::error::SbomError;
-use crate::shared::security::{read_file_with_security, MAX_FILE_SIZE};
+use crate::shared::security::{read_file_with_security, sanitize_command_env, MAX_FILE_SIZE};
 use crate::shared::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,11 +27,11 @@ impl DiffLockfileReader for GitLockfileReader {
             DiffSource::GitRef(ref_name) => {
                 validate_git_ref(ref_name)?;
 
-                let output = Command::new("git")
-                    .args(["show", &format!("{}:./uv.lock", ref_name)])
-                    .current_dir(project_path)
-                    .output()
-                    .map_err(|e| SbomError::FileReadError {
+                let mut cmd = Command::new("git");
+                cmd.args(["show", &format!("{}:./uv.lock", ref_name)])
+                    .current_dir(project_path);
+                sanitize_command_env(&mut cmd);
+                let output = cmd.output().map_err(|e| SbomError::FileReadError {
                         path: project_path.join("uv.lock"),
                         details: format!(
                             "Failed to invoke git: {}. Ensure `git` is installed and on PATH.",

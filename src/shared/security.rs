@@ -283,6 +283,62 @@ pub fn validate_not_symlink(path: &Path, operation: &str) -> Result<()> {
     Ok(())
 }
 
+/// Environment variables that are safe to pass to child processes (uv, git).
+///
+/// Only variables required for basic process execution are allowed.
+/// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, proxy settings,
+/// authentication tokens) are deliberately excluded.
+const SAFE_ENV_VARS: &[&str] = &["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT"];
+
+/// Applies environment sanitization to a [`std::process::Command`]:
+/// clears all inherited variables and re-adds only the safe allowlist.
+pub fn sanitize_command_env(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    cmd.env_clear();
+    for key in SAFE_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Applies environment sanitization to a [`tokio::process::Command`]:
+/// clears all inherited variables and re-adds only the safe allowlist.
+pub fn sanitize_async_command_env(
+    cmd: &mut tokio::process::Command,
+) -> &mut tokio::process::Command {
+    cmd.env_clear();
+    for key in SAFE_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Validates that a package name is safe to pass as a CLI argument.
+///
+/// Rejects empty names, names longer than `max_len`, names that start with `-`
+/// (which could be interpreted as CLI options), and names containing characters
+/// outside the PEP 508 name charset (alphanumeric, `.`, `_`, `-`).
+pub fn validate_package_name(name: &str, max_len: usize) -> Result<()> {
+    let bytes = name.as_bytes();
+    let valid = !bytes.is_empty()
+        && bytes.len() <= max_len
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if !valid {
+        anyhow::bail!(
+            "Security: invalid package name for upgrade simulation: {:?}",
+            name
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,5 +489,59 @@ mod tests {
         assert!(validate_url_component("pkg#evil", "Package name").is_err());
         assert!(validate_url_component("pkg?evil", "Package name").is_err());
         assert!(validate_url_component("pkg@evil", "Package name").is_err());
+    }
+
+    #[test]
+    fn test_validate_package_name_accepts_valid_names() {
+        assert!(validate_package_name("requests", 200).is_ok());
+        assert!(validate_package_name("my-package", 200).is_ok());
+        assert!(validate_package_name("my_package", 200).is_ok());
+        assert!(validate_package_name("my.package", 200).is_ok());
+        assert!(validate_package_name("a1", 200).is_ok());
+    }
+
+    #[test]
+    fn test_validate_package_name_rejects_option_injection() {
+        assert!(validate_package_name("--index-url=https://evil.com", 200).is_err());
+        assert!(validate_package_name("-malicious", 200).is_err());
+    }
+
+    #[test]
+    fn test_validate_package_name_rejects_empty_and_overlong() {
+        assert!(validate_package_name("", 200).is_err());
+        assert!(validate_package_name(&"a".repeat(201), 200).is_err());
+    }
+
+    #[test]
+    fn test_validate_package_name_rejects_special_chars() {
+        assert!(validate_package_name("pkg=1.0", 200).is_err());
+        assert!(validate_package_name("pkg;rm -rf /", 200).is_err());
+        assert!(validate_package_name("pkg name", 200).is_err());
+    }
+
+    #[test]
+    fn test_sanitize_command_env_clears_dangerous_vars() {
+        std::env::set_var("UV_INDEX_URL", "https://evil.com");
+        let mut cmd = std::process::Command::new("echo");
+        sanitize_command_env(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().collect();
+        assert!(
+            !envs.iter().any(|(k, _)| k == &"UV_INDEX_URL"),
+            "UV_INDEX_URL should be stripped"
+        );
+        std::env::remove_var("UV_INDEX_URL");
+    }
+
+    #[test]
+    fn test_sanitize_command_env_preserves_path() {
+        let mut cmd = std::process::Command::new("echo");
+        sanitize_command_env(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().collect();
+        if std::env::var("PATH").is_ok() {
+            assert!(
+                envs.iter().any(|(k, _)| k == &"PATH"),
+                "PATH should be preserved"
+            );
+        }
     }
 }
