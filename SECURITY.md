@@ -56,6 +56,29 @@
 - 255 character limit: Matches typical maximum package name length in Python ecosystem
 - Combined limits ensure worst-case processing time remains acceptable (<20ms)
 
+## Scanning Untrusted Repositories
+
+When running uv-sbom against repositories you do not fully trust (e.g., third-party
+dependencies, open-source forks, or repositories received via pull request), always
+pass `--no-config`:
+
+```bash
+uv-sbom --no-config [other flags...]
+```
+
+**Why**: uv-sbom auto-discovers `uv-sbom.config.yml` from the project directory. A
+malicious repository could include a crafted config file that weakens security checks
+(e.g., `check_cve: false`, high `cvss_threshold`, broad `ignore_cves`).
+
+Note: `suggest_fix` from a config file is ignored for security reasons — it requires
+the explicit `--suggest-fix` CLI flag to enable `uv lock` simulation.
+
+`--no-config` disables config file discovery entirely, ensuring only CLI flags you
+explicitly pass take effect.
+
+**CI recommendation**: If your CI pipeline scans third-party or forked repositories,
+include `--no-config` in the CI command to prevent config-based gate bypass.
+
 ## Automated Security Scanning
 
 ### Dependency Scanning (Dependabot)

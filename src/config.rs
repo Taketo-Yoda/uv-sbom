@@ -147,6 +147,7 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 #   unknown: warn
 
 # Suggest upgrade paths to fix vulnerable transitive dependencies (requires check_cve: true)
+# NOTE: This option is ignored when set via config file; use the --suggest-fix CLI flag instead.
 # suggest_fix: false
 
 # Enable workspace mode: generate per-member SBOMs for uv workspaces (equivalent to --workspace flag)
@@ -267,10 +268,35 @@ impl IgnoreCve {
 const MAX_CONFIG_SIZE: u64 = 1024 * 1024;
 
 pub fn load_config_from_path(path: &Path) -> Result<ConfigFile, ConfigError> {
-    let metadata = std::fs::metadata(path).map_err(|source| ConfigError::ReadFailed {
+    // Use symlink_metadata so we detect symlinks before following them
+    let metadata = std::fs::symlink_metadata(path).map_err(|source| ConfigError::ReadFailed {
         path: path.to_path_buf(),
         source,
     })?;
+
+    // Reject symbolic links to prevent symlink-based attacks (e.g., pointing
+    // to /dev/zero which would hang on read)
+    if metadata.is_symlink() {
+        return Err(ConfigError::ReadFailed {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "config file is a symbolic link; use a regular file instead",
+            ),
+        });
+    }
+
+    // Reject non-regular files (FIFOs, device files, etc.)
+    if !metadata.is_file() {
+        return Err(ConfigError::ReadFailed {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "config path is not a regular file",
+            ),
+        });
+    }
+
     if metadata.len() > MAX_CONFIG_SIZE {
         return Err(ConfigError::FileTooLarge {
             path: path.to_path_buf(),
@@ -646,5 +672,45 @@ exclude_groups:
         fs::write(&config_path, big_content).unwrap();
         let err = load_config_from_path(&config_path).unwrap_err();
         assert!(matches!(err, ConfigError::FileTooLarge { .. }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_config_symlink_rejected() {
+        let dir = TempDir::new().unwrap();
+        let real_path = dir.path().join("real_config.yml");
+        let link_path = dir.path().join("link_config.yml");
+
+        fs::write(&real_path, "format: markdown\n").unwrap();
+        std::os::unix::fs::symlink(&real_path, &link_path).unwrap();
+
+        let err = load_config_from_path(&link_path).unwrap_err();
+        assert!(matches!(err, ConfigError::ReadFailed { .. }));
+        if let ConfigError::ReadFailed { source, .. } = &err {
+            assert!(
+                source.to_string().contains("symbolic link"),
+                "expected 'symbolic link' in source, got: {}",
+                source
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_config_dangling_symlink_rejected() {
+        let dir = TempDir::new().unwrap();
+        let link_path = dir.path().join("dangling_config.yml");
+
+        std::os::unix::fs::symlink("/nonexistent/target", &link_path).unwrap();
+
+        let err = load_config_from_path(&link_path).unwrap_err();
+        assert!(matches!(err, ConfigError::ReadFailed { .. }));
+        if let ConfigError::ReadFailed { source, .. } = &err {
+            assert!(
+                source.to_string().contains("symbolic link"),
+                "expected 'symbolic link' in source, got: {}",
+                source
+            );
+        }
     }
 }

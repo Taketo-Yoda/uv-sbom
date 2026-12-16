@@ -322,11 +322,11 @@ mod tests {
             DependencyAnalyzer::analyze(&project_name, &dependency_map).unwrap();
 
         let target = PackageName::new("c".to_string()).unwrap();
-        let paths = graph.find_paths_to(&target);
+        let result = graph.find_paths_to(&target);
 
-        assert_eq!(paths.len(), 1);
+        assert_eq!(result.paths.len(), 1);
         assert_eq!(
-            paths[0],
+            result.paths[0],
             vec![
                 PackageName::new("a".to_string()).unwrap(),
                 PackageName::new("b".to_string()).unwrap(),
@@ -346,16 +346,16 @@ mod tests {
             DependencyAnalyzer::analyze(&project_name, &dependency_map).unwrap();
 
         let target = PackageName::new("urllib3".to_string()).unwrap();
-        let paths = graph.find_paths_to(&target);
+        let result = graph.find_paths_to(&target);
 
         assert_eq!(
-            paths,
+            result.paths,
             vec![vec![
                 PackageName::new("requests".to_string()).unwrap(),
                 PackageName::new("urllib3".to_string()).unwrap(),
             ]]
         );
-        for path in &paths {
+        for path in &result.paths {
             assert_ne!(path[0].as_str(), "myproject");
         }
     }
@@ -376,10 +376,10 @@ mod tests {
         let project_name = PackageName::new("myproject".to_string()).unwrap();
         let (graph, _truncated) =
             DependencyAnalyzer::analyze(&project_name, &dependency_map).unwrap();
-        let paths = graph.find_paths_to(&PackageName::new("target".to_string()).unwrap());
+        let result = graph.find_paths_to(&PackageName::new("target".to_string()).unwrap());
 
-        assert_eq!(paths.len(), 2);
-        for p in &paths {
+        assert_eq!(result.paths.len(), 2);
+        for p in &result.paths {
             assert_eq!(p.len(), 3);
             assert_eq!(p[2].as_str(), "target");
             assert_eq!(p[1].as_str(), "shared");

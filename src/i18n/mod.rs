@@ -330,6 +330,8 @@ pub struct Messages {
     pub summary_explain_direct: &'static str,
     pub summary_explain_also_transitive: &'static str,
     pub summary_explain_not_found: &'static str,
+    pub summary_explain_truncated_no_paths: &'static str,
+    pub summary_explain_truncated_note: &'static str,
 
     // Exploitability columns (conditional on --check-exploitability)
     pub col_exploited_kev: &'static str,
@@ -822,6 +824,8 @@ mod tests {
             summary_explain_direct,
             summary_explain_also_transitive,
             summary_explain_not_found,
+            summary_explain_truncated_no_paths,
+            summary_explain_truncated_note,
             col_exploited_kev,
             col_epss,
             progress_fetching_exploitability,

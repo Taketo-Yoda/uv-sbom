@@ -250,39 +250,6 @@ pub fn validate_url_component(component: &str, component_type: &str) -> Result<(
     Ok(())
 }
 
-/// Validates that a path is not a symbolic link
-///
-/// # Security
-/// This function uses `symlink_metadata()` instead of `metadata()` to ensure
-/// we check the symlink itself, not the target it points to.
-///
-/// # Arguments
-/// * `path` - The path to validate
-/// * `operation` - Description of the operation (e.g., "read", "write") for error messages
-///
-/// # Errors
-/// Returns an error if the path is a symbolic link or if metadata cannot be read
-pub fn validate_not_symlink(path: &Path, operation: &str) -> Result<()> {
-    let metadata = fs::symlink_metadata(path).map_err(|e| {
-        anyhow::anyhow!(
-            "Failed to read metadata for {} operation on {}: {}",
-            operation,
-            path.display(),
-            e
-        )
-    })?;
-
-    if metadata.is_symlink() {
-        anyhow::bail!(
-            "Security: {} is a symbolic link. For security reasons, {} operations on symbolic links are not allowed.",
-            path.display(),
-            operation
-        );
-    }
-
-    Ok(())
-}
-
 /// Environment variables that are safe to pass to child processes (uv, git).
 ///
 /// Only variables required for basic process execution are allowed.
@@ -401,23 +368,6 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use tempfile::TempDir;
-
-    #[test]
-    fn test_validate_not_symlink_regular_file() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("test.txt");
-        fs::write(&file_path, "test").unwrap();
-
-        let result = validate_not_symlink(&file_path, "read");
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_validate_not_symlink_nonexistent() {
-        let path = PathBuf::from("/nonexistent/file.txt");
-        let result = validate_not_symlink(&path, "read");
-        assert!(result.is_err());
-    }
 
     #[test]
     fn test_max_file_size_constant() {

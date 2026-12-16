@@ -164,9 +164,11 @@ def download_binary(platform_str, extension, dest_dir):
     if expected is not None:
         verify_checksum(archive_path, expected)
     else:
-        print(
-            "⚠️  Checksum file not available for this release. "
-            "Skipping integrity verification."
+        raise RuntimeError(
+            f"Checksum verification failed: could not retrieve expected "
+            f"checksum for {archive_name}.\n"
+            "Refusing to install an unverified binary. "
+            "If this release predates checksum support, install from source."
         )
 
     return archive_path

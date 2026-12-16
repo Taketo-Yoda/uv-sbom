@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Config-derived `suggest_fix` is now ignored** — `suggest_fix: true` in the config file no longer triggers `uv lock` execution; the `--suggest-fix` CLI flag is now required. A warning is printed when the config value is ignored (GHSA-vwxh-jjwq-228c)
+- **Config file loading rejects symlinks and non-regular files** — prevents hanging on `/dev/zero` symlinks and reading through symlinks to arbitrary files (GHSA-vwxh-jjwq-228c)
+- **BFS queue size limit in dependency path enumeration** — `find_paths_to` now caps the BFS queue at 100,000 entries to prevent memory exhaustion on diamond-heavy dependency graphs
+- **File writer rejects dangling symlinks** — output files are no longer written through symbolic links, closing a path traversal bypass via crafted workspace members
+- **Python wrapper checksum verification is now fail-closed** — installation aborts if the expected checksum cannot be retrieved, instead of proceeding with a warning
+- **Document `--no-config` for untrusted repository scanning** — added guidance to SECURITY.md and docs/security-checks.md
+- **Baseline file writer rejects dangling symlinks** — `baseline_file.rs` save path now uses `symlink_metadata` instead of `exists()` to detect both live and dangling symlinks
+- **`find_paths_to` returns structured `PathSearchResult`** — callers can now distinguish "no paths found" from "search was truncated by queue/path limits", preventing truncated results from being misreported as "package not found"; `--explain` renders a truncation note instead of an empty section when the search is cut short
+- **Config template `suggest_fix` note** — `--init` output now documents that `suggest_fix` is ignored from config files and requires the `--suggest-fix` CLI flag
+- **Removed `validate_not_symlink` utility** — all callers now use inline `symlink_metadata` checks that correctly handle dangling symlinks; the old function worked correctly itself, but callers guarded it with `path.exists()` which skipped dangling symlinks entirely
+
 ### Fixed
 - **A vulnerability whose OSV details cannot be fetched is no longer dropped from the results** — previously a failed detail request (HTTP error, timeout, or invalid response) only printed a warning, so a scan could exit 0 although OSV had reported the vulnerability. The finding is now listed with severity `UNKNOWN` in the Markdown, CycloneDX JSON, and `--diff` output, and the run exits 3 ("incomplete", the same as a failed OSV batch query) unless a confirmed issue already makes it exit 1. `--workspace`, where confirmed issues do not affect the exit code, also exits 3 for such findings after writing all member SBOMs. A malicious-package advisory (`MAL-*`) without details is treated as a confirmed issue. `--update-baseline` does not record `UNKNOWN` findings (#1278)
 - **Vulnerabilities are no longer lost when OSV answers a batch query only partially** — every page of a paginated result is now fetched, and a response that does not answer every package is an error (exit code 3) instead of being read as "no vulnerabilities" (#1293)
