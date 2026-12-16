@@ -1,4 +1,5 @@
 mod advisory_mapping;
+mod batch;
 mod cvss;
 mod dto;
 
@@ -14,7 +15,7 @@ use crate::sbom_generation::domain::Package;
 use crate::shared::response_size_guard;
 use crate::shared::Result;
 use async_trait::async_trait;
-use dto::{OsvBatchQuery, OsvBatchResponse, OsvPackage, OsvQuery, OsvResult, OsvVulnerability};
+use dto::OsvVulnerability;
 use reqwest::{Client, StatusCode};
 use std::time::Duration;
 
@@ -29,6 +30,8 @@ use std::time::Duration;
 /// - Does not retry failed requests (fail fast for CVE checks)
 /// - Never drops a vulnerability reported by the batch query: if its details
 ///   cannot be obtained, it is returned without them (#1278)
+/// - Fetches every page of a batch result, and rejects a response that does not
+///   answer every query (#1293, see `batch.rs`)
 #[derive(Clone)]
 pub struct OsvClient {
     client: Client,
@@ -41,6 +44,7 @@ pub struct OsvClient {
     /// `Locale` and formats/prints a localized message itself.
     locale: Locale,
     max_response_bytes: usize,
+    max_batch_pages: usize,
 }
 
 impl OsvClient {
@@ -48,6 +52,9 @@ impl OsvClient {
     const TIMEOUT_SECONDS: u64 = 30;
     const RATE_LIMIT_MS: u64 = 100; // 10 req/sec
     const MAX_BATCH_SIZE: usize = 100; // OSV API limit
+    /// Pages fetched per batch before giving up. OSV returns up to 1000 IDs per
+    /// query and 3000 per page, so this only stops a server that never ends its pagination.
+    const MAX_BATCH_PAGES: usize = 50;
     const MAX_RESPONSE_BYTES: usize = 10 * 1024 * 1024; // 10 MB — well above any realistic OSV API response
 
     /// Creates a new OSV API client with default configuration
@@ -70,6 +77,13 @@ impl OsvClient {
         self
     }
 
+    /// Overrides the page limit, so tests can reach it without many requests.
+    #[cfg(test)]
+    fn with_max_batch_pages(mut self, max_batch_pages: usize) -> Self {
+        self.max_batch_pages = max_batch_pages;
+        self
+    }
+
     /// Shared constructor logic for [`Self::new`] and [`Self::new_with_base_url`].
     fn build(base_url: String, locale: Locale) -> Result<Self> {
         let version = env!("CARGO_PKG_VERSION");
@@ -84,41 +98,8 @@ impl OsvClient {
             base_url,
             locale,
             max_response_bytes: Self::MAX_RESPONSE_BYTES,
+            max_batch_pages: Self::MAX_BATCH_PAGES,
         })
-    }
-
-    /// Fetches vulnerabilities for a batch of packages (async)
-    async fn fetch_batch(&self, packages: &[Package]) -> Result<Vec<OsvResult>> {
-        // Build batch query
-        let queries: Vec<OsvQuery> = packages
-            .iter()
-            .map(|pkg| OsvQuery {
-                package: OsvPackage {
-                    name: pkg.name().to_string(),
-                    ecosystem: "PyPI".to_string(),
-                },
-                version: pkg.version().to_string(),
-            })
-            .collect();
-
-        let batch_query = OsvBatchQuery { queries };
-
-        // Send async request
-        let url = format!("{}/v1/querybatch", self.base_url);
-        let response = self.client.post(&url).json(&batch_query).send().await?;
-
-        if !response.status().is_success() {
-            anyhow::bail!("OSV API returned status code {}", response.status());
-        }
-
-        let bytes = response_size_guard::read_bounded_bytes(
-            response,
-            self.max_response_bytes,
-            Some("OSV batch query"),
-        )
-        .await?;
-        let batch_response: OsvBatchResponse = serde_json::from_slice(&bytes)?;
-        Ok(batch_response.results)
     }
 
     /// Fetches detailed vulnerability information by ID (async)
@@ -296,7 +277,7 @@ impl VulnerabilityRepository for OsvClient {
         progress_callback: ProgressCallback<'static>,
     ) -> Result<Vec<PackageVulnerabilities>> {
         // Step 1: Fetch batch results and count total vulnerabilities
-        let mut batch_results: Vec<(Package, OsvResult)> = Vec::new();
+        let mut batch_results: Vec<(Package, Vec<OsvVulnerability>)> = Vec::new();
         let mut total_vulns = 0;
 
         for chunk in packages.chunks(Self::MAX_BATCH_SIZE) {
@@ -304,11 +285,11 @@ impl VulnerabilityRepository for OsvClient {
                 tokio::time::sleep(Duration::from_millis(Self::RATE_LIMIT_MS)).await;
             }
 
-            let osv_results = self.fetch_batch(chunk).await?;
+            let vulns_per_package = self.fetch_all_pages(chunk).await?;
 
-            for (package, osv_result) in chunk.iter().zip(osv_results) {
-                total_vulns += osv_result.vulns.len();
-                batch_results.push((package.clone(), osv_result));
+            for (package, osv_vulns) in chunk.iter().zip(vulns_per_package) {
+                total_vulns += osv_vulns.len();
+                batch_results.push((package.clone(), osv_vulns));
             }
         }
 
@@ -316,14 +297,14 @@ impl VulnerabilityRepository for OsvClient {
         let mut all_results = Vec::new();
         let mut processed_vulns = 0;
 
-        for (package, osv_result) in batch_results {
-            if osv_result.vulns.is_empty() {
+        for (package, osv_vulns) in batch_results {
+            if osv_vulns.is_empty() {
                 continue;
             }
 
             let mut vulnerabilities: Vec<Vulnerability> = Vec::new();
 
-            for osv_vuln in &osv_result.vulns {
+            for osv_vuln in &osv_vulns {
                 // Report progress before fetching
                 processed_vulns += 1;
                 progress_callback(processed_vulns, total_vulns);
@@ -369,7 +350,7 @@ impl VulnerabilityRepository for OsvClient {
 mod tests {
     use super::*;
     use crate::sbom_generation::domain::advisory::AffectedRange;
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{body_partial_json, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     /// Small limit for the response-size tests, so they never serve the
@@ -568,63 +549,6 @@ mod tests {
         body.extend_from_slice(suffix);
         assert_eq!(body.len(), total_len);
         body
-    }
-
-    /// Same, for the batch-query endpoint's response shape.
-    fn batch_json_of_len(total_len: usize) -> Vec<u8> {
-        let prefix: &[u8] = br#"{"results":[{"vulns":[{"id":"CVE-2024-0001","summary":""#;
-        let suffix: &[u8] = br#""}]}]}"#;
-        let mut body = Vec::with_capacity(total_len);
-        body.extend_from_slice(prefix);
-        body.resize(total_len - suffix.len(), b'x');
-        body.extend_from_slice(suffix);
-        assert_eq!(body.len(), total_len);
-        body
-    }
-
-    #[tokio::test]
-    async fn test_fetch_batch_rejects_oversized_response() {
-        let mock_server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/v1/querybatch"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(batch_json_of_len(TEST_LIMIT + 1), "application/json"),
-            )
-            .mount(&mock_server)
-            .await;
-
-        let client = OsvClient::new_with_base_url(mock_server.uri(), Locale::En)
-            .unwrap()
-            .with_max_response_bytes(TEST_LIMIT);
-        let err = client.fetch_batch(&[test_package()]).await.unwrap_err();
-        let msg = err.to_string();
-        // "too large" is the Content-Length pre-check branch specifically.
-        assert!(msg.contains("too large"), "unexpected error: {msg}");
-        // Proves the "OSV batch query" context is actually threaded through
-        // to the shared guard, not silently dropped at the call site.
-        assert!(msg.contains("OSV batch query"), "unexpected error: {msg}");
-    }
-
-    #[tokio::test]
-    async fn test_fetch_batch_accepts_response_at_limit() {
-        // Exactly at the limit must pass: proves the comparison is `>`, not `>=`.
-        let mock_server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/v1/querybatch"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(batch_json_of_len(TEST_LIMIT), "application/json"),
-            )
-            .mount(&mock_server)
-            .await;
-
-        let client = OsvClient::new_with_base_url(mock_server.uri(), Locale::En)
-            .unwrap()
-            .with_max_response_bytes(TEST_LIMIT);
-        let results = client.fetch_batch(&[test_package()]).await.unwrap();
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].vulns.len(), 1);
     }
 
     #[tokio::test]
@@ -985,5 +909,54 @@ mod tests {
             err.to_string(),
             "OSV API returned status code 404 Not Found for vulnerability CVE-2024-0001"
         );
+    }
+
+    // ---- Batch responses that are incomplete (#1293) ----
+
+    #[tokio::test]
+    async fn test_fetch_vulnerabilities_returns_findings_from_later_pages() {
+        let mock_server = MockServer::start().await;
+        let page_token = serde_json::json!({ "queries": [{ "page_token": "page-2" }] });
+        Mock::given(method("POST"))
+            .and(path("/v1/querybatch"))
+            .and(body_partial_json(page_token))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "results": [ { "vulns": [ { "id": "CVE-2024-0002" } ] } ]
+            })))
+            .with_priority(1)
+            .mount(&mock_server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/querybatch"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "results": [
+                    { "vulns": [ { "id": "CVE-2024-0001" } ], "next_page_token": "page-2" }
+                ]
+            })))
+            .mount(&mock_server)
+            .await;
+
+        let client = OsvClient::new_with_base_url(mock_server.uri(), Locale::En).unwrap();
+        let result = client
+            .fetch_vulnerabilities(vec![test_package()])
+            .await
+            .unwrap();
+
+        // Only the IDs matter here; the details are not mocked.
+        let ids: Vec<&str> = result[0].vulnerabilities().iter().map(|v| v.id()).collect();
+        assert_eq!(ids, vec!["CVE-2024-0001", "CVE-2024-0002"]);
+    }
+
+    #[tokio::test]
+    async fn test_fetch_vulnerabilities_short_batch_response_is_error() {
+        let mock_server = MockServer::start().await;
+        mount_batch(&mock_server, &[]).await; // one result
+
+        let client = OsvClient::new_with_base_url(mock_server.uri(), Locale::En).unwrap();
+        let result = client
+            .fetch_vulnerabilities(vec![test_package(), test_package()])
+            .await;
+
+        assert!(result.is_err());
     }
 }
