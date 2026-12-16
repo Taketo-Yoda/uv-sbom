@@ -231,7 +231,7 @@ Hexagonal Architecture (Ports & Adapters) with Domain-Driven Design principles.
 | `src/adapters/inbound/` | Inbound adapter implementations |
 | `src/adapters/outbound/factories/` | Formatter and presenter factories (construct concrete outbound adapters from application configuration); moved from `src/application/factories/` in #1151 to fix application→adapters layer violations |
 | `src/adapters/outbound/network/` | PyPI and OSV HTTP clients |
-| `src/adapters/outbound/formatters/` | CycloneDX, Markdown, Diff (Markdown/JSON), and Incident (Markdown/JSON) output formatters |
+| `src/adapters/outbound/formatters/` | CycloneDX, Markdown, Diff (Markdown/JSON), Incident (Markdown/JSON), and SARIF output formatters; `sarif_formatter/` (#1313, parent #1253) maps findings (so far vulnerabilities) to SARIF 2.1.0 results and is not selectable with `--format` until #1315; `advisory_url.rs` maps an advisory ID to its web page for the Markdown and SARIF formatters |
 | `src/adapters/outbound/filesystem/` | File read/write adapters |
 | `src/adapters/outbound/uv/` | uv.lock file parsing |
 | `src/adapters/outbound/console/` | Console/progress reporter adapter |

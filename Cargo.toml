@@ -39,6 +39,7 @@ owo-colors = "4.3"
 futures = "0.3"
 pep440_rs = "0.7"
 cvss = { version = "3", default-features = false, features = ["std", "v3", "v4"] }
+sha2 = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 archaven = "=1.1.0"
