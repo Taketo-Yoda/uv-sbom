@@ -68,8 +68,10 @@ uv-sbom --no-config [other flags...]
 
 **Why**: uv-sbom auto-discovers `uv-sbom.config.yml` from the project directory. A
 malicious repository could include a crafted config file that weakens security checks
-(e.g., `check_cve: false`, high `cvss_threshold`, broad `ignore_cves`) or enables
-features with side effects (e.g., `suggest_fix: true` triggers `uv lock` execution).
+(e.g., `check_cve: false`, high `cvss_threshold`, broad `ignore_cves`).
+
+Note: `suggest_fix` from a config file is ignored for security reasons — it requires
+the explicit `--suggest-fix` CLI flag to enable `uv lock` simulation.
 
 `--no-config` disables config file discovery entirely, ensuring only CLI flags you
 explicitly pass take effect.

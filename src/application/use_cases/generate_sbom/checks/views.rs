@@ -59,15 +59,18 @@ where
         };
 
         let is_direct = graph.direct_dependencies().contains(&pkg_name);
-        let paths: Vec<Vec<String>> = graph
-            .find_paths_to(&pkg_name)
+        let search = graph.find_paths_to(&pkg_name);
+        let paths: Vec<Vec<String>> = search
+            .paths
             .into_iter()
             .map(|path| path.iter().map(|p| p.as_str().to_string()).collect())
             .collect();
 
+        // A truncated search with no results does not prove absence — the
+        // package may be reachable via paths not yet explored.
         Some(ExplainView {
             target_package: target.clone(),
-            found: is_direct || !paths.is_empty(),
+            found: is_direct || !paths.is_empty() || search.truncated,
             is_direct,
             paths,
         })

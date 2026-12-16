@@ -672,4 +672,44 @@ exclude_groups:
         let err = load_config_from_path(&config_path).unwrap_err();
         assert!(matches!(err, ConfigError::FileTooLarge { .. }));
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_config_symlink_rejected() {
+        let dir = TempDir::new().unwrap();
+        let real_path = dir.path().join("real_config.yml");
+        let link_path = dir.path().join("link_config.yml");
+
+        fs::write(&real_path, "format: markdown\n").unwrap();
+        std::os::unix::fs::symlink(&real_path, &link_path).unwrap();
+
+        let err = load_config_from_path(&link_path).unwrap_err();
+        assert!(matches!(err, ConfigError::ReadFailed { .. }));
+        if let ConfigError::ReadFailed { source, .. } = &err {
+            assert!(
+                source.to_string().contains("symbolic link"),
+                "expected 'symbolic link' in source, got: {}",
+                source
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_config_dangling_symlink_rejected() {
+        let dir = TempDir::new().unwrap();
+        let link_path = dir.path().join("dangling_config.yml");
+
+        std::os::unix::fs::symlink("/nonexistent/target", &link_path).unwrap();
+
+        let err = load_config_from_path(&link_path).unwrap_err();
+        assert!(matches!(err, ConfigError::ReadFailed { .. }));
+        if let ConfigError::ReadFailed { source, .. } = &err {
+            assert!(
+                source.to_string().contains("symbolic link"),
+                "expected 'symbolic link' in source, got: {}",
+                source
+            );
+        }
+    }
 }

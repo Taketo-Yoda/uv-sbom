@@ -1,6 +1,6 @@
 use crate::ports::outbound::baseline_repository::BaselineRepository;
 use crate::sbom_generation::domain::baseline::{BaselineEntry, VulnerabilityBaseline};
-use crate::shared::security::{read_file_with_security, validate_not_symlink, MAX_FILE_SIZE};
+use crate::shared::security::{read_file_with_security, MAX_FILE_SIZE};
 use crate::shared::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -86,8 +86,14 @@ impl BaselineRepository for BaselineFileRepository {
     }
 
     fn save(&self, path: &Path, baseline: &VulnerabilityBaseline) -> Result<()> {
-        if path.exists() {
-            validate_not_symlink(path, "write")?;
+        if let Ok(meta) = std::fs::symlink_metadata(path) {
+            if meta.is_symlink() {
+                return Err(crate::shared::error::SbomError::FileWriteError {
+                    path: path.to_path_buf(),
+                    details: "Refusing to write through symbolic link".to_string(),
+                }
+                .into());
+            }
         }
 
         let dto = BaselineFileDto {
@@ -233,6 +239,22 @@ mod tests {
 
         std::fs::write(&real_path, "").unwrap();
         std::os::unix::fs::symlink(&real_path, &link_path).unwrap();
+
+        let repo = BaselineFileRepository::new();
+        let baseline = make_baseline(vec![]);
+        let result = repo.save(&link_path, &baseline);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_save_dangling_symlink_rejected() {
+        let dir = TempDir::new().unwrap();
+        let link_path = dir.path().join("dangling_baseline.json");
+
+        std::os::unix::fs::symlink("/nonexistent/target", &link_path).unwrap();
 
         let repo = BaselineFileRepository::new();
         let baseline = make_baseline(vec![]);

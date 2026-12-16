@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **File writer rejects dangling symlinks** — output files are no longer written through symbolic links, closing a path traversal bypass via crafted workspace members
 - **Python wrapper checksum verification is now fail-closed** — installation aborts if the expected checksum cannot be retrieved, instead of proceeding with a warning
 - **Document `--no-config` for untrusted repository scanning** — added guidance to SECURITY.md and docs/security-checks.md
+- **Baseline file writer rejects dangling symlinks** — `baseline_file.rs` save path now uses `symlink_metadata` instead of `exists()` to detect both live and dangling symlinks
+- **`find_paths_to` returns structured `PathSearchResult`** — callers can now distinguish "no paths found" from "search was truncated by queue/path limits", preventing truncated results from being misreported as "package not found"
+- **Removed `validate_not_symlink` utility** — all callers now use inline `symlink_metadata` checks that correctly handle dangling symlinks; the old function missed them because it required `path.exists()` as a guard
 
 ### Fixed
 - **A vulnerability whose OSV details cannot be fetched is no longer dropped from the results** — previously a failed detail request (HTTP error, timeout, or invalid response) only printed a warning, so a scan could exit 0 although OSV had reported the vulnerability. The finding is now listed with severity `UNKNOWN` in the Markdown, CycloneDX JSON, and `--diff` output, and the run exits 3 ("incomplete", the same as a failed OSV batch query) unless a confirmed issue already makes it exit 1. `--workspace`, where confirmed issues do not affect the exit code, also exits 3 for such findings after writing all member SBOMs. A malicious-package advisory (`MAL-*`) without details is treated as a confirmed issue. `--update-baseline` does not record `UNKNOWN` findings (#1278)

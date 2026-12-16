@@ -153,6 +153,40 @@ mod tests {
         assert!(err_string.contains("Parent directory does not exist"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn test_file_writer_symlink_rejected() {
+        let temp_dir = TempDir::new().unwrap();
+        let real_path = temp_dir.path().join("real.json");
+        let link_path = temp_dir.path().join("link.json");
+
+        fs::write(&real_path, "").unwrap();
+        std::os::unix::fs::symlink(&real_path, &link_path).unwrap();
+
+        let writer = FileSystemWriter::new(link_path, Locale::En);
+        let result = writer.present("test content");
+
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_file_writer_dangling_symlink_rejected() {
+        let temp_dir = TempDir::new().unwrap();
+        let link_path = temp_dir.path().join("dangling.json");
+
+        std::os::unix::fs::symlink("/nonexistent/target", &link_path).unwrap();
+
+        let writer = FileSystemWriter::new(link_path, Locale::En);
+        let result = writer.present("test content");
+
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+    }
+
     #[test]
     fn test_stdout_presenter_success() {
         let presenter = StdoutPresenter::new();
