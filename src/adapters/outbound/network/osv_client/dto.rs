@@ -11,6 +11,9 @@ pub(super) struct OsvBatchQuery {
 pub(super) struct OsvQuery {
     pub(super) package: OsvPackage,
     pub(super) version: String,
+    /// Continues a paginated result; taken from [`OsvResult::next_page_token`]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) page_token: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -28,6 +31,9 @@ pub(super) struct OsvBatchResponse {
 pub(super) struct OsvResult {
     #[serde(default)]
     pub(super) vulns: Vec<OsvVulnerability>,
+    /// Set when OSV has more vulnerabilities for this query than it returned
+    #[serde(default)]
+    pub(super) next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +159,7 @@ mod tests {
                     ecosystem: "PyPI".to_string(),
                 },
                 version: "2.31.0".to_string(),
+                page_token: None,
             }],
         };
 
@@ -160,6 +167,7 @@ mod tests {
         assert!(json.contains("requests"));
         assert!(json.contains("PyPI"));
         assert!(json.contains("2.31.0"));
+        assert!(!json.contains("page_token"));
     }
 
     #[test]

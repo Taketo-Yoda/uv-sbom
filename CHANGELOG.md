@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A vulnerability whose OSV details cannot be fetched is no longer dropped from the results** — previously a failed detail request (HTTP error, timeout, or invalid response) only printed a warning, so a scan could exit 0 although OSV had reported the vulnerability. The finding is now listed with severity `UNKNOWN` in the Markdown, CycloneDX JSON, and `--diff` output, and the run exits 3 ("incomplete", the same as a failed OSV batch query) unless a confirmed issue already makes it exit 1. `--workspace`, where confirmed issues do not affect the exit code, also exits 3 for such findings after writing all member SBOMs. A malicious-package advisory (`MAL-*`) without details is treated as a confirmed issue. `--update-baseline` does not record `UNKNOWN` findings (#1278)
+- **Vulnerabilities are no longer lost when OSV answers a batch query only partially** — every page of a paginated result is now fetched, and a response that does not answer every package is an error (exit code 3) instead of being read as "no vulnerabilities" (#1293)
 
 ## [4.3.0] - 2026-12-14
 
