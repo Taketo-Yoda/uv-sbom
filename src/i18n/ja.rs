@@ -284,6 +284,8 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     summary_explain_direct: "**{}** はこのプロジェクトの直接依存パッケージです。",
     summary_explain_also_transitive: "さらに {} 個の間接経路からも到達可能です:",
     summary_explain_not_found: "パッケージ **{}** はこのプロジェクトの依存関係に見つかりませんでした。",
+    summary_explain_truncated_no_paths: "**{}** は依存関係グラフに存在しますが、経路探索がグラフの複雑さにより途中で打ち切られました。完全な経路の列挙はできません。",
+    summary_explain_truncated_note: "\n> **注意**: グラフの複雑さにより経路探索が打ち切られました。上記のリストは不完全です。",
 
     // Exploitability columns
     col_exploited_kev: "悪用確認済み (KEV)",
@@ -893,6 +895,10 @@ mod tests {
             Messages::format(msgs.summary_explain_not_found, &["nope"]),
             "パッケージ **nope** はこのプロジェクトの依存関係に見つかりませんでした。"
         );
+        assert!(msgs.summary_explain_truncated_no_paths.contains("{}"));
+        assert!(msgs
+            .summary_explain_truncated_note
+            .contains("打ち切られました"));
     }
 
     #[test]

@@ -363,6 +363,72 @@ mod tests {
     }
 
     #[test]
+    fn test_find_paths_to_queue_cap_truncation() {
+        // Wide diamond: many nodes per layer, so the queue fills up before
+        // MAX_PATHS complete paths are found. With 18 layers and 4 nodes per
+        // layer, the queue grows as 4^depth which exceeds MAX_QUEUE_SIZE
+        // (100,000) well before 1000 paths complete.
+        let layers = 18;
+        let nodes_per_layer = 4;
+        let mut layer_names: Vec<Vec<String>> = Vec::new();
+
+        layer_names.push(vec!["root".to_string()]);
+        for l in 1..=layers {
+            let mut names = Vec::new();
+            for n in 0..nodes_per_layer {
+                names.push(format!("q{}_{}", l, n));
+            }
+            layer_names.push(names);
+        }
+
+        let mut owned_edges: Vec<(String, Vec<String>)> = Vec::new();
+        for l in 0..layers {
+            for parent_name in &layer_names[l] {
+                let children: Vec<String> = layer_names[l + 1].clone();
+                owned_edges.push((parent_name.clone(), children));
+            }
+        }
+        for name in &layer_names[layers] {
+            owned_edges.push((name.clone(), vec!["target".to_string()]));
+        }
+
+        let direct_deps = vec![PackageName::new("root".to_string()).unwrap()];
+        let mut package_edges = std::collections::HashMap::new();
+        for (parent, children) in &owned_edges {
+            let parent_pkg = PackageName::new(parent.clone()).unwrap();
+            let child_pkgs: Vec<PackageName> = children
+                .iter()
+                .map(|c| PackageName::new(c.clone()).unwrap())
+                .collect();
+            package_edges
+                .entry(parent_pkg)
+                .or_insert_with(Vec::new)
+                .extend(child_pkgs);
+        }
+        for children in package_edges.values_mut() {
+            let mut seen = HashSet::new();
+            children.retain(|c| seen.insert(c.clone()));
+        }
+
+        let graph =
+            DependencyGraph::new(direct_deps, std::collections::HashMap::new(), package_edges);
+
+        let result = graph.find_paths_to(&pkg("target"));
+        assert!(
+            result.truncated,
+            "should be truncated when queue exceeds MAX_QUEUE_SIZE (got {} paths, queue hit cap)",
+            result.paths.len()
+        );
+        // Queue-cap truncation happens before MAX_PATHS complete paths are found
+        assert!(
+            result.paths.len() < DependencyGraph::MAX_PATHS,
+            "queue-cap should fire before MAX_PATHS ({}) complete paths; got {}",
+            DependencyGraph::MAX_PATHS,
+            result.paths.len()
+        );
+    }
+
+    #[test]
     fn test_find_paths_to_target_appears_midpath() {
         // a -> target -> x  (BFS stops at target, does not continue to x)
         let graph = make_graph(

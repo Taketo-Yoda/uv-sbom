@@ -56,6 +56,18 @@ pub(in super::super) fn render(
         render_bullets(output, &view.paths);
     }
 
+    if view.truncated {
+        if view.paths.is_empty() && !view.is_direct {
+            output.push_str(&Messages::format(
+                messages.summary_explain_truncated_no_paths,
+                &[&view.target_package],
+            ));
+        } else {
+            output.push_str(messages.summary_explain_truncated_note);
+        }
+        output.push('\n');
+    }
+
     output.push('\n');
 }
 
@@ -111,6 +123,7 @@ mod tests {
                 .into_iter()
                 .map(|p| p.into_iter().map(str::to_string).collect())
                 .collect(),
+            truncated: false,
         }
     }
 
@@ -142,6 +155,7 @@ mod tests {
             found: true,
             is_direct: true,
             paths: vec![],
+            truncated: false,
         };
         let output = render_en(&view);
         assert!(output.contains("## Dependency Explanation"));
@@ -164,6 +178,7 @@ mod tests {
                     "urllib3".to_string(),
                 ],
             ],
+            truncated: false,
         };
         let output = render_en(&view);
         assert!(output.contains("**urllib3** is a direct dependency of this project."));
@@ -179,6 +194,7 @@ mod tests {
             found: false,
             is_direct: false,
             paths: vec![],
+            truncated: false,
         };
         let output = render_en(&view);
         assert!(output.contains("## Dependency Explanation"));
@@ -193,6 +209,7 @@ mod tests {
             found: false,
             is_direct: false,
             paths: vec![],
+            truncated: false,
         };
         let output = render_en(&view);
         assert!(!output.contains('`'));
@@ -207,6 +224,7 @@ mod tests {
             found: false,
             is_direct: false,
             paths: vec![],
+            truncated: false,
         };
         let output = render_en(&view);
         assert!(output.contains("Package **x click(javascript:evil) script** was not found"));
@@ -228,6 +246,7 @@ mod tests {
             found: true,
             is_direct: true,
             paths: vec![],
+            truncated: false,
         };
         let output = render_ja(&view);
         assert!(output.contains("## 依存関係の説明"));
@@ -241,6 +260,7 @@ mod tests {
             found: false,
             is_direct: false,
             paths: vec![],
+            truncated: false,
         };
         let output = render_ja(&view);
         assert!(output.contains("## 依存関係の説明"));
@@ -248,5 +268,52 @@ mod tests {
             "パッケージ **nonexistent** はこのプロジェクトの依存関係に見つかりませんでした。"
         ));
         assert!(!output.contains("## Dependency Explanation"));
+    }
+
+    #[test]
+    fn test_truncated_no_paths_en() {
+        let view = ExplainView {
+            target_package: "deep-dep".to_string(),
+            found: true,
+            is_direct: false,
+            paths: vec![],
+            truncated: true,
+        };
+        let output = render_en(&view);
+        assert!(output.contains("## Dependency Explanation"));
+        assert!(output.contains("**deep-dep** exists in the dependency graph"));
+        assert!(output.contains("truncated"));
+        assert!(!output.contains("was not found"));
+    }
+
+    #[test]
+    fn test_truncated_with_partial_paths_en() {
+        let view = ExplainView {
+            target_package: "urllib3".to_string(),
+            found: true,
+            is_direct: false,
+            paths: vec![vec!["requests".to_string(), "urllib3".to_string()]],
+            truncated: true,
+        };
+        let output = render_en(&view);
+        assert!(output.contains("**urllib3** is included via 1 path(s):"));
+        assert!(output.contains("- `requests` → `urllib3`"));
+        assert!(output.contains("path search was truncated"));
+        assert!(output.contains("incomplete"));
+    }
+
+    #[test]
+    fn test_truncated_no_paths_ja() {
+        let view = ExplainView {
+            target_package: "deep-dep".to_string(),
+            found: true,
+            is_direct: false,
+            paths: vec![],
+            truncated: true,
+        };
+        let output = render_ja(&view);
+        assert!(output.contains("## 依存関係の説明"));
+        assert!(output.contains("**deep-dep**"));
+        assert!(output.contains("打ち切られました"));
     }
 }

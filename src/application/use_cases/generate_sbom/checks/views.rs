@@ -55,6 +55,7 @@ where
                 found: false,
                 is_direct: false,
                 paths: Vec::new(),
+                truncated: false,
             });
         };
 
@@ -73,6 +74,7 @@ where
             found: is_direct || !paths.is_empty() || search.truncated,
             is_direct,
             paths,
+            truncated: search.truncated,
         })
     }
 

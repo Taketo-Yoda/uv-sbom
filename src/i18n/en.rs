@@ -281,6 +281,8 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     summary_explain_direct: "**{}** is a direct dependency of this project.",
     summary_explain_also_transitive: "It is also reachable through {} transitive path(s):",
     summary_explain_not_found: "Package **{}** was not found in this project's dependencies.",
+    summary_explain_truncated_no_paths: "**{}** exists in the dependency graph, but the path search was truncated before any complete path could be found. The dependency graph may be too complex for full path enumeration.",
+    summary_explain_truncated_note: "\n> **Note**: The path search was truncated due to graph complexity. The list above may be incomplete.",
 
     // Exploitability columns
     col_exploited_kev: "Exploited (KEV)",
@@ -953,6 +955,8 @@ mod tests {
             Messages::format(msgs.summary_explain_not_found, &["nope"]),
             "Package **nope** was not found in this project's dependencies."
         );
+        assert!(msgs.summary_explain_truncated_no_paths.contains("{}"));
+        assert!(msgs.summary_explain_truncated_note.contains("truncated"));
     }
 
     #[test]
