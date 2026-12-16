@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-16
+
 ### Security
 - **Subprocess environment sanitization and command-input validation (GHSA-vpfc-rg92-8q44, medium)** — child processes (`uv`, `git`) now run with a cleared environment that re-adds only a safe allowlist (`PATH`, `HOME`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`), preventing injected variables such as `UV_INDEX_URL` or `GIT_DIR` from altering their behavior. Package names passed to `uv lock --upgrade-package` are validated against PEP 508 charset rules and rejected if they start with `-`, blocking CLI option injection
 - **Config auto-discovery hardened against untrusted repositories (GHSA-vwxh-jjwq-228c, high)** — config file discovery now walks only from the project directory upward (never crossing filesystem boundaries) and validates that the resolved config path is within the project root, preventing a malicious repository from planting a config file that disables security checks. Config-derived `suggest_fix` is now ignored (`--suggest-fix` CLI flag required). Config file loading rejects symlinks and non-regular files. CVSS threshold values are validated to the 0.0–10.0 range
