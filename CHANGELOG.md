@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Config-derived `suggest_fix` is now ignored** — `suggest_fix: true` in the config file no longer triggers `uv lock` execution; the `--suggest-fix` CLI flag is now required. A warning is printed when the config value is ignored (GHSA-vwxh-jjwq-228c)
+- **Config file loading rejects symlinks and non-regular files** — prevents hanging on `/dev/zero` symlinks and reading through symlinks to arbitrary files (GHSA-vwxh-jjwq-228c)
+- **BFS queue size limit in dependency path enumeration** — `find_paths_to` now caps the BFS queue at 100,000 entries to prevent memory exhaustion on diamond-heavy dependency graphs
+- **File writer rejects dangling symlinks** — output files are no longer written through symbolic links, closing a path traversal bypass via crafted workspace members
+- **Python wrapper checksum verification is now fail-closed** — installation aborts if the expected checksum cannot be retrieved, instead of proceeding with a warning
+- **Document `--no-config` for untrusted repository scanning** — added guidance to SECURITY.md and docs/security-checks.md
+
 ### Fixed
 - **A vulnerability whose OSV details cannot be fetched is no longer dropped from the results** — previously a failed detail request (HTTP error, timeout, or invalid response) only printed a warning, so a scan could exit 0 although OSV had reported the vulnerability. The finding is now listed with severity `UNKNOWN` in the Markdown, CycloneDX JSON, and `--diff` output, and the run exits 3 ("incomplete", the same as a failed OSV batch query) unless a confirmed issue already makes it exit 1. `--workspace`, where confirmed issues do not affect the exit code, also exits 3 for such findings after writing all member SBOMs. A malicious-package advisory (`MAL-*`) without details is treated as a confirmed issue. `--update-baseline` does not record `UNKNOWN` findings (#1278)
 - **Vulnerabilities are no longer lost when OSV answers a batch query only partially** — every page of a paginated result is now fetched, and a response that does not answer every package is an error (exit code 3) instead of being read as "no vulnerabilities" (#1293)
