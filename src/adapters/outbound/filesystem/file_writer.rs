@@ -1,7 +1,6 @@
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::OutputPresenter;
 use crate::shared::error::SbomError;
-use crate::shared::security::validate_not_symlink;
 use crate::shared::Result;
 use std::fs;
 use std::io::{self, Write};
@@ -38,31 +37,26 @@ impl FileSystemWriter {
     }
 
     /// Security validation before writing:
-    /// - Reject if output path exists and is a symlink
+    /// - Reject if output path is a symlink (including dangling symlinks)
     /// - Validate parent directory chain doesn't contain symlinks
     fn validate_output_security(&self) -> Result<()> {
-        // If the file already exists, check it's not a symlink
-        if self.output_path.exists() {
-            validate_not_symlink(&self.output_path, "write").map_err(|e| {
-                SbomError::FileWriteError {
+        // symlink_metadata does not follow symlinks and succeeds on dangling
+        // symlinks, so this catches both live and dangling symlink targets.
+        if let Ok(meta) = fs::symlink_metadata(&self.output_path) {
+            if meta.is_symlink() {
+                return Err(SbomError::FileWriteError {
                     path: self.output_path.clone(),
-                    details: e.to_string(),
+                    details: "Refusing to write through symbolic link".to_string(),
                 }
-            })?;
+                .into());
+            }
         }
 
         // Validate parent directory chain for symlinks
         if let Some(parent) = self.output_path.parent() {
             if parent.exists() {
-                // Try to canonicalize to detect symlinks in path
                 match parent.canonicalize() {
-                    Ok(_canonical) => {
-                        // Check if canonical path differs significantly (might contain symlinks)
-                        // This is a basic check; a more thorough check would validate each component
-                        if let Ok(_original) = parent.canonicalize() {
-                            // If we got here, path is valid
-                        }
-                    }
+                    Ok(_canonical) => {}
                     Err(e) => {
                         return Err(SbomError::FileWriteError {
                             path: self.output_path.clone(),

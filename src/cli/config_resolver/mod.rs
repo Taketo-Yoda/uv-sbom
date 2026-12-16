@@ -109,7 +109,17 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         &args.license_deny,
         cfg.and_then(|c| c.license_policy.as_ref()),
     );
-    let suggest_fix = resolve_flag(args.suggest_fix, cfg.and_then(|c| c.suggest_fix));
+    // suggest_fix triggers external command execution (uv lock), so it is
+    // never activated by the config file alone — CLI --suggest-fix is required.
+    // Warn when the config sets it but the CLI does not.
+    let suggest_fix = args.suggest_fix;
+    if !args.suggest_fix {
+        if let Some(true) = cfg.and_then(|c| c.suggest_fix) {
+            eprintln!(
+                "warning: suggest_fix: true in config file is ignored; pass --suggest-fix on the CLI to enable"
+            );
+        }
+    }
     let check_abandoned = resolve_flag(args.check_abandoned, cfg.and_then(|c| c.check_abandoned));
     let check_yanked = resolve_flag(args.check_yanked, cfg.and_then(|c| c.check_yanked));
     let check_non_pypi = resolve_flag(args.check_non_pypi, cfg.and_then(|c| c.check_non_pypi));
@@ -564,20 +574,20 @@ mod tests {
     // --- suggest_fix merge tests ---
 
     #[test]
-    fn test_merge_config_suggest_fix_from_config() {
-        // suggest_fix: true in config, no CLI flag → merged value is true
+    fn test_merge_config_suggest_fix_from_config_ignored() {
+        // suggest_fix: true in config, no CLI flag → ignored (CLI-only flag)
         let args = Args::parse_from(["uv-sbom"]);
         let config = Some(ConfigFile {
             suggest_fix: Some(true),
             ..Default::default()
         });
         let result = merge_config(&args, &config).unwrap();
-        assert!(result.suggest_fix);
+        assert!(!result.suggest_fix);
     }
 
     #[test]
     fn test_merge_config_suggest_fix_cli_flag() {
-        // suggest_fix: true via CLI flag (CVE enabled by default) → merged value is true
+        // --suggest-fix CLI flag → merged value is true regardless of config
         let args = Args::parse_from(["uv-sbom", "--suggest-fix"]);
         let config = Some(ConfigFile {
             suggest_fix: Some(true),
@@ -588,8 +598,8 @@ mod tests {
     }
 
     #[test]
-    fn test_merge_config_suggest_fix_cli_wins_over_config_false() {
-        // suggest_fix: false in config, --suggest-fix CLI flag → CLI wins, merged value is true
+    fn test_merge_config_suggest_fix_cli_ignores_config_false() {
+        // --suggest-fix CLI flag → true even when config says false
         let args = Args::parse_from(["uv-sbom", "--suggest-fix"]);
         let config = Some(ConfigFile {
             suggest_fix: Some(false),

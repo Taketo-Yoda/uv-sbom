@@ -20,6 +20,7 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
 - [PyPI Link Verification](#pypi-link-verification)
 - [Exclude Pattern Input Validation](#exclude-pattern-input-validation)
+- [Scanning Untrusted Repositories](#scanning-untrusted-repositories)
 
 ---
 
@@ -525,5 +526,29 @@ uv-sbom -e '***'              # Only wildcards
 uv-sbom -e 'pkg;rm -rf /'     # Contains shell metacharacter
 uv-sbom -e "$(cat /etc/passwd)" # Shell command substitution blocked
 ```
+
+---
+
+## Scanning Untrusted Repositories
+
+When scanning repositories you do not fully trust (third-party code, open-source
+forks, pull requests from external contributors), always pass `--no-config`:
+
+```bash
+uv-sbom --no-config --check-cve /path/to/untrusted-repo
+```
+
+uv-sbom auto-discovers `uv-sbom.config.yml` from the project directory. A malicious
+repository could include a config file that:
+
+- Disables CVE checking (`check_cve: false`)
+- Raises severity thresholds to suppress findings (`cvss_threshold: 10.0`)
+- Ignores known vulnerabilities (`ignore_cves`)
+
+`--no-config` disables config discovery so only CLI flags you explicitly pass take
+effect.
+
+For CI pipelines that scan third-party repositories, include `--no-config` in the
+command line. See also [SECURITY.md](../SECURITY.md#scanning-untrusted-repositories).
 
 For more detailed security information, including threat model and attack vectors, see [SECURITY.md](../SECURITY.md).

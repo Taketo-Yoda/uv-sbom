@@ -267,10 +267,35 @@ impl IgnoreCve {
 const MAX_CONFIG_SIZE: u64 = 1024 * 1024;
 
 pub fn load_config_from_path(path: &Path) -> Result<ConfigFile, ConfigError> {
-    let metadata = std::fs::metadata(path).map_err(|source| ConfigError::ReadFailed {
+    // Use symlink_metadata so we detect symlinks before following them
+    let metadata = std::fs::symlink_metadata(path).map_err(|source| ConfigError::ReadFailed {
         path: path.to_path_buf(),
         source,
     })?;
+
+    // Reject symbolic links to prevent symlink-based attacks (e.g., pointing
+    // to /dev/zero which would hang on read)
+    if metadata.is_symlink() {
+        return Err(ConfigError::ReadFailed {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "config file is a symbolic link; use a regular file instead",
+            ),
+        });
+    }
+
+    // Reject non-regular files (FIFOs, device files, etc.)
+    if !metadata.is_file() {
+        return Err(ConfigError::ReadFailed {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "config path is not a regular file",
+            ),
+        });
+    }
+
     if metadata.len() > MAX_CONFIG_SIZE {
         return Err(ConfigError::FileTooLarge {
             path: path.to_path_buf(),

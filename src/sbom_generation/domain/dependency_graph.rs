@@ -55,12 +55,14 @@ impl DependencyGraph {
     }
 
     const MAX_PATHS: usize = 1000;
+    const MAX_QUEUE_SIZE: usize = 100_000;
 
     /// Returns all paths from any direct dependency to `target`.
     /// Each path is ordered `[direct_dep, ..., target]`.
     /// Returns an empty Vec if `target` is itself a direct dependency (one-hop not shown).
     /// Uses BFS with per-path visited tracking to handle cyclic graphs safely.
-    /// Stops after `MAX_PATHS` to prevent exponential blowup on diamond-heavy graphs.
+    /// Stops after `MAX_PATHS` results or `MAX_QUEUE_SIZE` pending entries to bound
+    /// both output size and memory on diamond-heavy graphs.
     pub fn find_paths_to(&self, target: &PackageName) -> Vec<Vec<PackageName>> {
         let mut results: Vec<Vec<PackageName>> = Vec::new();
         let mut queue: VecDeque<(PackageName, Vec<PackageName>, HashSet<PackageName>)> =
@@ -77,7 +79,7 @@ impl DependencyGraph {
         }
 
         while let Some((current, path, visited)) = queue.pop_front() {
-            if results.len() >= Self::MAX_PATHS {
+            if results.len() >= Self::MAX_PATHS || queue.len() >= Self::MAX_QUEUE_SIZE {
                 break;
             }
 
