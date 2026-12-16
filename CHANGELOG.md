@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-16
+
+### Security
+- **Subprocess environment sanitization and command-input validation (GHSA-vpfc-rg92-8q44, medium)** — child processes (`uv`, `git`) now run with a cleared environment that re-adds only a safe allowlist (`PATH`, `HOME`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`), preventing injected variables such as `UV_INDEX_URL` or `GIT_DIR` from altering their behavior. Package names passed to `uv lock --upgrade-package` are validated against PEP 508 charset rules and rejected if they start with `-`, blocking CLI option injection
+- **Config auto-discovery hardened against untrusted repositories (GHSA-vwxh-jjwq-228c, high)** — config file discovery now walks only from the project directory upward (never crossing filesystem boundaries) and validates that the resolved config path is within the project root, preventing a malicious repository from planting a config file that disables security checks. Config-derived `suggest_fix` is now ignored (`--suggest-fix` CLI flag required). Config file loading rejects symlinks and non-regular files. CVSS threshold values are validated to the 0.0–10.0 range
+- **Workspace member path traversal prevention (GHSA-gc7f-pj5j-whp9, high)** — workspace member paths declared in `uv.lock` are now validated with a two-tier check (lexical `strip_prefix` + filesystem `canonicalize`) to ensure they stay within the workspace root. Members with `..` traversal or symlink escapes are silently filtered out, preventing arbitrary file writes to directories outside the workspace. Output and baseline file writers reject symlinks
+- **Binary download integrity verification and safe extraction (GHSA-2wcv-3w64-c4w5, high)** — the Python wrapper (`uv-sbom-bin`) now verifies SHA256 checksums of downloaded binaries against a `checksums-sha256.txt` release asset before installation. Archive extraction validates that all paths stay within the destination directory (zip-slip protection) and rejects symlinks and hardlinks in tar archives. The release workflow generates and publishes the checksum file alongside binaries. Checksum verification is fail-closed
+- **Multiple input sanitization hardening (GHSA-4j69-fvx9-qmvm, medium)** — Markdown table cell escaping now neutralises link injection (`[text](url)`), image injection (`![alt](url)`), backtick escaping, and control characters. URL credentials in non-PyPI package source locations are redacted before output. Config file loading rejects files larger than 1 MiB (billion-laughs defense). Dependency path enumeration is capped at 1,000 paths and BFS queue at 100,000 entries to prevent excessive output on adversarial dependency graphs. `find_paths_to` returns structured `PathSearchResult` so callers can distinguish truncated searches from empty results
+
+### Fixed
+- **A vulnerability whose OSV details cannot be fetched is no longer dropped from the results** — previously a failed detail request (HTTP error, timeout, or invalid response) only printed a warning, so a scan could exit 0 although OSV had reported the vulnerability. The finding is now listed with severity `UNKNOWN` in the Markdown, CycloneDX JSON, and `--diff` output, and the run exits 3 ("incomplete", the same as a failed OSV batch query) unless a confirmed issue already makes it exit 1. `--workspace`, where confirmed issues do not affect the exit code, also exits 3 for such findings after writing all member SBOMs. A malicious-package advisory (`MAL-*`) without details is treated as a confirmed issue. `--update-baseline` does not record `UNKNOWN` findings (#1278)
+- **Vulnerabilities are no longer lost when OSV answers a batch query only partially** — every page of a paginated result is now fetched, and a response that does not answer every package is an error (exit code 3) instead of being read as "no vulnerabilities" (#1293)
+
 ## [4.3.0] - 2026-12-14
 
 ### Added

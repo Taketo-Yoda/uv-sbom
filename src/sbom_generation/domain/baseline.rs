@@ -43,14 +43,15 @@ impl VulnerabilityBaseline {
     /// which must save the **unfiltered** list.
     ///
     /// Malicious-package advisories (`MAL-`) are never recorded: malware must
-    /// not be accepted in bulk by a baseline snapshot.
+    /// not be accepted in bulk by a baseline snapshot. Neither are unevaluated
+    /// findings, whose severity nobody has seen yet.
     pub fn from_report(report: &[PackageVulnerabilities]) -> Self {
         let entries = report
             .iter()
             .flat_map(|pkg| {
                 pkg.vulnerabilities()
                     .iter()
-                    .filter(|vuln| !vuln.is_malicious())
+                    .filter(|vuln| !vuln.is_malicious() && !vuln.is_unevaluated())
                     .map(move |vuln| BaselineEntry {
                         package: pkg.package_name().to_string(),
                         version: pkg.current_version().to_string(),
@@ -260,5 +261,19 @@ mod tests {
         assert_eq!(baseline.len(), 1);
         assert!(baseline.contains("evil-pkg", "1.0.0", "CVE-2024-001"));
         assert!(!baseline.contains("evil-pkg", "1.0.0", "MAL-2024-0001"));
+    }
+
+    #[test]
+    fn test_from_report_skips_unevaluated_findings() {
+        let unevaluated = Vulnerability::without_details("CVE-2024-002".to_string()).unwrap();
+        let report = vec![make_pkg(
+            "pkg",
+            "1.0.0",
+            vec![make_vuln("CVE-2024-001"), unevaluated],
+        )];
+
+        let baseline = VulnerabilityBaseline::from_report(&report);
+        assert_eq!(baseline.len(), 1);
+        assert!(!baseline.contains("pkg", "1.0.0", "CVE-2024-002"));
     }
 }

@@ -105,6 +105,14 @@ pub(in super::super) fn render(
             "| {} | {} | {} |\n",
             messages.label_vuln_low, counts.low, low_status
         ));
+        // Emitted only when present, like the malicious row.
+        if counts.unknown > 0 {
+            has_warning = true;
+            output.push_str(&format!(
+                "| {} | {} | ⚠️ |\n",
+                messages.label_vuln_unknown, counts.unknown
+            ));
+        }
     } else {
         output.push_str(&format!("\n{}\n", messages.label_vuln_check_skipped));
     }
@@ -657,5 +665,27 @@ mod tests {
         let vuln_pos = output.find("Vulnerabilities (CRITICAL)").unwrap();
         assert!(transitive_pos < group_filter_pos);
         assert!(group_filter_pos < vuln_pos);
+    }
+
+    #[test]
+    fn test_unknown_row_only_when_present() {
+        let report = VulnerabilityReportView {
+            actionable: vec![make_vuln(SeverityView::Unknown)],
+            ..Default::default()
+        };
+        let output = render_summary(Locale::En, &[], Some(report.clone()), None);
+        assert!(output.contains("| Vulnerabilities (UNKNOWN) | 1 | ⚠️ |"));
+        assert!(output.contains(Messages::for_locale(Locale::En).overall_attention_recommended));
+
+        let output = render_summary(Locale::Ja, &[], Some(report), None);
+        assert!(output.contains("| 脆弱性 (UNKNOWN) | 1 | ⚠️ |"));
+
+        let output = render_summary(
+            Locale::En,
+            &[],
+            Some(VulnerabilityReportView::default()),
+            None,
+        );
+        assert!(!output.contains("UNKNOWN"));
     }
 }

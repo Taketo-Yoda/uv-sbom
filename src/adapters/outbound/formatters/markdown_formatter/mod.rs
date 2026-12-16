@@ -527,6 +527,7 @@ mod tests {
             found: true,
             is_direct: false,
             paths: vec![vec!["requests".to_string(), "urllib3".to_string()]],
+            truncated: false,
         });
 
         let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
@@ -577,6 +578,7 @@ mod tests {
             found: true,
             is_direct: false,
             paths: vec![vec!["requests".to_string(), "urllib3".to_string()]],
+            truncated: false,
         });
 
         let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();

@@ -23,6 +23,7 @@ pub(super) static JA_HELP_MESSAGES: HelpMessages = HelpMessages {
     suggest_fix: "脆弱性のある間接依存パッケージのアップグレード経路を提案",
     verify_links: "ハイパーリンク生成前に PyPI リンクの存在を検証（ネットワークアクセスが必要、Markdown 形式のみ）",
     config: "設定ファイルのパスを明示的に指定（自動検出より優先）",
+    no_config: "設定ファイルの自動検出を無効化（CLI フラグのみ使用）",
     ignore_cve: "無視する CVE ID（複数回指定可能）",
     check_license: "ポリシーに対するライセンスコンプライアンスをチェック（Markdown 形式のみ）",
     check_abandoned: "放置・メンテナンスされていないパッケージをチェック（しきい値日数以内にアップストリームのリリースなし）",

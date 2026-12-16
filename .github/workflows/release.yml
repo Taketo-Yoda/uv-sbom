@@ -127,6 +127,15 @@ jobs:
       - name: Display structure
         run: ls -R
 
+      - name: Generate checksums
+        run: |
+          sha256sum \
+            uv-sbom-*-linux-gnu/*.tar.gz \
+            uv-sbom-*-apple-darwin/*.tar.gz \
+            uv-sbom-*-windows-msvc/*.zip \
+            > checksums-sha256.txt
+          cat checksums-sha256.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@v3.0.5
         with:
@@ -134,6 +143,7 @@ jobs:
             uv-sbom-*-linux-gnu/*.tar.gz
             uv-sbom-*-apple-darwin/*.tar.gz
             uv-sbom-*-windows-msvc/*.zip
+            checksums-sha256.txt
           generate_release_notes: true
           body: |
             ## Installation

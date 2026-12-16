@@ -1,6 +1,7 @@
 pub mod config_resolver;
 pub mod error_display;
 pub mod exclude_groups;
+pub mod exit_code;
 pub mod incident;
 pub mod locale;
 pub mod runner;
@@ -61,6 +62,9 @@ pub struct Args {
 
     #[arg(short = 'c', long = "config", value_name = "PATH")]
     pub config: Option<String>,
+
+    #[arg(long, conflicts_with = "config")]
+    pub no_config: bool,
 
     #[arg(short = 'i', long = "ignore-cve", value_name = "CVE_ID")]
     pub ignore_cve: Vec<String>,
@@ -177,6 +181,7 @@ pub fn build_command(locale: Locale) -> Command {
         .mut_arg("suggest_fix", |a| a.help(h.suggest_fix))
         .mut_arg("verify_links", |a| a.help(h.verify_links))
         .mut_arg("config", |a| a.help(h.config))
+        .mut_arg("no_config", |a| a.help(h.no_config))
         .mut_arg("ignore_cve", |a| a.help(h.ignore_cve))
         .mut_arg("check_license", |a| a.help(h.check_license))
         .mut_arg("check_abandoned", |a| a.help(h.check_abandoned))
@@ -641,7 +646,7 @@ mod tests {
                 .get_arguments()
                 .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
                 .collect();
-            assert_eq!(options.len(), 33, "Args option count changed");
+            assert_eq!(options.len(), 34, "Args option count changed");
             for arg in options {
                 let text = arg.get_help().map(|s| s.to_string()).unwrap_or_default();
                 assert!(!text.is_empty(), "--{} has no help text", arg.get_id());

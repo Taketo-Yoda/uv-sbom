@@ -76,6 +76,8 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_config_invalid_format: "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_severity_threshold: "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_lang: "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"{}\"",
+    error_config_invalid_cvss_threshold: "設定が不正です: cvss_threshold は 0.0 から 10.0 の範囲内である必要があります。指定値: {}",
+    error_config_file_too_large: "設定ファイルが大きすぎます: {} ({}バイトが上限の{}バイトを超過)",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 uv.lockファイルを読み込み中: {}",
@@ -114,6 +116,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     warn_format_default_changing: "⚠️  警告: 出力形式が指定されていないため、JSON形式で出力します。v{} でデフォルトの出力形式は Markdown に変更されます。\n   JSON出力を維持するには --format json を、Markdown に今すぐ切り替えるには --format markdown を指定してください。\n   設定ファイル（例: uv-sbom.config.yml）で `format` を指定しても、この警告は表示されなくなります。",
     warn_abandoned_fetch_failed: "⚠️  警告: {}のメンテナンス情報の取得に失敗: {}",
     warn_vuln_detail_fetch_failed: "⚠️  警告: {}の詳細情報の取得に失敗: {}",
+    warn_vulns_unevaluated: "⚠️  警告: 脆弱性チェックは不完全です。詳細情報を取得できず、{}件の検出結果を評価できませんでした。該当する項目は重大度 UNKNOWN で表示されます。",
     warn_epss_fetch_failed: "警告: バッチ{}のEPSSデータ取得に失敗: {}",
     warn_kev_fetch_failed: "警告: KEVカタログの取得に失敗: {}",
     warn_ignored_cve_with_reason: "⚠ {} をパッケージ {} で無視しました (理由: {})",
@@ -234,6 +237,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     label_vuln_high: "脆弱性 (HIGH)",
     label_vuln_medium: "脆弱性 (MEDIUM)",
     label_vuln_low: "脆弱性 (LOW)",
+    label_vuln_unknown: "脆弱性 (UNKNOWN)",
     label_vuln_malicious: "悪意のあるパッケージ",
     label_license_violations: "ライセンス違反",
     label_vuln_check_skipped: "_脆弱性チェックはスキップされました。_",
@@ -280,6 +284,8 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     summary_explain_direct: "**{}** はこのプロジェクトの直接依存パッケージです。",
     summary_explain_also_transitive: "さらに {} 個の間接経路からも到達可能です:",
     summary_explain_not_found: "パッケージ **{}** はこのプロジェクトの依存関係に見つかりませんでした。",
+    summary_explain_truncated_no_paths: "**{}** は依存関係グラフに存在しますが、経路探索がグラフの複雑さにより途中で打ち切られました。完全な経路の列挙はできません。",
+    summary_explain_truncated_note: "\n> **注意**: グラフの複雑さにより経路探索が打ち切られました。上記のリストは不完全です。",
 
     // Exploitability columns
     col_exploited_kev: "悪用確認済み (KEV)",
@@ -889,6 +895,10 @@ mod tests {
             Messages::format(msgs.summary_explain_not_found, &["nope"]),
             "パッケージ **nope** はこのプロジェクトの依存関係に見つかりませんでした。"
         );
+        assert!(msgs.summary_explain_truncated_no_paths.contains("{}"));
+        assert!(msgs
+            .summary_explain_truncated_note
+            .contains("打ち切られました"));
     }
 
     #[test]

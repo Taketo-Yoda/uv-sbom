@@ -9,6 +9,7 @@ use crate::ports::outbound::{
     YankedStatusRepository,
 };
 use crate::sbom_generation::domain::{DependencyGraph, Package, UvLockSimulator};
+use crate::shared::security::redact_url_credentials;
 use crate::shared::Result;
 
 impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
@@ -58,7 +59,7 @@ where
                     name: pkg.name().to_string(),
                     version: pkg.version().to_string(),
                     source_label: kind.label().to_string(),
-                    source_location: kind.value().to_string(),
+                    source_location: redact_url_credentials(kind.value()),
                     is_direct: direct_names.contains(pkg.name()),
                 })
             })

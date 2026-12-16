@@ -9,6 +9,7 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [Checking for Vulnerabilities](#checking-for-vulnerabilities)
 - [Disabling CVE Checking](#disabling-cve-checking)
 - [Vulnerability Threshold Options](#vulnerability-threshold-options)
+- [Incomplete Vulnerability Checks](#incomplete-vulnerability-checks)
 - [Malicious Packages](#malicious-packages)
 - [Vulnerability Baseline](#vulnerability-baseline)
 - [License Compliance Check](#license-compliance-check)
@@ -19,6 +20,7 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
 - [PyPI Link Verification](#pypi-link-verification)
 - [Exclude Pattern Input Validation](#exclude-pattern-input-validation)
+- [Scanning Untrusted Repositories](#scanning-untrusted-repositories)
 
 ---
 
@@ -84,6 +86,21 @@ uv-sbom --format markdown --cvss-threshold 9.0
 - Cannot be used with `--no-check-cve`
 - Vulnerabilities below the threshold are still shown in the report but don't trigger exit code 1
 - When using `--cvss-threshold`, vulnerabilities without CVSS scores (N/A) are excluded from threshold evaluation
+
+## Incomplete Vulnerability Checks
+
+OSV first reports which advisories affect your packages, and uv-sbom then fetches the details of each one. If a detail request fails, uv-sbom keeps the finding instead of dropping it. A warning on stderr names each affected advisory, and the report lists it with severity `UNKNOWN` and no CVSS score or fixed version.
+
+Such a finding cannot be compared with a threshold, so it affects the exit code as follows:
+
+- Exit code 1 if the run also has a confirmed issue, such as another vulnerability above the threshold
+- Exit code 3 otherwise, the same as when OSV cannot be reached at all
+
+A failed detail request for a [malicious-package advisory](#malicious-packages) (`MAL-`) still gives exit code 1, because the ID alone is enough to fail the run.
+
+With `--workspace`, confirmed issues do not change the exit code, so only the exit code 3 rule applies (see [uv Workspace Support](workspace.md#aggregate-summary)).
+
+Run uv-sbom again to retry. If the details of one advisory stay unavailable, review it manually and then ignore it with `--ignore-cve` or `ignore_cves` (neither applies to `--diff`). `--update-baseline` does not record findings with severity `UNKNOWN`.
 
 ## Malicious Packages
 
@@ -509,5 +526,29 @@ uv-sbom -e '***'              # Only wildcards
 uv-sbom -e 'pkg;rm -rf /'     # Contains shell metacharacter
 uv-sbom -e "$(cat /etc/passwd)" # Shell command substitution blocked
 ```
+
+---
+
+## Scanning Untrusted Repositories
+
+When scanning repositories you do not fully trust (third-party code, open-source
+forks, pull requests from external contributors), always pass `--no-config`:
+
+```bash
+uv-sbom --no-config --check-cve /path/to/untrusted-repo
+```
+
+uv-sbom auto-discovers `uv-sbom.config.yml` from the project directory. A malicious
+repository could include a config file that:
+
+- Disables CVE checking (`check_cve: false`)
+- Raises severity thresholds to suppress findings (`cvss_threshold: 10.0`)
+- Ignores known vulnerabilities (`ignore_cves`)
+
+`--no-config` disables config discovery so only CLI flags you explicitly pass take
+effect.
+
+For CI pipelines that scan third-party repositories, include `--no-config` in the
+command line. See also [SECURITY.md](../SECURITY.md#scanning-untrusted-repositories).
 
 For more detailed security information, including threat model and attack vectors, see [SECURITY.md](../SECURITY.md).

@@ -20,6 +20,10 @@ pub struct ExplainView {
     /// dependency with no other path (one-hop paths are not shown, per
     /// `DependencyGraph::find_paths_to`) or when the target was not found.
     pub paths: Vec<Vec<String>>,
+    /// Whether the path search was truncated by queue or path limits.
+    /// When `true`, the `paths` list is incomplete and may even be empty
+    /// despite the package being present in the dependency graph.
+    pub truncated: bool,
 }
 
 #[cfg(test)]
@@ -32,6 +36,7 @@ mod tests {
             found,
             is_direct,
             paths,
+            truncated: false,
         }
     }
 

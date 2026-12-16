@@ -65,6 +65,14 @@ pub struct SbomResponse {
 }
 
 impl SbomResponse {
+    /// Returns how many vulnerabilities could not be evaluated because their
+    /// details were not available (0 when the check did not run).
+    pub fn unevaluated_vulnerability_count(&self) -> usize {
+        self.vulnerability_check_result
+            .as_ref()
+            .map_or(0, |result| result.unevaluated_count())
+    }
+
     pub fn builder() -> SbomResponseBuilder {
         SbomResponseBuilder::new()
     }

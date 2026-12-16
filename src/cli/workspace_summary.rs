@@ -21,6 +21,8 @@ use std::collections::{BTreeSet, HashSet};
 pub struct MemberFindings {
     pub member_name: String,
     pub actionable_cve_count: usize,
+    /// Findings whose details could not be fetched (also in `actionable_cve_count`)
+    pub unevaluated_cve_count: usize,
     pub has_license_violations: bool,
     pub has_abandoned_packages: bool,
     pub has_yanked_packages: bool,
@@ -39,6 +41,7 @@ impl MemberFindings {
                 .as_ref()
                 .map(|r| r.actionable_count())
                 .unwrap_or(0),
+            unevaluated_cve_count: response.unevaluated_vulnerability_count(),
             has_license_violations: response.has_license_violations,
             has_abandoned_packages: response
                 .abandoned_packages_report
@@ -245,6 +248,7 @@ mod tests {
         MemberFindings {
             member_name: member_name.to_string(),
             actionable_cve_count: cve,
+            unevaluated_cve_count: 0,
             has_license_violations: license,
             has_abandoned_packages: false,
             has_yanked_packages: false,
@@ -396,7 +400,11 @@ mod tests {
         let above_threshold = vec![PackageVulnerabilities::new(
             "requests".to_string(),
             "2.31.0".to_string(),
-            vec![vulnerability],
+            vec![
+                vulnerability,
+                Vulnerability::without_details("CVE-2024-0002".to_string())
+                    .expect("valid vulnerability"),
+            ],
         )];
         let vulnerability_check_result = VulnerabilityCheckResult {
             above_threshold,
@@ -413,7 +421,8 @@ mod tests {
 
         let findings = MemberFindings::from_response("api", &response);
 
-        assert_eq!(findings.actionable_cve_count, 1);
+        assert_eq!(findings.actionable_cve_count, 2);
+        assert_eq!(findings.unevaluated_cve_count, 1);
     }
 
     #[test]

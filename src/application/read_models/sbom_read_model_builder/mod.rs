@@ -307,6 +307,7 @@ mod tests {
             found: true,
             is_direct: false,
             paths: vec![vec!["requests".to_string(), "urllib3".to_string()]],
+            truncated: false,
         };
 
         let check_results = CheckResults {

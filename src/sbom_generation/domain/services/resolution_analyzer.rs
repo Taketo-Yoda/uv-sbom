@@ -67,6 +67,7 @@ impl ResolutionAnalyzer {
                     .map(|pkg_name| {
                         dependency_graph
                             .find_paths_to(&pkg_name)
+                            .paths
                             .into_iter()
                             .map(|path| path.iter().map(|p| p.as_str().to_string()).collect())
                             .collect()

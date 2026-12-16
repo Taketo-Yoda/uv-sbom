@@ -1,5 +1,5 @@
 use crate::ports::outbound::workspace_reader::{WorkspaceMember, WorkspaceReader};
-use crate::shared::security::{read_file_with_security, MAX_FILE_SIZE};
+use crate::shared::security::{read_file_with_security, validate_path_containment, MAX_FILE_SIZE};
 use crate::shared::Result;
 use anyhow::Context;
 use serde::Deserialize;
@@ -74,7 +74,7 @@ impl UvWorkspaceReader {
 
         let members = member_ids
             .into_iter()
-            .map(|member_id| {
+            .filter_map(|member_id| {
                 // Strategy 1 (old uv format): member_id is a relative path such as
                 // "packages/alpha". Look for a package whose source.editable or
                 // source.virtual matches that path exactly.
@@ -86,10 +86,13 @@ impl UvWorkspaceReader {
                         .unwrap_or(false)
                 }) {
                     let absolute_path = workspace_root.join(&member_id);
-                    return WorkspaceMember {
+                    if validate_path_containment(workspace_root, &absolute_path).is_err() {
+                        return None;
+                    }
+                    return Some(WorkspaceMember {
                         name: pkg.name.clone(),
                         absolute_path,
-                    };
+                    });
                 }
 
                 // Strategy 2 (new uv format ≥ 0.5): member_id is the package *name*
@@ -103,10 +106,13 @@ impl UvWorkspaceReader {
                         .map(|p| p.to_owned())
                         .unwrap_or_else(|| member_id.clone());
                     let absolute_path = workspace_root.join(&rel);
-                    return WorkspaceMember {
+                    if validate_path_containment(workspace_root, &absolute_path).is_err() {
+                        return None;
+                    }
+                    return Some(WorkspaceMember {
                         name: pkg.name.clone(),
                         absolute_path,
-                    };
+                    });
                 }
 
                 // Fallback: treat member_id as a relative path and derive name from
@@ -116,10 +122,13 @@ impl UvWorkspaceReader {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| member_id.clone());
                 let absolute_path = workspace_root.join(&member_id);
-                WorkspaceMember {
+                if validate_path_containment(workspace_root, &absolute_path).is_err() {
+                    return None;
+                }
+                Some(WorkspaceMember {
                     name,
                     absolute_path,
-                }
+                })
             })
             .collect();
 

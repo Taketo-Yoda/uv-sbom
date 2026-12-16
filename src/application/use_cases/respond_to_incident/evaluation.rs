@@ -327,6 +327,7 @@ fn dependency_position(graph: &DependencyGraph, name: &str) -> (bool, Vec<Vec<St
     let is_direct = graph.direct_dependencies().contains(&package_name);
     let paths = graph
         .find_paths_to(&package_name)
+        .paths
         .into_iter()
         .map(|path| path.iter().map(|p| p.as_str().to_string()).collect())
         .collect();

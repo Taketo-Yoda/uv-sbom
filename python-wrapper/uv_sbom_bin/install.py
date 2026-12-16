@@ -1,20 +1,26 @@
 """Binary installation logic for uv-sbom."""
 
+import hashlib
 import os
 import platform
 import sys
 import tarfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.request import urlretrieve
 
 # Version of uv-sbom to install
-UV_SBOM_VERSION = "4.3.0"
+UV_SBOM_VERSION = "4.3.1"
 
 # GitHub release URL template
 RELEASE_URL_TEMPLATE = (
     "https://github.com/Taketo-Yoda/uv-sbom/releases/download/"
     "v{version}/uv-sbom-{platform}.{ext}"
+)
+
+CHECKSUMS_URL_TEMPLATE = (
+    "https://github.com/Taketo-Yoda/uv-sbom/releases/download/"
+    "v{version}/checksums-sha256.txt"
 )
 
 
@@ -72,6 +78,56 @@ def get_binary_path():
         return binary_dir / "uv-sbom"
 
 
+def sha256_file(path):
+    """Compute SHA-256 hex digest of a file."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fetch_expected_checksum(asset_filename):
+    """Download the checksums file and return the expected hash for the asset.
+
+    Returns None if the checksums file is unavailable (pre-v4.3.1 releases).
+    """
+    url = CHECKSUMS_URL_TEMPLATE.format(version=UV_SBOM_VERSION)
+    import tempfile
+
+    try:
+        tmp = Path(tempfile.mkdtemp()) / "checksums-sha256.txt"
+        urlretrieve(url, tmp)
+        for line in tmp.read_text().splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2:
+                digest, name = parts
+                # The name may include a directory prefix from the artifact structure
+                if PurePosixPath(name).name == asset_filename:
+                    return digest.lower()
+        return None
+    except Exception:
+        return None
+    finally:
+        try:
+            tmp.unlink()
+        except Exception:
+            pass
+
+
+def verify_checksum(archive_path, expected):
+    """Verify SHA-256 checksum of the downloaded archive."""
+    actual = sha256_file(archive_path)
+    if actual != expected:
+        raise RuntimeError(
+            f"Checksum mismatch for {archive_path.name}!\n"
+            f"  Expected: {expected}\n"
+            f"  Actual:   {actual}\n"
+            "The download may be corrupted or tampered with."
+        )
+    print(f"✅ Checksum verified: {actual}")
+
+
 def download_binary(platform_str, extension, dest_dir):
     """Download the binary archive for the current platform.
 
@@ -98,28 +154,66 @@ def download_binary(platform_str, extension, dest_dir):
     try:
         urlretrieve(url, archive_path)
         print(f"Downloaded to {archive_path}")
-        return archive_path
     except Exception as e:
         raise RuntimeError(
             f"Failed to download uv-sbom binary: {e}\n"
             f"URL: {url}"
         )
 
+    expected = fetch_expected_checksum(archive_name)
+    if expected is not None:
+        verify_checksum(archive_path, expected)
+    else:
+        raise RuntimeError(
+            f"Checksum verification failed: could not retrieve expected "
+            f"checksum for {archive_name}.\n"
+            "Refusing to install an unverified binary. "
+            "If this release predates checksum support, install from source."
+        )
+
+    return archive_path
+
+
+def _is_within_directory(directory, target):
+    """Check that target is within directory (zip-slip protection)."""
+    abs_directory = os.path.realpath(directory)
+    abs_target = os.path.realpath(target)
+    return abs_target.startswith(abs_directory + os.sep) or abs_target == abs_directory
+
 
 def extract_binary(archive_path, dest_dir):
     """Extract the binary from the downloaded archive.
+
+    Validates that all extracted paths stay within dest_dir (zip-slip protection).
 
     Args:
         archive_path: Path to the archive file
         dest_dir: Destination directory for extraction
     """
     print(f"Extracting {archive_path}...")
+    dest_str = str(dest_dir)
 
     if archive_path.suffix == ".zip" or archive_path.name.endswith(".zip"):
         with zipfile.ZipFile(archive_path, 'r') as zip_ref:
+            for info in zip_ref.infolist():
+                target = os.path.join(dest_str, info.filename)
+                if not _is_within_directory(dest_str, target):
+                    raise RuntimeError(
+                        f"Unsafe path in archive: {info.filename}"
+                    )
             zip_ref.extractall(dest_dir)
     else:  # tar.gz
         with tarfile.open(archive_path, 'r:gz') as tar_ref:
+            for member in tar_ref.getmembers():
+                target = os.path.join(dest_str, member.name)
+                if not _is_within_directory(dest_str, target):
+                    raise RuntimeError(
+                        f"Unsafe path in archive: {member.name}"
+                    )
+                if member.issym() or member.islnk():
+                    raise RuntimeError(
+                        f"Unexpected link in archive: {member.name}"
+                    )
             tar_ref.extractall(dest_dir)
 
     print(f"Extracted to {dest_dir}")

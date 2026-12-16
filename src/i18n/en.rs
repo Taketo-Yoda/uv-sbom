@@ -76,6 +76,8 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_invalid_format: "Invalid config: format must be one of: json, markdown. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
     error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
+    error_config_invalid_cvss_threshold: "Invalid config: cvss_threshold must be between 0.0 and 10.0. Got: {}",
+    error_config_file_too_large: "Config file too large: {} ({} bytes exceeds {} byte limit)",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 Loading uv.lock file from: {}",
@@ -114,6 +116,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     warn_format_default_changing: "⚠️  Warning: No output format specified; using JSON. The default output format will change to Markdown in v{}.\n   To keep JSON output, pass --format json. To switch to Markdown now, pass --format markdown.\n   Alternatively, set `format` in your config file (e.g. uv-sbom.config.yml) to silence this warning.",
     warn_abandoned_fetch_failed: "⚠️  Warning: Failed to fetch maintenance info for {}: {}",
     warn_vuln_detail_fetch_failed: "⚠️  Warning: Failed to fetch details for {}: {}",
+    warn_vulns_unevaluated: "⚠️  Warning: The vulnerability check is incomplete: {} finding(s) could not be evaluated because their details were unavailable. They are listed with severity UNKNOWN.",
     warn_epss_fetch_failed: "Warning: EPSS fetch failed for batch {}: {}",
     warn_kev_fetch_failed: "Warning: KEV catalog fetch failed: {}",
     warn_ignored_cve_with_reason: "⚠ Ignored {} for package {} (reason: {})",
@@ -231,6 +234,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     label_vuln_high: "Vulnerabilities (HIGH)",
     label_vuln_medium: "Vulnerabilities (MEDIUM)",
     label_vuln_low: "Vulnerabilities (LOW)",
+    label_vuln_unknown: "Vulnerabilities (UNKNOWN)",
     label_vuln_malicious: "Malicious packages",
     label_license_violations: "License violations",
     label_vuln_check_skipped: "_Vulnerability check skipped._",
@@ -277,6 +281,8 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     summary_explain_direct: "**{}** is a direct dependency of this project.",
     summary_explain_also_transitive: "It is also reachable through {} transitive path(s):",
     summary_explain_not_found: "Package **{}** was not found in this project's dependencies.",
+    summary_explain_truncated_no_paths: "**{}** exists in the dependency graph, but the path search was truncated before any complete path could be found. The dependency graph may be too complex for full path enumeration.",
+    summary_explain_truncated_note: "\n> **Note**: The path search was truncated due to graph complexity. The list above may be incomplete.",
 
     // Exploitability columns
     col_exploited_kev: "Exploited (KEV)",
@@ -949,6 +955,8 @@ mod tests {
             Messages::format(msgs.summary_explain_not_found, &["nope"]),
             "Package **nope** was not found in this project's dependencies."
         );
+        assert!(msgs.summary_explain_truncated_no_paths.contains("{}"));
+        assert!(msgs.summary_explain_truncated_note.contains("truncated"));
     }
 
     #[test]

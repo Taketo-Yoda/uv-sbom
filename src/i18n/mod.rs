@@ -124,6 +124,8 @@ pub struct Messages {
     pub error_config_invalid_format: &'static str,
     pub error_config_invalid_severity_threshold: &'static str,
     pub error_config_invalid_lang: &'static str,
+    pub error_config_invalid_cvss_threshold: &'static str,
+    pub error_config_file_too_large: &'static str,
 
     // Progress messages (use case layer)
     pub progress_loading_lockfile: &'static str,
@@ -161,6 +163,7 @@ pub struct Messages {
     pub warn_format_default_changing: &'static str,
     pub warn_abandoned_fetch_failed: &'static str,
     pub warn_vuln_detail_fetch_failed: &'static str,
+    pub warn_vulns_unevaluated: &'static str,
     pub warn_epss_fetch_failed: &'static str,
     pub warn_kev_fetch_failed: &'static str,
     pub warn_ignored_cve_with_reason: &'static str,
@@ -280,6 +283,7 @@ pub struct Messages {
     pub label_vuln_high: &'static str,
     pub label_vuln_medium: &'static str,
     pub label_vuln_low: &'static str,
+    pub label_vuln_unknown: &'static str,
     pub label_vuln_malicious: &'static str,
     pub label_license_violations: &'static str,
     pub label_vuln_check_skipped: &'static str,
@@ -326,6 +330,8 @@ pub struct Messages {
     pub summary_explain_direct: &'static str,
     pub summary_explain_also_transitive: &'static str,
     pub summary_explain_not_found: &'static str,
+    pub summary_explain_truncated_no_paths: &'static str,
+    pub summary_explain_truncated_note: &'static str,
 
     // Exploitability columns (conditional on --check-exploitability)
     pub col_exploited_kev: &'static str,
@@ -552,6 +558,16 @@ mod tests {
                 JA_MESSAGES.error_config_invalid_lang,
                 1,
             ),
+            (
+                EN_MESSAGES.error_config_invalid_cvss_threshold,
+                JA_MESSAGES.error_config_invalid_cvss_threshold,
+                1,
+            ),
+            (
+                EN_MESSAGES.error_config_file_too_large,
+                JA_MESSAGES.error_config_file_too_large,
+                3,
+            ),
         ];
         for (en, ja, expected_count) in pairs {
             let en_count = en.matches("{}").count();
@@ -652,6 +668,8 @@ mod tests {
             error_config_invalid_format,
             error_config_invalid_severity_threshold,
             error_config_invalid_lang,
+            error_config_invalid_cvss_threshold,
+            error_config_file_too_large,
             progress_loading_lockfile,
             progress_detected_packages,
             progress_parsing_deps,
@@ -679,6 +697,7 @@ mod tests {
             warn_format_default_changing,
             warn_abandoned_fetch_failed,
             warn_vuln_detail_fetch_failed,
+            warn_vulns_unevaluated,
             warn_epss_fetch_failed,
             warn_kev_fetch_failed,
             warn_ignored_cve_with_reason,
@@ -768,6 +787,7 @@ mod tests {
             label_vuln_high,
             label_vuln_medium,
             label_vuln_low,
+            label_vuln_unknown,
             label_vuln_malicious,
             label_license_violations,
             label_vuln_check_skipped,
@@ -804,6 +824,8 @@ mod tests {
             summary_explain_direct,
             summary_explain_also_transitive,
             summary_explain_not_found,
+            summary_explain_truncated_no_paths,
+            summary_explain_truncated_note,
             col_exploited_kev,
             col_epss,
             progress_fetching_exploitability,

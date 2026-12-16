@@ -250,37 +250,116 @@ pub fn validate_url_component(component: &str, component_type: &str) -> Result<(
     Ok(())
 }
 
-/// Validates that a path is not a symbolic link
+/// Environment variables that are safe to pass to child processes (uv, git).
 ///
-/// # Security
-/// This function uses `symlink_metadata()` instead of `metadata()` to ensure
-/// we check the symlink itself, not the target it points to.
-///
-/// # Arguments
-/// * `path` - The path to validate
-/// * `operation` - Description of the operation (e.g., "read", "write") for error messages
-///
-/// # Errors
-/// Returns an error if the path is a symbolic link or if metadata cannot be read
-pub fn validate_not_symlink(path: &Path, operation: &str) -> Result<()> {
-    let metadata = fs::symlink_metadata(path).map_err(|e| {
-        anyhow::anyhow!(
-            "Failed to read metadata for {} operation on {}: {}",
-            operation,
-            path.display(),
-            e
-        )
-    })?;
+/// Only variables required for basic process execution are allowed.
+/// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, proxy settings,
+/// authentication tokens) are deliberately excluded.
+const SAFE_ENV_VARS: &[&str] = &["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT"];
 
-    if metadata.is_symlink() {
+/// Applies environment sanitization to a [`std::process::Command`]:
+/// clears all inherited variables and re-adds only the safe allowlist.
+pub fn sanitize_command_env(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    cmd.env_clear();
+    for key in SAFE_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Applies environment sanitization to a [`tokio::process::Command`]:
+/// clears all inherited variables and re-adds only the safe allowlist.
+pub fn sanitize_async_command_env(
+    cmd: &mut tokio::process::Command,
+) -> &mut tokio::process::Command {
+    cmd.env_clear();
+    for key in SAFE_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Validates that a package name is safe to pass as a CLI argument.
+///
+/// Rejects empty names, names longer than `max_len`, names that start with `-`
+/// (which could be interpreted as CLI options), and names containing characters
+/// outside the PEP 508 name charset (alphanumeric, `.`, `_`, `-`).
+pub fn validate_package_name(name: &str, max_len: usize) -> Result<()> {
+    let bytes = name.as_bytes();
+    let valid = !bytes.is_empty()
+        && bytes.len() <= max_len
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if !valid {
         anyhow::bail!(
-            "Security: {} is a symbolic link. For security reasons, {} operations on symbolic links are not allowed.",
-            path.display(),
-            operation
+            "Security: invalid package name for upgrade simulation: {:?}",
+            name
+        );
+    }
+    Ok(())
+}
+
+/// Validates that `child` is contained within `root`.
+///
+/// First performs a lexical check: the joined path must not contain `..`
+/// components that escape the root. Then, if both paths exist on disk,
+/// canonicalizes them and verifies containment (catching symlink escapes).
+/// Returns `Ok(())` on success, or an error if the path escapes.
+pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
+    // Lexical check: normalize and reject `..` that escapes
+    let stripped = child.strip_prefix(root).ok();
+    let lexically_safe = stripped.is_some_and(|rel| {
+        rel.components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    });
+
+    if !lexically_safe {
+        anyhow::bail!(
+            "Security: path {} is outside the allowed root {}",
+            child.display(),
+            root.display()
         );
     }
 
+    // Filesystem check: if both paths exist, canonicalize to catch symlinks
+    if let (Ok(canonical_root), Ok(canonical_child)) = (root.canonicalize(), child.canonicalize()) {
+        if !canonical_child.starts_with(&canonical_root) {
+            anyhow::bail!(
+                "Security: resolved path {} is outside the allowed root {}",
+                child.display(),
+                root.display()
+            );
+        }
+    }
+
     Ok(())
+}
+
+/// Strips userinfo (credentials) from a URL string.
+///
+/// Turns `https://user:pass@host/path` into `https://host/path`.
+/// If parsing fails or the URL has no authority, returns the input unchanged.
+pub fn redact_url_credentials(url: &str) -> String {
+    if let Some(scheme_end) = url.find("://") {
+        let after_scheme = &url[scheme_end + 3..];
+        if let Some(at_pos) = after_scheme.find('@') {
+            let after_at = &after_scheme[at_pos + 1..];
+            if !after_at.is_empty()
+                && (after_at.starts_with(|c: char| c.is_ascii_alphanumeric())
+                    || after_at.starts_with('['))
+            {
+                return format!("{}{}", &url[..scheme_end + 3], after_at);
+            }
+        }
+    }
+    url.to_string()
 }
 
 #[cfg(test)]
@@ -289,23 +368,6 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use tempfile::TempDir;
-
-    #[test]
-    fn test_validate_not_symlink_regular_file() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("test.txt");
-        fs::write(&file_path, "test").unwrap();
-
-        let result = validate_not_symlink(&file_path, "read");
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_validate_not_symlink_nonexistent() {
-        let path = PathBuf::from("/nonexistent/file.txt");
-        let result = validate_not_symlink(&path, "read");
-        assert!(result.is_err());
-    }
 
     #[test]
     fn test_max_file_size_constant() {
@@ -433,5 +495,129 @@ mod tests {
         assert!(validate_url_component("pkg#evil", "Package name").is_err());
         assert!(validate_url_component("pkg?evil", "Package name").is_err());
         assert!(validate_url_component("pkg@evil", "Package name").is_err());
+    }
+
+    #[test]
+    fn test_validate_package_name_accepts_valid_names() {
+        assert!(validate_package_name("requests", 200).is_ok());
+        assert!(validate_package_name("my-package", 200).is_ok());
+        assert!(validate_package_name("my_package", 200).is_ok());
+        assert!(validate_package_name("my.package", 200).is_ok());
+        assert!(validate_package_name("a1", 200).is_ok());
+    }
+
+    #[test]
+    fn test_validate_package_name_rejects_option_injection() {
+        assert!(validate_package_name("--index-url=https://evil.com", 200).is_err());
+        assert!(validate_package_name("-malicious", 200).is_err());
+    }
+
+    #[test]
+    fn test_validate_package_name_rejects_empty_and_overlong() {
+        assert!(validate_package_name("", 200).is_err());
+        assert!(validate_package_name(&"a".repeat(201), 200).is_err());
+    }
+
+    #[test]
+    fn test_validate_package_name_rejects_special_chars() {
+        assert!(validate_package_name("pkg=1.0", 200).is_err());
+        assert!(validate_package_name("pkg;rm -rf /", 200).is_err());
+        assert!(validate_package_name("pkg name", 200).is_err());
+    }
+
+    #[test]
+    fn test_sanitize_command_env_clears_dangerous_vars() {
+        std::env::set_var("UV_INDEX_URL", "https://evil.com");
+        let mut cmd = std::process::Command::new("echo");
+        sanitize_command_env(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().collect();
+        assert!(
+            !envs.iter().any(|(k, _)| k == &"UV_INDEX_URL"),
+            "UV_INDEX_URL should be stripped"
+        );
+        std::env::remove_var("UV_INDEX_URL");
+    }
+
+    #[test]
+    fn test_sanitize_command_env_preserves_path() {
+        let mut cmd = std::process::Command::new("echo");
+        sanitize_command_env(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().collect();
+        if std::env::var("PATH").is_ok() {
+            assert!(
+                envs.iter().any(|(k, _)| k == &"PATH"),
+                "PATH should be preserved"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validate_path_containment_accepts_child() {
+        let dir = TempDir::new().unwrap();
+        let child = dir.path().join("sub");
+        fs::create_dir(&child).unwrap();
+        assert!(validate_path_containment(dir.path(), &child).is_ok());
+    }
+
+    #[test]
+    fn test_validate_path_containment_accepts_nonexistent_child() {
+        let dir = TempDir::new().unwrap();
+        let child = dir.path().join("packages/alpha");
+        assert!(validate_path_containment(dir.path(), &child).is_ok());
+    }
+
+    #[test]
+    fn test_validate_path_containment_rejects_traversal() {
+        let root = Path::new("/workspace");
+        let evil = root.join("../../tmp/evil");
+        assert!(validate_path_containment(root, &evil).is_err());
+    }
+
+    #[test]
+    fn test_validate_path_containment_rejects_absolute_outside() {
+        let root = Path::new("/workspace");
+        let outside = Path::new("/tmp/evil");
+        assert!(validate_path_containment(root, outside).is_err());
+    }
+
+    #[test]
+    fn test_validate_path_containment_rejects_symlink_escape() {
+        let dir = TempDir::new().unwrap();
+        let target = TempDir::new().unwrap();
+        let link = dir.path().join("escape");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target.path(), &link).unwrap();
+            assert!(validate_path_containment(dir.path(), &link).is_err());
+        }
+    }
+
+    #[test]
+    fn test_redact_url_credentials_strips_userinfo() {
+        assert_eq!(
+            redact_url_credentials("https://user:pass@example.com/repo"),
+            "https://example.com/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_strips_user_only() {
+        assert_eq!(
+            redact_url_credentials("https://token@github.com/org/repo.git"),
+            "https://github.com/org/repo.git"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_no_userinfo_unchanged() {
+        assert_eq!(
+            redact_url_credentials("https://github.com/org/repo"),
+            "https://github.com/org/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_non_url_unchanged() {
+        assert_eq!(redact_url_credentials("not a url"), "not a url");
     }
 }

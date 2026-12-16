@@ -15,6 +15,9 @@ pub fn load_config(
     locale: Locale,
 ) -> Result<Option<ConfigFile>> {
     let msgs = Messages::for_locale(locale);
+    if args.no_config {
+        return Ok(None);
+    }
     if let Some(ref config_path) = args.config {
         let path = std::path::Path::new(config_path);
         let cfg = config::load_config_from_path(path)?;

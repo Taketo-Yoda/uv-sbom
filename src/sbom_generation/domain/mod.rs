@@ -22,7 +22,8 @@ pub use baseline::{BaselineEntry, VulnerabilityBaseline};
 pub use cve_ignore_rule::CveIgnoreRule;
 #[allow(unused_imports)]
 pub use dependency_diff::{ChangeType, DependencyDiff, DiffSummary, PackageChange};
-pub use dependency_graph::DependencyGraph;
+#[allow(unused_imports)]
+pub use dependency_graph::{DependencyGraph, PathSearchResult};
 pub use enriched_package::EnrichedPackage;
 #[allow(unused_imports)]
 pub use exploitability::ExploitabilityInfo;
