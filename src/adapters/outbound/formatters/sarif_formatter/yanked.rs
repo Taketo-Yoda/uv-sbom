@@ -1,0 +1,139 @@
+//! Maps yanked-version findings to SARIF rules and results.
+
+use super::fingerprint::fingerprint;
+use super::rules::RuleRegistry;
+use super::schema::{
+    Configuration, Level, Location, PartialFingerprints, ResultProperties, Rule, RuleProperties,
+    SarifResult, Text,
+};
+use super::INFORMATION_URI;
+use crate::application::read_models::yanked_package::YankedPackagesReport;
+
+const RULE_ID: &str = "uv-sbom/yanked-version";
+const TAG: &str = "supply-chain";
+
+pub(super) fn build_results(
+    report: &YankedPackagesReport,
+    rules: &mut RuleRegistry,
+) -> Vec<SarifResult> {
+    report
+        .packages
+        .iter()
+        .map(|pkg| {
+            let rule_index = rules.register(rule());
+            let mut msg = format!("{} {} has been yanked from PyPI.", pkg.name, pkg.version);
+            if let Some(reason) = &pkg.reason {
+                msg.push_str(&format!(" Reason: {reason}."));
+            }
+            SarifResult {
+                rule_id: RULE_ID.to_string(),
+                rule_index,
+                level: Level::Error,
+                message: Text::new(msg),
+                locations: vec![Location::lockfile()],
+                partial_fingerprints: PartialFingerprints {
+                    primary_location_line_hash: fingerprint(RULE_ID, &pkg.name, &pkg.version),
+                },
+                properties: ResultProperties {
+                    tags: vec![TAG],
+                    security_severity: None,
+                    in_kev: None,
+                    epss_percentile: None,
+                },
+            }
+        })
+        .collect()
+}
+
+fn rule() -> Rule {
+    Rule {
+        id: RULE_ID.to_string(),
+        short_description: Text::new("Yanked package version"),
+        full_description: Text::new("uv-sbom/yanked-version: Yanked package version"),
+        help: Text::new("This package version has been yanked from PyPI by its maintainer."),
+        help_uri: INFORMATION_URI.to_string(),
+        default_configuration: Configuration {
+            level: Level::Error,
+        },
+        properties: RuleProperties {
+            tags: vec![TAG],
+            security_severity: None,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::read_models::yanked_package::YankedPackageView;
+
+    fn pkg(name: &str, reason: Option<&str>) -> YankedPackageView {
+        YankedPackageView {
+            name: name.to_string(),
+            version: "1.0.0".to_string(),
+            reason: reason.map(|s| s.to_string()),
+            is_direct: true,
+        }
+    }
+
+    #[test]
+    fn test_single_yanked_package() {
+        let report = YankedPackagesReport {
+            packages: vec![pkg("requests", Some("security fix"))],
+        };
+        let mut rules = RuleRegistry::default();
+        let results = build_results(&report, &mut rules);
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].rule_id, RULE_ID);
+        assert_eq!(results[0].level, Level::Error);
+        assert!(results[0].message.text.contains("Reason: security fix."));
+    }
+
+    #[test]
+    fn test_yanked_without_reason() {
+        let report = YankedPackagesReport {
+            packages: vec![pkg("old-lib", None)],
+        };
+        let mut rules = RuleRegistry::default();
+        let results = build_results(&report, &mut rules);
+
+        assert_eq!(results.len(), 1);
+        assert!(!results[0].message.text.contains("Reason:"));
+    }
+
+    #[test]
+    fn test_multiple_packages_share_rule() {
+        let report = YankedPackagesReport {
+            packages: vec![pkg("a", None), pkg("b", None)],
+        };
+        let mut rules = RuleRegistry::default();
+        let results = build_results(&report, &mut rules);
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].rule_index, results[1].rule_index);
+        assert_eq!(rules.into_rules().len(), 1);
+    }
+
+    #[test]
+    fn test_empty_report() {
+        let report = YankedPackagesReport { packages: vec![] };
+        let mut rules = RuleRegistry::default();
+        let results = build_results(&report, &mut rules);
+        assert!(results.is_empty());
+        assert!(rules.into_rules().is_empty());
+    }
+
+    #[test]
+    fn test_fingerprints_differ_between_packages() {
+        let report = YankedPackagesReport {
+            packages: vec![pkg("a", None), pkg("b", None)],
+        };
+        let mut rules = RuleRegistry::default();
+        let results = build_results(&report, &mut rules);
+        assert_ne!(
+            results[0].partial_fingerprints.primary_location_line_hash,
+            results[1].partial_fingerprints.primary_location_line_hash,
+        );
+    }
+}
