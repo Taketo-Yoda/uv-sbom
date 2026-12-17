@@ -493,6 +493,14 @@ mod tests {
                 None => Err(anyhow::anyhow!("not configured: {:?}", key)),
             }
         }
+
+        async fn latest_upload_time(
+            &self,
+            _package_name: &str,
+            _version: &str,
+        ) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+            unreachable!("incident mode does not query upload times")
+        }
     }
 
     pub(super) type TestUseCase = RespondToIncidentUseCase<
