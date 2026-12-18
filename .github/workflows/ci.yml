@@ -43,7 +43,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Full 3-OS matrix only for PRs and pushes to main/develop; topic-branch
+        # pushes run ubuntu only (#1321): macOS concurrency is capped at 5 and a
+        # PR update used to occupy 4 macOS slots (push + pull_request runs).
+        # github.ref is refs/pull/N/merge for pull_request, so the event_name
+        # check is required. Keep this expression identical in the test and
+        # build jobs (strategy cannot read workflow-level env).
+        os: ${{ fromJSON((github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
         rust: [stable]
 
     steps:
@@ -119,7 +125,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Full 3-OS matrix only for PRs and pushes to main/develop; topic-branch
+        # pushes run ubuntu only (#1321): macOS concurrency is capped at 5 and a
+        # PR update used to occupy 4 macOS slots (push + pull_request runs).
+        # github.ref is refs/pull/N/merge for pull_request, so the event_name
+        # check is required. Keep this expression identical in the test and
+        # build jobs (strategy cannot read workflow-level env).
+        os: ${{ fromJSON((github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
 
     steps:
       - uses: actions/checkout@v7.0.1
