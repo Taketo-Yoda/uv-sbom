@@ -4,7 +4,7 @@ Usage: uv-sbom [OPTIONS]
 
 Options:
   -f, --format <FORMAT>
-          Output format: json or markdown (default: json; markdown in --incident mode)
+          Output format: json, markdown, or sarif (default: json; markdown in --incident mode)
 
   -p, --path <PATH>
           Path to the project directory (defaults to current directory)

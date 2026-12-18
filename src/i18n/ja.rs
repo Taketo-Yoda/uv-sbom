@@ -32,6 +32,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     // Progress messages
     progress_generating_json: "📝 CycloneDX JSON形式で出力を生成中...",
     progress_generating_markdown: "📝 Markdown形式で出力を生成中...",
+    progress_generating_sarif: "📝 SARIF形式で出力を生成中...",
     progress_verifying_links: "🔗 PyPIリンクを検証中...",
     progress_fetching_license: "🔍 ライセンス情報を取得中...",
     progress_fetching_vulns: "🔍 脆弱性情報を取得中...",
@@ -62,6 +63,11 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_incident_spec_multiple_upper: "上限は 1 つだけ指定できます。修正バージョンには <、影響を受ける最後のバージョンには <= を使ってください。",
     error_incident_spec_empty_range: "範囲 '{}' に含まれるバージョンがありません。",
 
+    // SARIF unsupported mode errors (CLI layer)
+    error_sarif_unsupported_workspace: "SARIF形式は --workspace と併用できません。--format json または --format markdown を使用してください。",
+    error_sarif_unsupported_diff: "SARIF形式は --diff と併用できません。--format json または --format markdown を使用してください。",
+    error_sarif_unsupported_incident: "SARIF形式は --incident と併用できません。--format json または --format markdown を使用してください。",
+
     // SBOM generation error messages (application layer, GenerateSbomUseCase)
     error_all_packages_excluded: "指定されたフィルターにより {} 個のパッケージがすべて除外されました。SBOM が空になります。除外パターンを見直してください。",
     error_pyproject_not_found: "プロジェクトディレクトリに pyproject.toml が見つかりません。",
@@ -73,7 +79,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_config_parse_failed: "設定ファイルの解析に失敗しました: {}\n\n💡 ヒント: ファイルが有効な YAML 構文であることを確認してください。",
     error_config_empty_ignore_cve_id: "設定が不正です: ignore_cves[{}].id は空にできません。\n\n💡 ヒント: ignore_cves の各エントリには空でない 'id' フィールドが必要です（例: \"CVE-2024-1234\"）。",
     error_config_invalid_unknown_license_handling: "設定が不正です: license_policy.unknown は warn, deny, allow のいずれかである必要があります。指定値: \"{}\"",
-    error_config_invalid_format: "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"{}\"",
+    error_config_invalid_format: "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_severity_threshold: "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_lang: "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_cvss_threshold: "設定が不正です: cvss_threshold は 0.0 から 10.0 の範囲内である必要があります。指定値: {}",
@@ -566,7 +572,7 @@ mod tests {
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_format, &["xml"]),
-            "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"xml\""
+            "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"xml\""
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),

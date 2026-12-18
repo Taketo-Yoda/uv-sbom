@@ -11,7 +11,7 @@ pub(super) static EN_HELP_MESSAGES: HelpMessages = HelpMessages {
     usage_heading: "Usage",
     options_heading: "Options",
 
-    format: "Output format: json or markdown (default: json; markdown in --incident mode)",
+    format: "Output format: json, markdown, or sarif (default: json; markdown in --incident mode)",
     path: "Path to the project directory (defaults to current directory)",
     output: "Output file path (if not specified, outputs to stdout)",
     exclude: "Exclude packages matching patterns (supports wildcards: *) Can be specified multiple times: -e \"pkg-a\" -e \"debug-*\"",

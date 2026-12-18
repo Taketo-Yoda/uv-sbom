@@ -78,7 +78,7 @@ pub enum ConfigError {
 
     /// `validate_config` found a top-level `format` value that `OutputFormat`'s
     /// `FromStr` would reject (accepted: `json`, `markdown`, `md`, case-insensitive).
-    #[error("Invalid config: format must be one of: json, markdown. Got: \"{value}\"")]
+    #[error("Invalid config: format must be one of: json, markdown, sarif. Got: \"{value}\"")]
     InvalidFormat { value: String },
 
     /// `validate_config` found a `severity_threshold` value that does not match
@@ -106,7 +106,7 @@ pub enum ConfigError {
 const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 # Documentation: https://github.com/Taketo-Yoda/uv-sbom#configuration
 
-# Output format: json | markdown
+# Output format: json | markdown | sarif
 # format: json
 
 # Output language: en | ja
@@ -631,7 +631,7 @@ exclude_groups:
         };
         assert_eq!(
             err.to_string(),
-            "Invalid config: format must be one of: json, markdown. Got: \"xml\""
+            "Invalid config: format must be one of: json, markdown, sarif. Got: \"xml\""
         );
     }
 

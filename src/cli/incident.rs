@@ -85,8 +85,14 @@ pub fn incident_exit_code(verdict: IncidentVerdictView) -> ExitCode {
 ///
 /// Takes no config parameter on purpose: incident mode never reads the config
 /// file's `format`, which exists for SBOM output.
-pub fn resolve_incident_format(cli: Option<OutputFormat>) -> OutputFormat {
-    cli.unwrap_or(OutputFormat::Markdown)
+/// Returns `Err(())` when the caller passed `--format sarif`, which is not
+/// supported in incident mode.
+pub fn resolve_incident_format(cli: Option<OutputFormat>) -> Result<OutputFormat, ()> {
+    match cli {
+        Some(OutputFormat::Sarif) => Err(()),
+        Some(f) => Ok(f),
+        None => Ok(OutputFormat::Markdown),
+    }
 }
 
 #[cfg(test)]
@@ -213,18 +219,23 @@ mod tests {
 
     #[test]
     fn test_resolve_incident_format_none_defaults_to_markdown() {
-        assert_eq!(resolve_incident_format(None), OutputFormat::Markdown);
+        assert_eq!(resolve_incident_format(None), Ok(OutputFormat::Markdown));
     }
 
     #[test]
     fn test_resolve_incident_format_some_returns_cli_value() {
         assert_eq!(
             resolve_incident_format(Some(OutputFormat::Json)),
-            OutputFormat::Json
+            Ok(OutputFormat::Json)
         );
         assert_eq!(
             resolve_incident_format(Some(OutputFormat::Markdown)),
-            OutputFormat::Markdown
+            Ok(OutputFormat::Markdown)
         );
+    }
+
+    #[test]
+    fn test_resolve_incident_format_rejects_sarif() {
+        assert_eq!(resolve_incident_format(Some(OutputFormat::Sarif)), Err(()));
     }
 }

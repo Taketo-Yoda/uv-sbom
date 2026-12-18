@@ -32,6 +32,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     // Progress messages
     progress_generating_json: "📝 Generating CycloneDX JSON format output...",
     progress_generating_markdown: "📝 Generating Markdown format output...",
+    progress_generating_sarif: "📝 Generating SARIF format output...",
     progress_verifying_links: "🔗 Verifying PyPI links...",
     progress_fetching_license: "🔍 Fetching license information...",
     progress_fetching_vulns: "🔍 Fetching vulnerability information...",
@@ -62,6 +63,11 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_incident_spec_multiple_upper: "Only one upper bound is allowed: use < for the fixed version, or <= for the last affected version.",
     error_incident_spec_empty_range: "The range '{}' contains no versions.",
 
+    // SARIF unsupported mode errors (CLI layer)
+    error_sarif_unsupported_workspace: "SARIF format is not supported with --workspace. Use --format json or --format markdown.",
+    error_sarif_unsupported_diff: "SARIF format is not supported with --diff. Use --format json or --format markdown.",
+    error_sarif_unsupported_incident: "SARIF format is not supported with --incident. Use --format json or --format markdown.",
+
     // SBOM generation error messages (application layer, GenerateSbomUseCase)
     error_all_packages_excluded: "All {} package(s) were excluded by the provided filters. The SBOM would be empty. Please adjust your exclusion patterns.",
     error_pyproject_not_found: "pyproject.toml not found in project directory",
@@ -73,7 +79,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_parse_failed: "Failed to parse config file: {}\n\n💡 Hint: Ensure the file contains valid YAML syntax.",
     error_config_empty_ignore_cve_id: "Invalid config: ignore_cves[{}].id must not be empty.\n\n💡 Hint: Each ignore_cves entry must have a non-empty 'id' field (e.g., \"CVE-2024-1234\").",
     error_config_invalid_unknown_license_handling: "Invalid config: license_policy.unknown must be one of: warn, deny, allow. Got: \"{}\"",
-    error_config_invalid_format: "Invalid config: format must be one of: json, markdown. Got: \"{}\"",
+    error_config_invalid_format: "Invalid config: format must be one of: json, markdown, sarif. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
     error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
     error_config_invalid_cvss_threshold: "Invalid config: cvss_threshold must be between 0.0 and 10.0. Got: {}",
@@ -557,7 +563,7 @@ mod tests {
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_format, &["xml"]),
-            "Invalid config: format must be one of: json, markdown. Got: \"xml\""
+            "Invalid config: format must be one of: json, markdown, sarif. Got: \"xml\""
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),
