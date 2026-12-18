@@ -152,6 +152,30 @@ format: markdown
     }
 
     #[test]
+    fn test_auto_discovery_applies_format_sarif() {
+        let dir = TempDir::new().unwrap();
+        create_test_project(dir.path());
+
+        write_config(
+            &dir.path().join("uv-sbom.config.yml"),
+            r#"
+format: sarif
+"#,
+        );
+
+        let output = cargo_bin_cmd!("uv-sbom")
+            .args(["-p", dir.path().to_str().unwrap(), "--no-check-cve"])
+            .output()
+            .unwrap();
+
+        assert!(output.status.success());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let json: serde_json::Value =
+            serde_json::from_str(&stdout).expect("config sarif should produce valid JSON");
+        assert_eq!(json["version"], "2.1.0");
+    }
+
+    #[test]
     fn test_no_config_file_runs_normally() {
         let dir = TempDir::new().unwrap();
         create_test_project(dir.path());
@@ -705,9 +729,9 @@ ignore_cves:
 
         assert_eq!(output.status.code(), Some(3)); // ApplicationError
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            stderr.contains("Invalid config: format must be one of: json, markdown. Got: \"xml\"")
-        );
+        assert!(stderr.contains(
+            "Invalid config: format must be one of: json, markdown, sarif. Got: \"xml\""
+        ));
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(!stdout.contains("bomFormat"));
     }
@@ -732,7 +756,7 @@ ignore_cves:
         assert_eq!(output.status.code(), Some(3));
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains(
-            "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"xml\""
+            "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"xml\""
         ));
     }
 
@@ -942,6 +966,12 @@ mod format_default_warning_tests {
     }
 
     #[test]
+    fn test_warning_suppressed_by_cli_format_sarif() {
+        let (_, stderr) = run_with(None, &["--format", "sarif"]);
+        assert!(!stderr.contains(WARNING_MARKER));
+    }
+
+    #[test]
     fn test_warning_suppressed_by_config_format_json() {
         let (_, stderr) = run_with(Some("format: json\n"), &[]);
         assert!(!stderr.contains(WARNING_MARKER));
@@ -950,6 +980,12 @@ mod format_default_warning_tests {
     #[test]
     fn test_warning_suppressed_by_config_format_markdown() {
         let (_, stderr) = run_with(Some("format: markdown\n"), &[]);
+        assert!(!stderr.contains(WARNING_MARKER));
+    }
+
+    #[test]
+    fn test_warning_suppressed_by_config_format_sarif() {
+        let (_, stderr) = run_with(Some("format: sarif\n"), &[]);
         assert!(!stderr.contains(WARNING_MARKER));
     }
 }

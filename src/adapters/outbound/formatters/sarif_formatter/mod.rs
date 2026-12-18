@@ -28,7 +28,6 @@ pub struct SarifFormatter;
 
 impl SarifFormatter {
     /// Creates a new `SarifFormatter`.
-    #[allow(dead_code)] // WIRE(#1315): remove when FormatterFactory constructs SarifFormatter
     pub fn new() -> Self {
         Self
     }

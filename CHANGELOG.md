@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **SARIF 2.1.0 output format** — `--format sarif` produces a SARIF 2.1.0 JSON log with one run, one `uv.lock` artifact, and results for all enabled checks (vulnerabilities, license compliance, yanked packages, abandoned packages, Python compatibility, and non-PyPI sources). Each finding type maps to a distinct SARIF rule with a stable `ruleId`. SARIF output is available in single-project mode; `--workspace`, `--diff`, and `--incident` reject it with a localized error (exit 2). Selectable via CLI `--format sarif` or config key `format: sarif` (#1253, #1313, #1314, #1315)
+
 ## [4.3.1] - 2026-12-16
 
 ### Security

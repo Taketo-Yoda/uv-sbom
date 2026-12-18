@@ -272,7 +272,7 @@ mod tests {
                 },
                 msgs
             ),
-            "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"xml\""
+            "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"xml\""
         );
         assert_eq!(
             render_config_error(

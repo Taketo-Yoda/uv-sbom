@@ -417,7 +417,9 @@ mod tests {
 
     #[test]
     fn test_validate_config_format_accepts_valid_values() {
-        for value in ["json", "JSON", "Json", "markdown", "Markdown", "md", "MD"] {
+        for value in [
+            "json", "JSON", "Json", "markdown", "Markdown", "md", "MD", "sarif", "SARIF", "Sarif",
+        ] {
             assert!(
                 validate_config_format(Some(value)).is_ok(),
                 "rejected valid format: {value}"

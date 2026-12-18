@@ -80,6 +80,7 @@ pub struct Messages {
     // Progress messages (formatter/main layer)
     pub progress_generating_json: &'static str,
     pub progress_generating_markdown: &'static str,
+    pub progress_generating_sarif: &'static str,
     pub progress_verifying_links: &'static str,
     pub progress_fetching_license: &'static str,
     pub progress_fetching_vulns: &'static str,
@@ -109,6 +110,11 @@ pub struct Messages {
     pub error_incident_spec_multiple_lower: &'static str,
     pub error_incident_spec_multiple_upper: &'static str,
     pub error_incident_spec_empty_range: &'static str,
+
+    // SARIF unsupported mode errors (CLI layer)
+    pub error_sarif_unsupported_workspace: &'static str,
+    pub error_sarif_unsupported_diff: &'static str,
+    pub error_sarif_unsupported_incident: &'static str,
 
     // SBOM generation error messages (application layer, GenerateSbomUseCase)
     pub error_all_packages_excluded: &'static str,
@@ -632,6 +638,7 @@ mod tests {
             version_jump_patch,
             progress_generating_json,
             progress_generating_markdown,
+            progress_generating_sarif,
             progress_verifying_links,
             progress_fetching_license,
             progress_fetching_vulns,
@@ -657,6 +664,9 @@ mod tests {
             error_incident_spec_multiple_lower,
             error_incident_spec_multiple_upper,
             error_incident_spec_empty_range,
+            error_sarif_unsupported_workspace,
+            error_sarif_unsupported_diff,
+            error_sarif_unsupported_incident,
             error_all_packages_excluded,
             error_pyproject_not_found,
             error_config_already_exists,

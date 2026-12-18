@@ -12,7 +12,7 @@ pub(super) static JA_HELP_MESSAGES: HelpMessages = HelpMessages {
     usage_heading: "使い方",
     options_heading: "オプション",
 
-    format: "出力形式: json または markdown（デフォルト: json、--incident モードでは markdown）",
+    format: "出力形式: json, markdown, sarif（デフォルト: json、--incident モードでは markdown）",
     path: "プロジェクトディレクトリのパス（デフォルト: カレントディレクトリ）",
     output: "出力ファイルのパス（未指定の場合は stdout に出力）",
     exclude: "パターンに一致するパッケージを除外（ワイルドカード * 対応）。複数回指定可能: -e \"pkg-a\" -e \"debug-*\"",

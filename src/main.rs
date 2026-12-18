@@ -234,7 +234,7 @@ fn print_startup_warnings(
     format: OutputFormat,
     msgs: &Messages,
 ) {
-    // Warn if check_license is used with JSON format
+    // Warn if check_license is used with JSON format (SARIF renders license data)
     if check_license && format == OutputFormat::Json {
         eprintln!("{}", msgs.warn_check_license_no_effect);
         eprintln!("{}", msgs.warn_check_license_json_detail);
@@ -242,7 +242,7 @@ fn print_startup_warnings(
         eprintln!();
     }
 
-    // Warn if verify_links is used with JSON format
+    // Warn if verify_links is used with JSON format (message text is JSON-specific)
     if verify_links && format == OutputFormat::Json {
         eprintln!("{}", msgs.warn_verify_links_no_effect);
         eprintln!("{}", msgs.warn_verify_links_json_detail);
@@ -300,7 +300,7 @@ fn build_sbom_request(
     baseline: Option<sbom_generation::domain::baseline::VulnerabilityBaseline>,
     locale: Locale,
 ) -> Result<SbomRequest> {
-    let include_dependency_info = matches!(merged.format, OutputFormat::Markdown);
+    let include_dependency_info = merged.format == OutputFormat::Markdown;
     let dependency_tree_depth = cli_only
         .dependency_tree_depth
         .unwrap_or(DEFAULT_DEPENDENCY_TREE_DEPTH) as usize;
@@ -762,6 +762,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    if merged.format == OutputFormat::Sarif {
+        eprintln!("{}", msgs.error_sarif_unsupported_workspace);
+        process::exit(ExitCode::InvalidArguments.as_i32());
+    }
+
     warn_if_format_defaulted(
         args.format,
         config.as_ref().and_then(|c| c.format.as_deref()),
@@ -783,6 +789,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     let format_ext = match merged.format {
         OutputFormat::Json => "json",
         OutputFormat::Markdown => "md",
+        OutputFormat::Sarif => unreachable!("SARIF rejected above"),
     };
 
     let mut summary: Vec<(String, PathBuf)> = Vec::new();
@@ -927,6 +934,15 @@ async fn run_workspace_incident(
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    let incident_format = match resolve_incident_format(args.format) {
+        Ok(f) => f,
+        Err(()) => {
+            eprintln!("{}", msgs.error_sarif_unsupported_incident);
+            process::exit(ExitCode::InvalidArguments.as_i32());
+        }
+    };
+
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
         args.production_only,
@@ -959,9 +975,10 @@ async fn run_workspace_incident(
     );
     let report = use_case.execute_workspace(request).await?;
 
-    let formatted = match resolve_incident_format(args.format) {
+    let formatted = match incident_format {
         OutputFormat::Markdown => IncidentMarkdownFormatter::new(locale).format_workspace(&report),
         OutputFormat::Json => IncidentJsonFormatter::new().format_workspace(&report)?,
+        OutputFormat::Sarif => unreachable!("SARIF rejected above"),
     };
 
     // No member scope follows the virtual root's own groups (#1009); stderr
@@ -994,6 +1011,12 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    if merged.format == OutputFormat::Sarif {
+        eprintln!("{}", msgs.error_sarif_unsupported_diff);
+        process::exit(ExitCode::InvalidArguments.as_i32());
+    }
+
     warn_if_format_defaulted(
         args.format,
         config.as_ref().and_then(|c| c.format.as_deref()),
@@ -1027,6 +1050,7 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     let formatted = match merged.format {
         OutputFormat::Markdown => DiffMarkdownFormatter::new(locale).format(diff, cve_delta),
         OutputFormat::Json => DiffJsonFormatter::new().format(diff, cve_delta)?,
+        OutputFormat::Sarif => unreachable!("SARIF rejected above"),
     };
 
     let presenter = PresenterFactory::create(presenter_type_for(args.output), locale);
@@ -1069,7 +1093,17 @@ async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerd
 
     // Resolved locale: CLI > config file > default (en)
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
+    let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    let incident_format = match resolve_incident_format(args.format) {
+        Ok(f) => f,
+        Err(()) => {
+            eprintln!("{}", msgs.error_sarif_unsupported_incident);
+            process::exit(ExitCode::InvalidArguments.as_i32());
+        }
+    };
+
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
         args.production_only,
@@ -1095,9 +1129,10 @@ async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerd
     );
     let report = use_case.execute(request).await?;
 
-    let formatted = match resolve_incident_format(args.format) {
+    let formatted = match incident_format {
         OutputFormat::Markdown => IncidentMarkdownFormatter::new(locale).format(&report),
         OutputFormat::Json => IncidentJsonFormatter::new().format(&report)?,
+        OutputFormat::Sarif => unreachable!("SARIF rejected above"),
     };
 
     let presenter = PresenterFactory::create(presenter_type_for(args.output), locale);

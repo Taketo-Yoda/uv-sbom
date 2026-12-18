@@ -1,4 +1,6 @@
-use crate::adapters::outbound::formatters::{CycloneDxFormatter, MarkdownFormatter};
+use crate::adapters::outbound::formatters::{
+    CycloneDxFormatter, MarkdownFormatter, SarifFormatter,
+};
 use crate::application::dto::OutputFormat;
 use crate::application::ports::SbomFormatter;
 use crate::i18n::{Locale, Messages};
@@ -29,6 +31,7 @@ impl FormatterFactory {
                 }
                 None => Box::new(MarkdownFormatter::new(locale)),
             },
+            OutputFormat::Sarif => Box::new(SarifFormatter::new()),
         }
     }
 
@@ -38,6 +41,7 @@ impl FormatterFactory {
         match format {
             OutputFormat::Json => msgs.progress_generating_json,
             OutputFormat::Markdown => msgs.progress_generating_markdown,
+            OutputFormat::Sarif => msgs.progress_generating_sarif,
         }
     }
 }
@@ -89,6 +93,24 @@ mod tests {
         let formatter =
             FormatterFactory::create(OutputFormat::Markdown, Some(verified), Locale::En);
         assert!(std::mem::size_of_val(&formatter) > 0);
+    }
+
+    #[test]
+    fn test_create_sarif_formatter() {
+        let formatter = FormatterFactory::create(OutputFormat::Sarif, None, Locale::En);
+        assert!(std::mem::size_of_val(&formatter) > 0);
+    }
+
+    #[test]
+    fn test_progress_message_sarif_en() {
+        let message = FormatterFactory::progress_message(OutputFormat::Sarif, Locale::En);
+        assert_eq!(message, "📝 Generating SARIF format output...");
+    }
+
+    #[test]
+    fn test_progress_message_sarif_ja() {
+        let message = FormatterFactory::progress_message(OutputFormat::Sarif, Locale::Ja);
+        assert_eq!(message, "📝 SARIF形式で出力を生成中...");
     }
 
     #[test]
