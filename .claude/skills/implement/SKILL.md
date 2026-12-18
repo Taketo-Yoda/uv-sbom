@@ -321,21 +321,21 @@ Step 3. Confirm the recorded base branch still exists on the remote and its PR i
 still open (`gh pr list --head <base> --state open`). If it merged in the meantime,
 fall back to `develop` and say so.
 
-### Step 7: Update Architecture Overview (conditional)
+### Step 7: Update Architecture Records (conditional)
 
-After implementation is complete, evaluate whether the changes affected the project architecture:
+After implementation is complete, evaluate whether the changes affected the project architecture. Detailed architecture data is recorded in `.claude/architecture-types.md`, not in the always-loaded `.claude/CLAUDE.md`, which stays under its 40,000-byte ceiling (see the charter at the top of CLAUDE.md; enforced by `scripts/check-claude-conventions.sh`).
 
-**Update `.claude/CLAUDE.md` → `## Architecture Overview` if any of the following changed:**
-- A new module or subdirectory was added/removed under `src/`
-- A key type was renamed, added, or removed
-- A new invariant or constraint was introduced
-- The config resolution order or config struct changed
+**Update the architecture records if any of the following changed:**
+- A key type was renamed, added, or removed → update its full row in `.claude/architecture-types.md`, and its one-line row in CLAUDE.md → `### Key Types`
+- A new invariant or constraint was introduced → record it in `.claude/architecture-types.md`; add it to CLAUDE.md → `### Important Invariants` only as a one-line rule with a link, if every session must act on it
+- The config resolution order or config struct changed → update the affected rows in `.claude/architecture-types.md` (and their one-line CLAUDE.md rows if the role changed)
+- A new module or subdirectory was added/removed under `src/` → add/remove its one-line row in CLAUDE.md → `### Module Structure`
 
 **Skip this step if:**
 - The change was purely internal (renamed a private function, fixed a bug, adjusted formatting)
 - No module boundaries, public APIs, or key types were affected
 
-When updating, keep descriptions concise. Do **not** include function signatures, argument lists, or file-level details — only module-level roles, key public types, and design constraints.
+When updating, keep descriptions concise. Do **not** include function signatures, argument lists, or file-level details — only module-level roles, key public types, and design constraints. Never append detailed descriptions to CLAUDE.md; that is what `architecture-types.md` is for (#1326).
 
 ### Step 8: Report Completion
 

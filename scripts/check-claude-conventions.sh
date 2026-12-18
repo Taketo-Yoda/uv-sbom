@@ -10,6 +10,8 @@
 #     detected)
 #   - `git checkout -b ... origin/develop` appears outside branching.md only at
 #     the allow-listed execution sites
+#   - .claude/CLAUDE.md stays under its 40,000-byte ceiling (charter in that
+#     file; detailed architecture data belongs in .claude/architecture-types.md)
 #
 # Usage: scripts/check-claude-conventions.sh [REPO_ROOT]
 #   REPO_ROOT defaults to the repository containing this script. Passing a
@@ -56,6 +58,12 @@ BRANCH_CREATE_ALLOWED=(
   .claude/skills/dependabot/SKILL.md
   .claude/skills/implement/SKILL.md
 )
+
+# Size ceiling mirrored from the charter in .claude/CLAUDE.md (the owner).
+# CLAUDE.md is loaded into every turn; detailed architecture data belongs in
+# .claude/architecture-types.md instead (#1288 / #1326).
+CLAUDE_MD=".claude/CLAUDE.md"
+CLAUDE_MD_MAX_BYTES=40000
 
 FAILURES=0
 
@@ -303,10 +311,26 @@ check_branch_create_sites() {
   done
 }
 
+# check_claude_md_size -- CLAUDE.md stays under the byte ceiling its charter
+# states, so per-feature architecture appends cannot regrow it past the
+# Claude Code 40k warning threshold (#1288 / #1326).
+check_claude_md_size() {
+  local size
+  if [ ! -f "$CLAUDE_MD" ]; then
+    echo "error: canonical file not found: $CLAUDE_MD" >&2
+    exit 2
+  fi
+  size=$(wc -c <"$CLAUDE_MD" | tr -d '[:space:]')
+  if [ "$size" -ge "$CLAUDE_MD_MAX_BYTES" ]; then
+    report "$CLAUDE_MD" 1 "CLAUDE.md is $size bytes, at or over the $CLAUDE_MD_MAX_BYTES-byte ceiling in its charter; extract detail to .claude/architecture-types.md or a conventions file and link to it"
+  fi
+}
+
 main() {
   check_derived_ci_blocks
   check_branch_naming_table
   check_branch_create_sites
+  check_claude_md_size
 
   if [ "$FAILURES" -gt 0 ]; then
     echo "check-claude-conventions: $FAILURES violation(s) found" >&2

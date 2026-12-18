@@ -7,6 +7,12 @@
 > ownership works, and the Convention Ownership Check are in
 > `.claude/conventions/README.md`. `.claude/instructions.md` is a quick-reference/FAQ
 > layer that links here rather than restating.
+>
+> **Size ceiling**: this file is loaded into every turn, so it stays under 40,000
+> bytes — enforced by `scripts/check-claude-conventions.sh` (#1326, parent #1288).
+> Detailed architecture data lives in `.claude/architecture-types.md`, read on
+> demand; this file keeps only compact summaries and links. An addition here needs
+> an offsetting extraction or a link instead of restated detail.
 
 ## Issue-First Rule
 
@@ -20,8 +26,9 @@ backing Issue.
 ### Exemptions (no Issue required)
 
 - Fixing a typo or formatting error explicitly requested inline by the user
-- Updating `## Architecture Overview` in this file after an implementation
-  (covered by the `/implement` skill's Step 7)
+- Updating the architecture records after an implementation — detailed rows in
+  `.claude/architecture-types.md`, one-line rows in this file's `### Key Types`
+  and `### Module Structure` tables (covered by the `/implement` skill's Step 7)
 - Invoking `/issue` itself — creating a GitHub Issue is not a file change;
   `/issue` IS the Issue-First gate, so it has no prior Issue of its own to
   wait on (applies equally to `/code-review` Step 3.5 and `/implement`
