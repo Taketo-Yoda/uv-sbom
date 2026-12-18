@@ -9,6 +9,7 @@ pub mod cve_delta_view;
 pub mod dependency_tree_view;
 pub mod dependency_view;
 pub mod explain_view;
+pub mod fresh_release;
 pub mod incident_report;
 pub mod license_compliance_view;
 pub mod non_pypi_package;
@@ -33,6 +34,8 @@ pub use dependency_tree_view::{DependencyTreeNodeView, DependencyTreeView};
 pub use dependency_view::DependencyView;
 #[allow(unused_imports)]
 pub use explain_view::ExplainView;
+#[allow(unused_imports)]
+pub use fresh_release::{FreshReleaseReport, FreshReleaseView};
 #[allow(unused_imports)]
 pub use license_compliance_view::{
     LicenseComplianceSummary, LicenseComplianceView, LicenseViolationView, LicenseWarningView,
