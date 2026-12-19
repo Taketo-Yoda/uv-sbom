@@ -386,8 +386,8 @@ mod tests {
         assert_eq!(vuln_fp, combined_fp);
     }
 
-    #[test]
-    fn test_all_finding_types_together_produce_distinct_rules() {
+    /// Builds a model with one finding of every result type.
+    fn all_findings_model() -> SbomReadModel {
         use crate::application::read_models::{
             abandoned_package::*, license_compliance_view::*, non_pypi_package::*,
             python_compatibility::*, yanked_package::*,
@@ -449,7 +449,12 @@ mod tests {
                 is_direct: true,
             }],
         });
+        m
+    }
 
+    #[test]
+    fn test_all_finding_types_together_produce_distinct_rules() {
+        let m = all_findings_model();
         let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 6);
@@ -471,5 +476,135 @@ mod tests {
                 "uv-sbom/non-pypi-source",
             ]
         );
+    }
+
+    /// The official SARIF 2.1.0 JSON schema, vendored so the tests need no
+    /// network. Source and version: `tests/fixtures/sarif-schema-2.1.0.json.md`.
+    const SARIF_SCHEMA: &str =
+        include_str!("../../../../../tests/fixtures/sarif-schema-2.1.0.json");
+
+    /// Builds a model whose findings leave optional fields out or set the
+    /// less common flags: no CVSS score, no fixed version, a malicious
+    /// package, a license warning, a yanked reason, and no `requires_python`.
+    fn optional_fields_model() -> SbomReadModel {
+        use crate::application::read_models::{
+            license_compliance_view::*, python_compatibility::*, yanked_package::*,
+        };
+
+        let unscored = VulnerabilityView {
+            cvss_score: None,
+            fixed_version: None,
+            description: None,
+            severity: SeverityView::Unknown,
+            ..vuln("GHSA-xxxx-yyyy-zzzz", "unscored")
+        };
+        let malicious = VulnerabilityView {
+            is_malicious: true,
+            ..vuln("MAL-2024-0001", "evil")
+        };
+        let mut m = model(Some(VulnerabilityReportView {
+            actionable: vec![unscored, malicious],
+            ..Default::default()
+        }));
+        m.license_compliance = Some(LicenseComplianceView {
+            violations: vec![],
+            warnings: vec![LicenseWarningView {
+                package_name: "mystery".to_string(),
+                package_version: "0.1.0".to_string(),
+            }],
+            has_violations: false,
+            summary: LicenseComplianceSummary {
+                violation_count: 0,
+                warning_count: 1,
+            },
+        });
+        m.yanked_packages = Some(YankedPackagesReport {
+            packages: vec![YankedPackageView {
+                name: "old-pkg".to_string(),
+                version: "1.0.0".to_string(),
+                reason: Some("broken wheel".to_string()),
+                is_direct: false,
+            }],
+        });
+        m.python_compatibility = Some(PythonCompatibilityReport {
+            target_python: "3.13".to_string(),
+            incompatible: vec![PythonIncompatibilityView {
+                name: "legacy".to_string(),
+                version: "1.0.0".to_string(),
+                requires_python: None,
+                is_direct: false,
+            }],
+        });
+        m
+    }
+
+    /// Formats `model` and parses the output.
+    fn format_model(model: &SbomReadModel) -> Value {
+        serde_json::from_str(&SarifFormatter::new().format(model).unwrap()).unwrap()
+    }
+
+    /// Fails with every schema violation if `log` does not conform to SARIF 2.1.0.
+    fn assert_conforms_to_sarif_schema(log: &Value) {
+        let schema: Value = serde_json::from_str(SARIF_SCHEMA).unwrap();
+        let validator = jsonschema::draft4::options()
+            .should_validate_formats(true)
+            .build(&schema)
+            .unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(log)
+            .map(|e| format!("{}: {e}", e.instance_path()))
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "SARIF output violates the 2.1.0 schema:\n{}",
+            errors.join("\n")
+        );
+    }
+
+    #[test]
+    fn test_findings_output_conforms_to_sarif_schema() {
+        for m in [all_findings_model(), optional_fields_model()] {
+            assert_conforms_to_sarif_schema(&format_model(&m));
+        }
+    }
+
+    #[test]
+    fn test_empty_output_conforms_to_sarif_schema() {
+        let log = format_model(&model(None));
+        assert_eq!(log["runs"][0]["results"], json!([]));
+        assert_eq!(log["runs"][0]["tool"]["driver"]["rules"], json!([]));
+        assert_conforms_to_sarif_schema(&log);
+    }
+
+    /// Checks constraints that GitHub Code Scanning relies on but the schema
+    /// does not express: `security-severity` is a number from 0.0 to 10.0
+    /// written as a string, every result has a primary fingerprint, and
+    /// `ruleIndex` points at the rule named by `ruleId`.
+    #[test]
+    fn test_findings_output_meets_code_scanning_constraints() {
+        for m in [all_findings_model(), optional_fields_model()] {
+            let log = format_model(&m);
+            let run = &log["runs"][0];
+            let rules = run["tool"]["driver"]["rules"].as_array().unwrap();
+            let results = run["results"].as_array().unwrap();
+
+            let properties = rules.iter().chain(results).map(|v| &v["properties"]);
+            for severity in properties.filter_map(|p| p.get("security-severity")) {
+                let text = severity
+                    .as_str()
+                    .unwrap_or_else(|| panic!("security-severity must be a string: {severity}"));
+                let score: f64 = text
+                    .parse()
+                    .unwrap_or_else(|_| panic!("security-severity is not a number: {text}"));
+                assert!((0.0..=10.0).contains(&score), "out of range: {text}");
+            }
+
+            for result in results {
+                let hash = &result["partialFingerprints"]["primaryLocationLineHash"];
+                assert!(hash.is_string(), "missing fingerprint: {result}");
+                let index = result["ruleIndex"].as_u64().unwrap() as usize;
+                assert_eq!(rules[index]["id"], result["ruleId"]);
+            }
+        }
     }
 }
