@@ -2,8 +2,8 @@ use super::GenerateSbomUseCase;
 use crate::application::dto::{CheckResults, SbomResponse};
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::{
     DependencyGraph, EnrichedPackage, UpgradeRecommendation, UvLockSimulator,
@@ -11,8 +11,8 @@ use crate::sbom_generation::domain::{
 use crate::sbom_generation::services::SbomGenerator;
 use crate::shared::Result;
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -24,6 +24,7 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Builds a response for dry-run mode (validation only)
     pub(super) fn build_dry_run_response(&self) -> Result<SbomResponse> {
@@ -91,6 +92,9 @@ where
         }
         if let Some(report) = check_results.yanked_packages_report {
             builder = builder.yanked_packages_report(report);
+        }
+        if let Some(report) = check_results.fresh_release_report {
+            builder = builder.fresh_release_report(report);
         }
         if let Some(view) = check_results.explain_view {
             builder = builder.explain_view(view);

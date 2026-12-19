@@ -82,6 +82,12 @@ pub struct Args {
     pub check_yanked: bool,
 
     #[arg(long)]
+    pub check_fresh_releases: bool,
+
+    #[arg(long, value_name = "DAYS", requires = "check_fresh_releases")]
+    pub fresh_release_days: Option<u64>,
+
+    #[arg(long)]
     pub check_non_pypi: bool,
 
     #[arg(long, conflicts_with = "no_check_cve")]
@@ -189,6 +195,8 @@ pub fn build_command(locale: Locale) -> Command {
             a.help(h.abandoned_threshold_days)
         })
         .mut_arg("check_yanked", |a| a.help(h.check_yanked))
+        .mut_arg("check_fresh_releases", |a| a.help(h.check_fresh_releases))
+        .mut_arg("fresh_release_days", |a| a.help(h.fresh_release_days))
         .mut_arg("check_non_pypi", |a| a.help(h.check_non_pypi))
         .mut_arg("check_exploitability", |a| a.help(h.check_exploitability))
         .mut_arg("license_allow", |a| a.help(h.license_allow))
@@ -281,7 +289,7 @@ fn help_template(cmd: &Command, h: &HelpMessages) -> String {
 /// Flags rejected together with `--incident`: other modes, and checks or
 /// filters that do not apply to a single-advisory report. `--workspace` is
 /// allowed (#969); it still rejects `--output` on its own.
-const INCIDENT_CONFLICTS: [&str; 19] = [
+const INCIDENT_CONFLICTS: [&str; 20] = [
     "diff",
     "init",
     "dry_run",
@@ -294,6 +302,7 @@ const INCIDENT_CONFLICTS: [&str; 19] = [
     "check_license",
     "check_abandoned",
     "check_yanked",
+    "check_fresh_releases",
     "check_non_pypi",
     "check_exploitability",
     "target_python",
@@ -515,6 +524,35 @@ mod tests {
     }
 
     #[test]
+    fn test_check_fresh_releases_flag() {
+        let args = Args::parse_from(["uv-sbom", "--check-fresh-releases"]);
+        assert!(args.check_fresh_releases);
+        assert_eq!(args.fresh_release_days, None);
+    }
+
+    #[test]
+    fn test_fresh_release_days_flag() {
+        let args = Args::parse_from([
+            "uv-sbom",
+            "--check-fresh-releases",
+            "--fresh-release-days",
+            "3",
+        ]);
+        assert_eq!(args.fresh_release_days, Some(3));
+    }
+
+    #[test]
+    fn test_fresh_release_days_requires_check_fresh_releases() {
+        use clap::error::ErrorKind;
+
+        let result = Args::try_parse_from(["uv-sbom", "--fresh-release-days", "3"]);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            ErrorKind::MissingRequiredArgument
+        );
+    }
+
+    #[test]
     fn test_incident_flag_keeps_raw_value() {
         // Classification and validation happen in `cli::incident`, after the
         // locale is known.
@@ -526,7 +564,7 @@ mod tests {
     fn test_incident_conflicts_with_each_listed_flag() {
         use clap::error::ErrorKind;
 
-        let cases: [&[&str]; 19] = [
+        let cases: [&[&str]; 20] = [
             &["--diff", "HEAD"],
             &["--init"],
             &["--dry-run"],
@@ -539,6 +577,7 @@ mod tests {
             &["--check-license"],
             &["--check-abandoned"],
             &["--check-yanked"],
+            &["--check-fresh-releases"],
             &["--check-non-pypi"],
             &["--check-exploitability"],
             &["--target-python", "3.13"],
@@ -646,7 +685,7 @@ mod tests {
                 .get_arguments()
                 .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
                 .collect();
-            assert_eq!(options.len(), 34, "Args option count changed");
+            assert_eq!(options.len(), 36, "Args option count changed");
             for arg in options {
                 let text = arg.get_help().map(|s| s.to_string()).unwrap_or_default();
                 assert!(!text.is_empty(), "--{} has no help text", arg.get_id());

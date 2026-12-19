@@ -5,14 +5,14 @@ use crate::application::use_cases::CheckPythonCompatibilityUseCase;
 use crate::i18n::Messages;
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::{DependencyGraph, Package, UvLockSimulator};
 use crate::shared::Result;
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -24,6 +24,7 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Checks package compatibility against `target_python` if requested.
     ///

@@ -248,7 +248,7 @@ role, wiring, or history matters.
 | `SbomRequest` / `SbomResponse` | `src/application/dto/` | Input/output for the main use case |
 | `CheckResults` | `src/application/dto/check_results.rs` | Parameter-object DTO bundling optional check/report results |
 | `RequiredPorts<LR, PCR, LREPO, PR>` | `src/application/use_cases/generate_sbom/mod.rs` | Bundles the four always-required port implementations |
-| `OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>` | `src/application/use_cases/generate_sbom/mod.rs` | Bundles the six optional port implementations |
+| `OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>` | `src/application/use_cases/generate_sbom/mod.rs` | Bundles the seven optional port implementations |
 | `GenerateSbomUseCase<LR,PCR,LREPO,PR,VREPO,MREPO,PCREPO=(),USIM=()>` | `src/application/use_cases/generate_sbom/` | Orchestrates SBOM generation |
 | `CheckAbandonedPackagesUseCase` | `src/application/use_cases/check_abandoned_packages.rs` | Fetches PyPI maintenance info for all packages (soft-fail per package) |
 | `DiffRequest` | `src/application/dto/diff_request.rs` | Input DTO for the diff use case |

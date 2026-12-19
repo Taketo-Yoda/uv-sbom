@@ -7,8 +7,8 @@ use crate::application::dto::{CheckResults, SbomRequest, SbomResponse};
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::services::{BaselineFilter, VulnerabilityChecker};
 use crate::sbom_generation::domain::UvLockSimulator;
@@ -22,15 +22,16 @@ pub struct RequiredPorts<LR, PCR, LREPO, PR> {
     pub progress_reporter: PR,
 }
 
-/// Bundles the six optional port implementations for `GenerateSbomUseCase`.
+/// Bundles the seven optional port implementations for `GenerateSbomUseCase`.
 #[derive(Default)]
-pub struct OptionalPorts<VREPO, MREPO, PCREPO = (), USIM = (), EREPO = (), YREPO = ()> {
+pub struct OptionalPorts<VREPO, MREPO, PCREPO = (), USIM = (), EREPO = (), YREPO = (), RREPO = ()> {
     pub vulnerability_repository: Option<VREPO>,
     pub maintenance_repository: Option<MREPO>,
     pub compatibility_repository: Option<PCREPO>,
     pub uv_lock_simulator: Option<USIM>,
     pub exploitability_repository: Option<EREPO>,
     pub yanked_repository: Option<YREPO>,
+    pub release_repository: Option<RREPO>,
 }
 
 /// GenerateSbomUseCase - Core use case for SBOM generation
@@ -49,6 +50,7 @@ pub struct OptionalPorts<VREPO, MREPO, PCREPO = (), USIM = (), EREPO = (), YREPO
 /// * `USIM` - UvLockSimulator implementation (optional)
 /// * `EREPO` - ExploitabilityRepository implementation (optional)
 /// * `YREPO` - YankedStatusRepository implementation (optional)
+/// * `RREPO` - ReleaseRepository implementation (optional)
 pub struct GenerateSbomUseCase<
     LR,
     PCR,
@@ -60,14 +62,15 @@ pub struct GenerateSbomUseCase<
     USIM = (),
     EREPO = (),
     YREPO = (),
+    RREPO = (),
 > {
     required: RequiredPorts<LR, PCR, LREPO, PR>,
-    optional: OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>,
+    optional: OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>,
     locale: Locale,
 }
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -79,11 +82,12 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Creates a new GenerateSbomUseCase with injected dependencies
     pub fn new(
         required: RequiredPorts<LR, PCR, LREPO, PR>,
-        optional: OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>,
+        optional: OptionalPorts<VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>,
         locale: Locale,
     ) -> Self {
         Self {
@@ -229,6 +233,11 @@ where
             .check_yanked_if_requested(&request, &filtered_packages, dependency_graph.as_ref())
             .await?;
 
+        // Step 11.2: Fresh release check if requested
+        let fresh_release_report = self
+            .check_fresh_releases_if_requested(&request, &filtered_packages)
+            .await?;
+
         // Step 11.5: Build the --explain dependency-path view if requested.
         // Must run before build_response, which takes ownership of dependency_graph.
         let explain_view =
@@ -251,6 +260,7 @@ where
             non_pypi_packages_report,
             python_compatibility_report,
             yanked_packages_report,
+            fresh_release_report,
             explain_view,
             dependency_tree,
             baseline_suppressed_count,
@@ -271,7 +281,8 @@ mod tests {
     use super::*;
     use crate::application::use_cases::test_doubles::{
         MockLockfileReader, MockMaintenanceRepository, MockProjectConfigReader,
-        MockPythonCompatibilityRepository, MockUvLockSimulator, MockVulnerabilityRepository,
+        MockPythonCompatibilityRepository, MockReleaseRepository, MockUvLockSimulator,
+        MockVulnerabilityRepository,
     };
     use crate::ports::outbound::{GroupRoots, LockfileParseResult, PackageSourceMap, PyPiMetadata};
     use crate::sbom_generation::domain::Package;
@@ -320,6 +331,7 @@ mod tests {
             MockUvLockSimulator,
             (),
             (),
+            MockReleaseRepository,
         >;
 
         pub(crate) struct UseCaseBuilder {
@@ -335,6 +347,7 @@ mod tests {
             maint: Option<MockMaintenanceRepository>,
             pyc: Option<MockPythonCompatibilityRepository>,
             sim: Option<MockUvLockSimulator>,
+            release: Option<MockReleaseRepository>,
         }
 
         impl Default for UseCaseBuilder {
@@ -352,6 +365,7 @@ mod tests {
                     maint: None,
                     pyc: None,
                     sim: None,
+                    release: None,
                 }
             }
         }
@@ -424,6 +438,11 @@ mod tests {
                 self
             }
 
+            pub(crate) fn with_release_repo(mut self, repo: MockReleaseRepository) -> Self {
+                self.release = Some(repo);
+                self
+            }
+
             pub(crate) fn with_source_map(mut self, map: PackageSourceMap) -> Self {
                 self.source_map = map;
                 self
@@ -453,6 +472,7 @@ mod tests {
                         uv_lock_simulator: self.sim,
                         exploitability_repository: None::<()>,
                         yanked_repository: None::<()>,
+                        release_repository: self.release,
                     },
                     self.locale,
                 )

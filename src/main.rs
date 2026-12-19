@@ -136,6 +136,7 @@ type WiredSbomUseCase<LR> = GenerateSbomUseCase<
     UvLockAdapter,
     EpssKevClient,
     PyPiReleaseClient,
+    PyPiReleaseClient,
 >;
 
 /// Builds a fully-wired `GenerateSbomUseCase` from the resolved config.
@@ -195,6 +196,13 @@ fn build_use_case<LR: LockfileReader>(
         None
     };
 
+    // Create release repository if fresh-release check is requested
+    let release_repository = if merged.check_fresh_releases {
+        Some(PyPiReleaseClient::new()?)
+    } else {
+        None
+    };
+
     Ok(GenerateSbomUseCase::new(
         RequiredPorts {
             lockfile_reader,
@@ -209,6 +217,7 @@ fn build_use_case<LR: LockfileReader>(
             uv_lock_simulator,
             exploitability_repository,
             yanked_repository,
+            release_repository,
         },
         locale,
     ))
@@ -319,6 +328,8 @@ fn build_sbom_request(
         .check_abandoned(merged.check_abandoned)
         .abandoned_threshold_days(merged.abandoned_threshold_days)
         .check_yanked(merged.check_yanked)
+        .check_fresh_releases(merged.check_fresh_releases)
+        .fresh_release_days(merged.fresh_release_days)
         .check_non_pypi(merged.check_non_pypi)
         .check_exploitability(merged.check_exploitability)
         .exclude_groups(exclude_groups)
@@ -393,6 +404,7 @@ async fn render_and_present(
         non_pypi_packages_report: response.non_pypi_packages_report,
         python_compatibility_report: response.python_compatibility_report,
         yanked_packages_report: response.yanked_packages_report,
+        fresh_release_report: response.fresh_release_report,
         explain_view: response.explain_view,
         dependency_tree: response.dependency_tree,
         baseline_suppressed_count: response.baseline_suppressed_count,

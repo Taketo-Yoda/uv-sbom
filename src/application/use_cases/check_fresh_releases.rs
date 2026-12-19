@@ -27,7 +27,6 @@ pub struct CheckFreshReleasesUseCase<RR: ReleaseRepository> {
     release_repository: RR,
 }
 
-#[allow(dead_code)] // WIRE(#1310): remove when GenerateSbomUseCase calls CheckFreshReleasesUseCase
 impl<RR: ReleaseRepository> CheckFreshReleasesUseCase<RR> {
     /// Creates a new `CheckFreshReleasesUseCase` with the given repository.
     pub fn new(release_repository: RR) -> Self {

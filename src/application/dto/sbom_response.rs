@@ -1,6 +1,7 @@
 use crate::application::read_models::abandoned_package::AbandonedPackagesReport;
 use crate::application::read_models::dependency_tree_view::DependencyTreeView;
 use crate::application::read_models::explain_view::ExplainView;
+use crate::application::read_models::fresh_release::FreshReleaseReport;
 use crate::application::read_models::non_pypi_package::NonPyPiPackagesReport;
 use crate::application::read_models::python_compatibility::PythonCompatibilityReport;
 use crate::application::read_models::yanked_package::YankedPackagesReport;
@@ -48,6 +49,9 @@ pub struct SbomResponse {
     /// Yanked packages report.
     /// Populated only when `check_yanked` was true in the request.
     pub yanked_packages_report: Option<YankedPackagesReport>,
+    /// Fresh release report.
+    /// Populated only when `check_fresh_releases` was true in the request.
+    pub fresh_release_report: Option<FreshReleaseReport>,
     /// Dependency path trace for `--explain`.
     /// Populated only when `explain_package` was set in the request AND a
     /// dependency graph was built (`include_dependency_info` was true).
@@ -91,6 +95,7 @@ pub struct SbomResponseBuilder {
     non_pypi_packages_report: Option<NonPyPiPackagesReport>,
     python_compatibility_report: Option<PythonCompatibilityReport>,
     yanked_packages_report: Option<YankedPackagesReport>,
+    fresh_release_report: Option<FreshReleaseReport>,
     explain_view: Option<ExplainView>,
     dependency_tree: Option<DependencyTreeView>,
     baseline_suppressed_count: usize,
@@ -112,6 +117,7 @@ impl SbomResponseBuilder {
             non_pypi_packages_report: None,
             python_compatibility_report: None,
             yanked_packages_report: None,
+            fresh_release_report: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,
@@ -187,6 +193,12 @@ impl SbomResponseBuilder {
         self
     }
 
+    /// Sets the fresh release report.
+    pub fn fresh_release_report(mut self, report: FreshReleaseReport) -> Self {
+        self.fresh_release_report = Some(report);
+        self
+    }
+
     /// Sets the `--explain` dependency-path view.
     pub fn explain_view(mut self, view: ExplainView) -> Self {
         self.explain_view = Some(view);
@@ -228,6 +240,7 @@ impl SbomResponseBuilder {
             non_pypi_packages_report: self.non_pypi_packages_report,
             python_compatibility_report: self.python_compatibility_report,
             yanked_packages_report: self.yanked_packages_report,
+            fresh_release_report: self.fresh_release_report,
             explain_view: self.explain_view,
             dependency_tree: self.dependency_tree,
             baseline_suppressed_count: self.baseline_suppressed_count,
