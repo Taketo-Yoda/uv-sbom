@@ -62,7 +62,6 @@ pub trait ReleaseRepository: Send + Sync {
     /// - The version is not found on the index (HTTP 404)
     /// - The API returns another error status
     /// - API response is invalid
-    #[allow(dead_code)] // WIRE(#1309): remove when CheckFreshReleasesUseCase calls this method
     async fn latest_upload_time(
         &self,
         package_name: &str,
