@@ -5,15 +5,15 @@ use crate::application::read_models::non_pypi_package::{
 };
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::{DependencyGraph, Package, UvLockSimulator};
 use crate::shared::security::redact_url_credentials;
 use crate::shared::Result;
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -25,6 +25,7 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Detects packages sourced from non-PyPI origins when `check_non_pypi` is enabled.
     ///

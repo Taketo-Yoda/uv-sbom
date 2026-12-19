@@ -196,6 +196,9 @@ pub struct Messages {
     pub progress_fetching_yanked: &'static str,
     pub progress_yanked_found: &'static str,
     pub progress_yanked_none: &'static str,
+    pub progress_fetching_fresh_releases: &'static str,
+    pub progress_fresh_releases_found: &'static str,
+    pub progress_fresh_releases_none: &'static str,
 
     // Section description paragraphs
     pub desc_sbom_report: &'static str,
@@ -733,6 +736,9 @@ mod tests {
             progress_fetching_yanked,
             progress_yanked_found,
             progress_yanked_none,
+            progress_fetching_fresh_releases,
+            progress_fresh_releases_found,
+            progress_fresh_releases_none,
             desc_sbom_report,
             desc_direct_deps,
             desc_transitive_deps,

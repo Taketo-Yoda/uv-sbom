@@ -11,8 +11,8 @@ pub(crate) use field_resolvers::resolve_lang;
 use field_resolvers::{
     resolve_abandoned_threshold_days, resolve_baseline_file, resolve_check_cve,
     resolve_cvss_threshold, resolve_exclude_groups, resolve_flag, resolve_format,
-    resolve_severity_threshold, resolve_target_python, validate_config_format,
-    validate_config_lang, validate_config_severity_threshold,
+    resolve_fresh_release_days, resolve_severity_threshold, resolve_target_python,
+    validate_config_format, validate_config_lang, validate_config_severity_threshold,
 };
 use license_policy_resolver::resolve_license_policy;
 use list_merge::{merge_ignore_cves, merge_string_lists};
@@ -37,6 +37,10 @@ pub struct MergedConfig {
     pub check_abandoned: bool,
     pub abandoned_threshold_days: u64,
     pub check_yanked: bool,
+    /// Whether to warn about locked package versions published to PyPI recently.
+    pub check_fresh_releases: bool,
+    /// Age threshold in days for fresh-release detection.
+    pub fresh_release_days: u64,
     pub check_non_pypi: bool,
     /// Whether to enrich CVE results with EPSS scores and CISA KEV status.
     pub check_exploitability: bool,
@@ -122,6 +126,14 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     }
     let check_abandoned = resolve_flag(args.check_abandoned, cfg.and_then(|c| c.check_abandoned));
     let check_yanked = resolve_flag(args.check_yanked, cfg.and_then(|c| c.check_yanked));
+    let check_fresh_releases = resolve_flag(
+        args.check_fresh_releases,
+        cfg.and_then(|c| c.check_fresh_releases),
+    );
+    let fresh_release_days = resolve_fresh_release_days(
+        args.fresh_release_days,
+        cfg.and_then(|c| c.fresh_release_days),
+    );
     let check_non_pypi = resolve_flag(args.check_non_pypi, cfg.and_then(|c| c.check_non_pypi));
     let check_exploitability = resolve_flag(
         args.check_exploitability,
@@ -153,6 +165,8 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         check_abandoned,
         abandoned_threshold_days,
         check_yanked,
+        check_fresh_releases,
+        fresh_release_days,
         check_non_pypi,
         check_exploitability,
         exclude_groups,
@@ -618,6 +632,69 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(!result.suggest_fix);
+    }
+
+    // --- check_fresh_releases / fresh_release_days merge tests ---
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_default() {
+        // No CLI flag, no config → check disabled, threshold 7
+        let args = Args::parse_from(["uv-sbom"]);
+        let result = merge_config(&args, &None).unwrap();
+        assert!(!result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 7);
+    }
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_cli_flag_uses_default_days() {
+        let args = Args::parse_from(["uv-sbom", "--check-fresh-releases"]);
+        let result = merge_config(&args, &Some(ConfigFile::default())).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 7);
+    }
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_cli_days() {
+        let args = Args::parse_from([
+            "uv-sbom",
+            "--check-fresh-releases",
+            "--fresh-release-days",
+            "3",
+        ]);
+        let result = merge_config(&args, &None).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 3);
+    }
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_from_config() {
+        let args = Args::parse_from(["uv-sbom"]);
+        let config = Some(ConfigFile {
+            check_fresh_releases: Some(true),
+            fresh_release_days: Some(14),
+            ..Default::default()
+        });
+        let result = merge_config(&args, &config).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 14);
+    }
+
+    #[test]
+    fn test_merge_config_fresh_release_days_cli_wins_over_config() {
+        let args = Args::parse_from([
+            "uv-sbom",
+            "--check-fresh-releases",
+            "--fresh-release-days",
+            "3",
+        ]);
+        let config = Some(ConfigFile {
+            check_fresh_releases: Some(false),
+            fresh_release_days: Some(14),
+            ..Default::default()
+        });
+        let result = merge_config(&args, &config).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 3);
     }
 
     // --- check_abandoned / abandoned_threshold_days merge tests ---

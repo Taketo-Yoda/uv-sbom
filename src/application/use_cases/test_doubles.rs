@@ -1,13 +1,16 @@
 use crate::ports::outbound::{
     GroupRoots, LockfileParseResult, LockfileReader, MaintenanceInfo, MaintenanceRepository,
     PackageSourceMap, ProgressCallback, ProjectConfigError, ProjectConfigReader,
-    PythonCompatibilityInfo, PythonCompatibilityRepository, VulnerabilityRepository,
+    PythonCompatibilityInfo, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository,
 };
 use crate::sbom_generation::domain::{
-    Package, PackageVulnerabilities, SimulationResult, TargetedSimulationOutcome, UvLockSimulator,
+    advisory::ReleaseStatus, Package, PackageVulnerabilities, SimulationResult,
+    TargetedSimulationOutcome, UvLockSimulator,
 };
 use crate::shared::Result;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -425,5 +428,42 @@ impl UvLockSimulator for MockUvLockSimulator {
                 key
             ),
         }
+    }
+}
+
+/// `ReleaseRepository` returning a fixed upload time per package name.
+/// Packages without an entry have an unknown upload time (`Ok(None)`).
+#[derive(Clone, Default)]
+pub(crate) struct MockReleaseRepository {
+    upload_times: Arc<HashMap<String, DateTime<Utc>>>,
+}
+
+impl MockReleaseRepository {
+    pub(crate) fn with_upload_times(
+        pairs: impl IntoIterator<Item = (&'static str, DateTime<Utc>)>,
+    ) -> Self {
+        Self {
+            upload_times: Arc::new(
+                pairs
+                    .into_iter()
+                    .map(|(name, time)| (name.to_string(), time))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+#[async_trait]
+impl ReleaseRepository for MockReleaseRepository {
+    async fn release_status(&self, _package_name: &str, _version: &str) -> Result<ReleaseStatus> {
+        unreachable!("the fresh-release check never queries release status")
+    }
+
+    async fn latest_upload_time(
+        &self,
+        package_name: &str,
+        _version: &str,
+    ) -> Result<Option<DateTime<Utc>>> {
+        Ok(self.upload_times.get(package_name).copied())
     }
 }

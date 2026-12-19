@@ -148,6 +148,9 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     progress_fetching_yanked: "🔍 Checking for yanked package versions...",
     progress_yanked_found: "✅ Yanked check complete: {} package(s) yanked ({} direct, {} transitive)",
     progress_yanked_none: "✅ Yanked check complete: No yanked packages found",
+    progress_fetching_fresh_releases: "🔍 Checking release dates of locked package versions...",
+    progress_fresh_releases_found: "✅ Fresh release check complete: {} package(s) published within the last {} day(s)",
+    progress_fresh_releases_none: "✅ Fresh release check complete: No packages published within the last {} day(s)",
 
     // Section description paragraphs
     desc_sbom_report: "A comprehensive list of all software components and libraries included in this project.",

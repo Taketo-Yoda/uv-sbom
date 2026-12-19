@@ -162,6 +162,12 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 # Check for locked package versions yanked on PyPI
 # check_yanked: false
 
+# Warn about locked package versions published to PyPI within fresh_release_days
+# check_fresh_releases: false
+
+# Age threshold in days for fresh-release detection (default: 7)
+# fresh_release_days: 7
+
 # Detect packages sourced from non-PyPI origins (git, path, url, private registries)
 # check_non_pypi: false
 
@@ -224,6 +230,8 @@ pub struct ConfigFile {
     pub check_abandoned: Option<bool>,
     pub abandoned_threshold_days: Option<u64>,
     pub check_yanked: Option<bool>,
+    pub check_fresh_releases: Option<bool>,
+    pub fresh_release_days: Option<u64>,
     pub check_non_pypi: Option<bool>,
     pub check_exploitability: Option<bool>,
     pub exclude_groups: Option<Vec<String>>,
@@ -534,6 +542,8 @@ another_unknown: value
         assert!(config.ignore_cves.is_none());
         assert!(config.check_abandoned.is_none());
         assert!(config.abandoned_threshold_days.is_none());
+        assert!(config.check_fresh_releases.is_none());
+        assert!(config.fresh_release_days.is_none());
         assert!(config.check_non_pypi.is_none());
         assert!(config.exclude_groups.is_none());
         assert!(config.target_python.is_none());
@@ -593,6 +603,25 @@ exclude_groups:
             result.err(),
             uncommented
         );
+        let config = result.unwrap();
+        assert_eq!(config.check_fresh_releases, Some(false));
+        assert_eq!(config.fresh_release_days, Some(7));
+    }
+
+    #[test]
+    fn test_load_config_with_fresh_release_keys() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        fs::write(
+            &config_path,
+            "check_fresh_releases: true\nfresh_release_days: 3\n",
+        )
+        .unwrap();
+
+        let config = load_config_from_path(&config_path).unwrap();
+        assert_eq!(config.check_fresh_releases, Some(true));
+        assert_eq!(config.fresh_release_days, Some(3));
+        assert!(config.unknown_fields.is_empty());
     }
 
     #[test]

@@ -37,6 +37,10 @@ Options:
           Inactivity threshold in days for abandoned-package detection (default: 730)
       --check-yanked
           Check for locked package versions that have been yanked on PyPI
+      --check-fresh-releases
+          Warn about locked package versions published to PyPI within the last --fresh-release-days days
+      --fresh-release-days <DAYS>
+          Age threshold in days for --check-fresh-releases (default: 7)
       --check-non-pypi
           Check for packages sourced from non-PyPI origins (git, path, url, private registries)
       --check-exploitability

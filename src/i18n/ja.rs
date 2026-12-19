@@ -148,6 +148,9 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     progress_fetching_yanked: "🔍 yankedパッケージバージョンを確認中...",
     progress_yanked_found: "✅ yankedチェック完了: {}件のパッケージがyanked（直接: {}件、間接: {}件）",
     progress_yanked_none: "✅ yankedチェック完了: yankedパッケージはありません",
+    progress_fetching_fresh_releases: "🔍 ロックされたパッケージバージョンの公開日を確認中...",
+    progress_fresh_releases_found: "✅ 新規リリースチェック完了: {}件のパッケージが過去{}日以内に公開されています",
+    progress_fresh_releases_none: "✅ 新規リリースチェック完了: 過去{}日以内に公開されたパッケージはありません",
 
     // Section description paragraphs
     desc_sbom_report: "このプロジェクトに含まれるすべてのソフトウェアコンポーネントとライブラリの一覧です。",

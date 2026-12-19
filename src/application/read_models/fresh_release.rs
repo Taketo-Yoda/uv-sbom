@@ -32,7 +32,6 @@ pub struct FreshReleaseView {
 /// Holds the locked versions published within the cooldown period along with
 /// the threshold used to classify them, so downstream formatters can render
 /// messages like "published within the last 7 days".
-#[allow(dead_code)] // WIRE(#1310): remove when GenerateSbomUseCase calls CheckFreshReleasesUseCase
 #[derive(Debug, Clone, Default)]
 pub struct FreshReleaseReport {
     /// Locked versions published within the threshold, freshest first
@@ -41,7 +40,6 @@ pub struct FreshReleaseReport {
     pub threshold_days: u64,
 }
 
-#[allow(dead_code)] // WIRE(#1310): remove when GenerateSbomUseCase calls CheckFreshReleasesUseCase
 impl FreshReleaseReport {
     /// Returns the total number of fresh releases.
     pub fn total_count(&self) -> usize {

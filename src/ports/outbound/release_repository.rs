@@ -68,3 +68,20 @@ pub trait ReleaseRepository: Send + Sync {
         version: &str,
     ) -> Result<Option<DateTime<Utc>>>;
 }
+
+/// Dummy implementation for the unit type.
+/// Used when `--check-fresh-releases` is not enabled: `Option<()>` avoids a real client.
+#[async_trait]
+impl ReleaseRepository for () {
+    async fn release_status(&self, _package_name: &str, _version: &str) -> Result<ReleaseStatus> {
+        unreachable!("ReleaseRepository not configured")
+    }
+
+    async fn latest_upload_time(
+        &self,
+        _package_name: &str,
+        _version: &str,
+    ) -> Result<Option<DateTime<Utc>>> {
+        unreachable!("ReleaseRepository not configured")
+    }
+}

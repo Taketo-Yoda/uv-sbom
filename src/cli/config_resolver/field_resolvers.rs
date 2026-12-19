@@ -136,6 +136,15 @@ pub(super) fn resolve_abandoned_threshold_days(cli: Option<u64>, config: Option<
     cli.or(config).unwrap_or(DEFAULT_ABANDONED_THRESHOLD_DAYS)
 }
 
+/// Default age threshold (in days) for fresh-release detection when neither CLI
+/// nor config specifies one.
+pub(super) const DEFAULT_FRESH_RELEASE_DAYS: u64 = 7;
+
+/// Resolve `fresh_release_days`: CLI > config > default.
+pub(super) fn resolve_fresh_release_days(cli: Option<u64>, config: Option<u64>) -> u64 {
+    cli.or(config).unwrap_or(DEFAULT_FRESH_RELEASE_DAYS)
+}
+
 /// Resolve `baseline_file`: CLI > config > `None`.
 pub(super) fn resolve_baseline_file(
     cli: Option<&String>,
@@ -370,6 +379,25 @@ mod tests {
     }
 
     // --- resolve_abandoned_threshold_days ---
+
+    #[test]
+    fn test_resolve_fresh_release_days_cli_wins() {
+        assert_eq!(resolve_fresh_release_days(Some(3), Some(14)), 3);
+    }
+
+    #[test]
+    fn test_resolve_fresh_release_days_config_wins_over_default() {
+        assert_eq!(resolve_fresh_release_days(None, Some(14)), 14);
+    }
+
+    #[test]
+    fn test_resolve_fresh_release_days_default() {
+        assert_eq!(
+            resolve_fresh_release_days(None, None),
+            DEFAULT_FRESH_RELEASE_DAYS
+        );
+        assert_eq!(DEFAULT_FRESH_RELEASE_DAYS, 7);
+    }
 
     #[test]
     fn test_resolve_abandoned_threshold_days_cli_wins() {
