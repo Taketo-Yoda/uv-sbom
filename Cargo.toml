@@ -46,6 +46,7 @@ archaven = "=1.1.0"
 assert_cmd = "2.2"
 predicates = "3"
 wiremock = "0.6"
+jsonschema = { version = "0.66", default-features = false }
 
 [[bin]]
 name = "uv-sbom"
