@@ -89,9 +89,8 @@ are kept as pointers, not restatements.
 - **2026-05-09 (#511)**: A CLI flag shipped without docs/examples; gated by
   `/implement` Step 4.3 (#568) and `/pr` Step 4.6 (#569).
 - **2026-07-08 (#669)**: A flag's example output was hand-fabricated with no
-  triggering example data; `/implement` Step 4.3.D now requires running the
-  flag for real, non-empty output (missing trigger = blocker). Note: `/pr`
-  Step 4.6.D still lacks that proof requirement — harden it in a follow-up.
+  triggering example data; `/implement` Step 4.3.D and `/pr` Step 4.6.D
+  (#1334) now require running the flag for real, non-empty output.
 - **2026-09-19 (#797)**: Review findings were reported in prose but never
   tracked; gated by `/code-review` Step 3.5 and `/implement` Step 3.6
   Follow-up Issue Gates.
