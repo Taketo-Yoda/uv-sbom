@@ -15,6 +15,10 @@
 #   cargo run -- -p examples/sample-project -f markdown \
 #     -c examples/sample-project/config/uv-sbom.config.yml
 
+# Output format: json, markdown (md), or sarif
+# (sarif writes a SARIF 2.1.0 log for GitHub Code Scanning)
+# format: json
+
 # Output language: en | ja
 # lang: en
 

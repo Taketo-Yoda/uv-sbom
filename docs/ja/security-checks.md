@@ -247,7 +247,7 @@ CI 連携の例
   run: uv-sbom --check-abandoned --abandoned-threshold-days 730 --format markdown
 ```
 
-> 放置パッケージデータは現在 Markdown のみです。CycloneDX JSON 出力には影響しません。
+> 放置パッケージデータは Markdown と [SARIF](ci-integration.md#github-code-scanning-連携) の出力に含まれます。CycloneDX JSON 出力には影響しません。
 
 出力が保証されるデモを実行するには以下を実行してください。
 
@@ -293,7 +293,7 @@ CI 連携の例
   run: uv-sbom --check-yanked --format markdown
 ```
 
-> 取り下げバージョンデータは現在 Markdown のみです。CycloneDX JSON 出力には影響しません。
+> 取り下げバージョンデータは Markdown と [SARIF](ci-integration.md#github-code-scanning-連携) の出力に含まれます。CycloneDX JSON 出力には影響しません。
 
 出力が保証されるデモを実行できます。
 

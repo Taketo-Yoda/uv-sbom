@@ -15,7 +15,7 @@ Complete command-line options and output format examples for uv-sbom.
 
 ```
 Options:
-  -f, --format <FORMAT>              Output format: json or markdown [default: json; markdown in --incident mode]
+  -f, --format <FORMAT>              Output format: json, markdown, or sarif [default: json; markdown in --incident mode]
   -p, --path <PATH>                  Path to the project directory [default: current directory]
   -o, --output <OUTPUT>              Output file path (if not specified, outputs to stdout)
   -e, --exclude <PATTERN>            Exclude packages matching patterns (supports wildcards: *)
@@ -159,6 +159,87 @@ Secondary dependencies introduced by the primary packages.
         }
       ],
       "purl": "pkg:pypi/requests@2.31.0"
+    }
+  ]
+}
+```
+
+### SARIF Format
+
+`--format sarif` writes a SARIF 2.1.0 log for GitHub Code Scanning and other SARIF viewers. The excerpt below shows one rule and one result from `uv-sbom -p examples/sample-project --format sarif`. For the rule reference and an upload workflow, see [GitHub Code Scanning (SARIF)](ci-integration.md#github-code-scanning-sarif).
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "uv-sbom",
+          "version": "4.3.1",
+          "informationUri": "https://github.com/Taketo-Yoda/uv-sbom",
+          "rules": [
+            {
+              "id": "GHSA-6q48-6c7w-9gw2",
+              "shortDescription": {
+                "text": "certifi bundles emSign root CAs with compromised intermediate CA keys"
+              },
+              "fullDescription": {
+                "text": "GHSA-6q48-6c7w-9gw2: certifi bundles emSign root CAs with compromised intermediate CA keys"
+              },
+              "help": {
+                "text": "See https://github.com/advisories/GHSA-6q48-6c7w-9gw2 for details about this advisory."
+              },
+              "helpUri": "https://github.com/advisories/GHSA-6q48-6c7w-9gw2",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "security-severity": "9.1"
+              }
+            }
+          ]
+        }
+      },
+      "artifacts": [
+        {
+          "location": {
+            "uri": "uv.lock"
+          }
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "GHSA-6q48-6c7w-9gw2",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "certifi 2024.8.30 is affected by GHSA-6q48-6c7w-9gw2. Fixed in 2026.10.18."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "uv.lock"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "c3191a7a0fe5c77ac6341c139c8b9dd49ae2f6a1cef089c72a6f2bfe4de07055"
+          },
+          "properties": {
+            "tags": [
+              "security"
+            ],
+            "security-severity": "9.1"
+          }
+        }
+      ]
     }
   ]
 }

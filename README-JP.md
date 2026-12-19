@@ -144,7 +144,7 @@ uv-sbom --format markdown --lang ja
 
 ### CI 統合
 
-構造化された終了コード、深刻度/CVSS しきい値、GitHub Actions と GitLab CI のすぐに使えるサンプルを提供します。[CI 統合 →](docs/ja/ci-integration.md)
+構造化された終了コード、深刻度/CVSS しきい値、GitHub Actions と GitLab CI のすぐに使えるサンプルを提供します。`--format sarif` で検出結果を GitHub Code Scanning にアップロードできます。[CI 統合 →](docs/ja/ci-integration.md)
 
 ### 設定
 
