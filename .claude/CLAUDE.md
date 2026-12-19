@@ -43,9 +43,9 @@ reviewable, and traceable.
 
 ### Recent Incidents
 
-- **2026-03-29**: Claude attempted to create `.claude/skills/split/SKILL.md` directly
-  without creating a GitHub Issue first, because "creating a skill file" was not
-  explicitly listed in the Skill Invocation Rules table. Fixed by Issue #382.
+- **2026-03-29 (#382)**: A skill file was created without a backing Issue
+  because the operation was unlisted; the rule above now applies to ALL file
+  changes, listed or not.
 
 ---
 
@@ -78,42 +78,32 @@ Skills contain mandatory pre-flight checks and language requirements that preven
 
 ### Recent Incidents
 
-- **PR #121**: Created in Japanese, `cargo fmt --all -- --check` failed in CI
-- **Issue #59**: `cargo clippy` was run without `-D warnings`, causing CI failure after push
-- **2026-04-18**: v2.2.0 release promoted an empty `[Unreleased]` section. Features added in PRs #441–#483 were never recorded in CHANGELOG. Fixed by Issue #491 (added gate in `/release` Step 3.6 and `/pr` Step 4.5).
-- **2026-05-09 (Issue #511)**: `--check-abandoned` CLI flag was added without updating README.md, README-JP.md, `examples/sample-project/config/uv-sbom.config.yml`, or any example project README. Root cause: `/implement` Step 4 said "update docs as needed" without a concrete gate; `/pr` had no documentation backstop. Fixed by Issue #568 (`/implement` Step 4.3 CLI Flag Documentation Gate) and Issue #569 (`/pr` Step 4.6 CLI Flag Documentation Backstop).
-- **2026-07-08 (Issue #669)**: The `--check-non-pypi` flag (Issue #627) satisfied `/implement` Step 4.3.D with a README paragraph and a hand-fabricated example-output block, but no shipped example project's `uv.lock` contains a non-PyPI source, so running the flag against any example produces empty output. Root cause: Step 4.3.D only required a README *mention*, not *proof* of non-empty output. Fixed by Issue #669 (Step 4.3.D now requires actually running the flag against example data and producing real, non-empty output; a missing trigger is a blocker, not a gap). Note: `/pr` Step 4.6.D has the same weakness and should be hardened in a follow-up Issue.
-- **2026-09-19**: During #790's implementation, a `/code-review` 🟡 finding on an
-  untouched file (`loader.rs` i18n bypass) and an Architect-flagged, user-confirmed
-  documentation fix (CLAUDE.md's false env-var precedence claim) were both reported
-  in prose but never turned into tracked Issues — a human had to ask before Issues
-  #795/#796 were created. Fixed by Issue #797 (`/code-review` Step 3.5 and
-  `/implement` Step 3.6 Follow-up Issue Gates).
-- **2026-09-27 (Issue #867)**: `/split`'s decomposition of #853 into subtasks
-  #858–#862 (each migrating a network client onto the new shared
-  `src/shared/response_size_guard.rs`) recurringly omitted that module's `//!`
-  adoption-list doc comment and the parent CHANGELOG entry from every subtask's
-  `Files to Update/Create` — the gap was independently rediscovered by the
-  Architect Agent in #859, #860, and #861 in turn. Fixed by Issue #867 (`/split`
-  Step 2 Shared-Dependency Convergence Check, surfaced in the user-facing proposal,
-  plus a Step 4 carry-over backstop).
-- **2026-10-10 (Issue #918)**: Both drafts of #917 wrote the same CHANGELOG-ownership
-  rule into `/split`, `/implement`, and `/pr`, instead of giving it one owner under
-  `.claude/conventions/`. This repeated the #838/#843/#846/#849 and #867 pattern, and
-  it happened with #849's "one owner, link to it" charter note already in place.
-  Root cause: the principle was a passive note, with no mechanical definition of
-  "convention" and no workflow step that applied it. Fixed by Issue #918:
-  `.claude/conventions/README.md` owns the definition and the Convention Ownership
-  Check, which `/issue` Step 3.5, `/split` Step 2, `/implement` Step 3.5 (Architect),
-  and `/code-review` criterion 3 run.
-- **2026-10-11 (Issue #917)**: The whole `--check-exploitability` feature (#812)
-  shipped across eight PRs (#881–#892) with no CHANGELOG entry, and the gap was caught
-  only by a manual audit during v3.2.0 prep (#915). Root cause had three parts: no
-  step owned the entry for a split feature, the PRs came from cloud sessions that
-  skipped `/pr` Step 4.5, and `/release` Step 3.6 had no mechanical audit. Fixed by
-  Issue #917: `.claude/conventions/changelog.md` owns per-feature ownership, which
-  `/split` Step 2/4, `/implement` Step 4.4, and `/pr` Step 4.5 apply, and `/release`
-  Step 3.6 gained a merged-PR audit.
+Each lesson below now lives in the named skill step or convention; the entries
+are kept as pointers, not restatements.
+
+- **PR #121 / Issue #59**: Japanese PR text and clippy without `-D warnings`
+  failed CI — see "Why This Rule Exists" / "Enforcement" in this section and
+  `.claude/conventions/ci-checks.md`.
+- **2026-04-18 (#491)**: A release promoted an empty `[Unreleased]`; gated by
+  `/release` Step 3.6 and `/pr` Step 4.5.
+- **2026-05-09 (#511)**: A CLI flag shipped without docs/examples; gated by
+  `/implement` Step 4.3 (#568) and `/pr` Step 4.6 (#569).
+- **2026-07-08 (#669)**: A flag's example output was hand-fabricated with no
+  triggering example data; `/implement` Step 4.3.D now requires running the
+  flag for real, non-empty output (missing trigger = blocker). Note: `/pr`
+  Step 4.6.D still lacks that proof requirement — harden it in a follow-up.
+- **2026-09-19 (#797)**: Review findings were reported in prose but never
+  tracked; gated by `/code-review` Step 3.5 and `/implement` Step 3.6
+  Follow-up Issue Gates.
+- **2026-09-27 (#867)**: `/split` subtasks omitted shared carry-over items;
+  gated by `/split` Step 2 Shared-Dependency Convergence Check and Step 4.
+- **2026-10-10 (#918)**: A convention was restated in three skills instead of
+  owned once; `.claude/conventions/README.md` owns the definition and the
+  Convention Ownership Check run by `/issue`, `/split`, `/implement`, and
+  `/code-review`.
+- **2026-10-11 (#917)**: A split feature shipped with no CHANGELOG entry;
+  `.claude/conventions/changelog.md` owns per-feature ownership, applied by
+  `/split`, `/implement` Step 4.4, `/pr` Step 4.5, and `/release` Step 3.6.
 
 ### Enforcement
 
@@ -396,7 +386,6 @@ targets. The canonical command block, and why each flag is required, lives in
 
 ### Recent Incidents
 
-- **2026-05-24 (Issue #598)**: Added `CveDeltaView` and `CveDeltaEntry` read model
-  types with `#[allow(dead_code)]` in a standalone foundational PR. Free-form comment
-  was not machine-scannable, so removal in #599 was not enforced. Fixed by Issue #604
-  with the WIRE convention and the Step 4.0 cleanup gate.
+- **2026-05-24 (#598)**: Foundational read-model types carried a free-form
+  `#[allow(dead_code)]` comment, so removal was unenforced; fixed by #604
+  with the WIRE convention above and the `/implement` Step 4.0 cleanup gate.
