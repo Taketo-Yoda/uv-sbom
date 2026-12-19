@@ -480,8 +480,10 @@ mod tests {
 
     /// The official SARIF 2.1.0 JSON schema, vendored so the tests need no
     /// network. Source and version: `tests/fixtures/sarif-schema-2.1.0.json.md`.
-    const SARIF_SCHEMA: &str =
-        include_str!("../../../../../tests/fixtures/sarif-schema-2.1.0.json");
+    const SARIF_SCHEMA: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/sarif-schema-2.1.0.json"
+    ));
 
     /// Builds a model whose findings leave optional fields out or set the
     /// less common flags: no CVSS score, no fixed version, a malicious
