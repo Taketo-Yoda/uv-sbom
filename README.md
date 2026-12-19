@@ -144,7 +144,7 @@ When a new advisory drops, one command tells you whether your project is affecte
 
 ### CI Integration
 
-Structured exit codes, severity/CVSS thresholds, and ready-to-use GitHub Actions and GitLab CI examples. [CI integration →](docs/ci-integration.md)
+Structured exit codes, severity/CVSS thresholds, and ready-to-use GitHub Actions and GitLab CI examples. `--format sarif` uploads findings to GitHub Code Scanning. [CI integration →](docs/ci-integration.md)
 
 ### Configuration
 

@@ -7,6 +7,7 @@ uv-sbom integrates into CI/CD pipelines with structured exit codes, threshold-ba
 ## Table of Contents
 
 - [CI Workflow Examples](#ci-workflow-examples)
+- [GitHub Code Scanning (SARIF)](#github-code-scanning-sarif)
 - [Exit Codes](#exit-codes)
 - [Exit Codes with Vulnerability and License Checking](#exit-codes-with-vulnerability-and-license-checking)
 - [Common Error Scenarios](#common-error-scenarios)
@@ -62,7 +63,7 @@ security_scan:
 ```
 
 **Important Notes:**
-- Vulnerability checking is **only available for Markdown format**
+- Vulnerability results appear in every output format (Markdown, CycloneDX JSON, and SARIF)
 - Requires internet connection to query OSV API
 - Not available in `--dry-run` mode (skips network operations)
 - Use `--exclude` to prevent internal packages from being sent to OSV API
@@ -103,6 +104,120 @@ No security vulnerabilities were found in the scanned packages.
 
 *Vulnerability data provided by [OSV](https://osv.dev) under CC-BY 4.0*
 ```
+
+## GitHub Code Scanning (SARIF)
+
+`--format sarif` writes the findings as a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log. Upload it to GitHub Code Scanning to see the findings as alerts in the repository's **Security** tab and in pull requests.
+
+```yaml
+# .github/workflows/uv-sbom.yml
+name: uv-sbom
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # required to upload SARIF
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install uv-sbom
+        run: uv tool install uv-sbom-bin
+
+      - name: Scan dependencies
+        run: uv-sbom --format sarif --output uv-sbom.sarif --check-license --check-yanked --check-abandoned
+
+      - name: Upload to Code Scanning
+        if: always()   # upload even when the scan step fails because of findings
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: uv-sbom.sarif
+          category: uv-sbom
+```
+
+The SARIF log contains the results of every check that is enabled on the command line or in the config file.
+
+### Why the Upload Step Needs `if: always()`
+
+uv-sbom exits with code `1` when it finds vulnerabilities above the threshold, license policy violations, or abandoned or yanked packages, and with code `3` when the details of a vulnerability could not be fetched (see [Exit Codes](#exit-codes)). The SARIF log is still written in both cases. That marks the scan step as failed, and GitHub Actions skips the steps after a failed step. Without `if: always()`, the findings are never uploaded in exactly the runs that have findings.
+
+The job still fails, so a pull request with findings is still blocked. To upload the results without failing the job, add `continue-on-error: true` to the scan step instead.
+
+### Permissions
+
+The upload needs `security-events: write`. Once a workflow sets `permissions`, every permission it does not list is `none`, so `contents: read` is also needed for `actions/checkout`.
+
+- Code Scanning is available for public repositories. Private repositories need GitHub Code Security (GitHub Advanced Security).
+- Pull requests from forks get a read-only token, so the upload step fails for them.
+
+### Rule Reference
+
+Each finding becomes one SARIF result. Its `ruleId` and `level` are listed below.
+
+| Rule ID | Level | Tag | Reported by |
+|---------|-------|-----|-------------|
+| Advisory ID (e.g. `GHSA-6q48-6c7w-9gw2`, `PYSEC-2024-60`, `MAL-...`) | `error`: Critical, High, or malicious package<br>`warning`: Medium, or details could not be fetched<br>`note`: Low or no severity | `security` | CVE check (on by default) |
+| `uv-sbom/license-denied` | `error` | `license` | `--check-license` |
+| `uv-sbom/license-unknown` | `error` with `license_policy.unknown: deny`<br>`warning` with `license_policy.unknown: warn` | `license` | `--check-license` |
+| `uv-sbom/yanked-version` | `error` | `supply-chain` | `--check-yanked` |
+| `uv-sbom/abandoned-package` | `note` | `maintenance` | `--check-abandoned` |
+| `uv-sbom/python-incompatible` | `warning` | `compatibility` | `--target-python` |
+| `uv-sbom/non-pypi-source` | `note` | `supply-chain` | `--check-non-pypi` |
+
+- Vulnerability rules use the advisory ID itself, so each advisory is one rule. The rule's `helpUri` links to the advisory page, and `security-severity` carries the CVSS score when it is known. GitHub uses that score to show Critical, High, Medium, or Low.
+- With `--check-exploitability`, vulnerability results also carry `inKev` and `epssPercentile` properties.
+- Vulnerabilities below `--severity-threshold` or `--cvss-threshold` are still reported. The thresholds only decide the exit code.
+- Vulnerabilities ignored with `--ignore-cve` or a baseline file are not reported.
+
+### Locations and Fingerprints
+
+- Every result points to `uv.lock` as a whole. The results have no line numbers, so an alert opens the file rather than a line in it.
+- The location is the bare path `uv.lock`, which GitHub reads relative to the repository root. If the project is in a subdirectory (`--path sub/project`), the alert links to a `uv.lock` at the repository root instead. Issue [#1336](https://github.com/Taketo-Yoda/uv-sbom/issues/1336) tracks this.
+- `partialFingerprints` is built from the rule ID, the package name, and the package version. The same finding keeps the same fingerprint across runs, so GitHub updates an existing alert instead of opening a new one, and closes it when the package is upgraded.
+- Messages and rule descriptions are always in English, whatever `--lang` is set to, so the alert text does not change between runs.
+
+**Example result** (from `uv-sbom -p examples/sample-project --format sarif`, trimmed):
+
+```json
+{
+  "ruleId": "GHSA-6q48-6c7w-9gw2",
+  "ruleIndex": 0,
+  "level": "error",
+  "message": {
+    "text": "certifi 2024.8.30 is affected by GHSA-6q48-6c7w-9gw2. Fixed in 2026.10.18."
+  },
+  "locations": [
+    {
+      "physicalLocation": {
+        "artifactLocation": {
+          "uri": "uv.lock"
+        }
+      }
+    }
+  ],
+  "partialFingerprints": {
+    "primaryLocationLineHash": "c3191a7a0fe5c77ac6341c139c8b9dd49ae2f6a1cef089c72a6f2bfe4de07055"
+  },
+  "properties": {
+    "tags": [
+      "security"
+    ],
+    "security-severity": "9.1"
+  }
+}
+```
+
+### Unsupported Modes
+
+SARIF output describes one project. `--workspace`, `--diff`, and `--incident` reject `--format sarif` with an error and exit code `2`.
 
 ## Exit Codes
 

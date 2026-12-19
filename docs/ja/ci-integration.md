@@ -7,6 +7,7 @@ uv-sbom は、構造化された終了コード、しきい値ベースの脆弱
 ## 目次
 
 - [CI ワークフロー例](#ci-ワークフロー例)
+- [GitHub Code Scanning 連携](#github-code-scanning-連携)
 - [終了コード](#終了コード)
 - [脆弱性・ライセンスチェック時の終了コード](#脆弱性ライセンスチェック時の終了コード)
 - [よくあるエラーシナリオ](#よくあるエラーシナリオ)
@@ -62,7 +63,7 @@ security_scan:
 ```
 
 注意事項
-- 脆弱性チェックは Markdown 形式でのみ利用できます。
+- 脆弱性の検出結果はすべての出力形式（Markdown、CycloneDX JSON、SARIF）に含まれます。
 - OSV API へのクエリにはインターネット接続が必要です。
 - `--dry-run` モードでは利用できません（ネットワーク操作をスキップ）。
 - 内部パッケージが OSV API に送信されるのを防ぐには `--exclude` を使用してください。
@@ -103,6 +104,120 @@ No security vulnerabilities were found in the scanned packages.
 
 *Vulnerability data provided by [OSV](https://osv.dev) under CC-BY 4.0*
 ```
+
+## GitHub Code Scanning 連携
+
+`--format sarif` を指定すると、検出結果を [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) 形式のログとして出力します。このログを GitHub Code Scanning にアップロードすると、リポジトリの **Security** タブやプルリクエスト上でアラートとして確認できます。
+
+```yaml
+# .github/workflows/uv-sbom.yml
+name: uv-sbom
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # required to upload SARIF
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install uv-sbom
+        run: uv tool install uv-sbom-bin
+
+      - name: Scan dependencies
+        run: uv-sbom --format sarif --output uv-sbom.sarif --check-license --check-yanked --check-abandoned
+
+      - name: Upload to Code Scanning
+        if: always()   # upload even when the scan step fails because of findings
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: uv-sbom.sarif
+          category: uv-sbom
+```
+
+SARIF ログには、コマンドラインまたは設定ファイルで有効にしたすべてのチェックの結果が含まれます。
+
+### アップロードステップに `if: always()` が必要な理由
+
+uv-sbom はしきい値を超える脆弱性、ライセンスポリシー違反、放置パッケージ、取り下げられたバージョンのいずれかを検出すると終了コード `1` を返し、脆弱性の詳細を取得できなかった場合は終了コード `3` を返します（[終了コード](#終了コード)を参照）。どちらの場合も SARIF ログは出力されます。このときスキャンのステップは失敗扱いになり、GitHub Actions は失敗したステップ以降のステップを実行しません。`if: always()` がないと、検出結果があるときに限ってアップロードされなくなります。
+
+ジョブ自体は失敗のままなので、検出結果のあるプルリクエストは引き続きブロックされます。ジョブを失敗させずに結果だけをアップロードしたい場合は、代わりにスキャンのステップへ `continue-on-error: true` を追加します。
+
+### 権限
+
+アップロードには `security-events: write` が必要です。ワークフローで `permissions` を指定すると、指定しなかった権限はすべて `none` になります。そのため、`actions/checkout` 用に `contents: read` も指定します。
+
+- Code Scanning はパブリックリポジトリで利用できます。プライベートリポジトリでは GitHub Code Security（GitHub Advanced Security）が必要です。
+- フォークからのプルリクエストには読み取り専用のトークンが渡されるため、アップロードのステップは失敗します。
+
+### ルール一覧
+
+検出結果は1件ごとに SARIF の結果1件になります。各結果の `ruleId` と `level` は次のとおりです。
+
+| ルール ID | レベル | タグ | 出力するチェック |
+|-----------|--------|------|------------------|
+| アドバイザリ ID（例：`GHSA-6q48-6c7w-9gw2`、`PYSEC-2024-60`、`MAL-...`） | `error`：Critical、High、悪意のあるパッケージ<br>`warning`：Medium、または詳細を取得できなかったもの<br>`note`：Low、または深刻度なし | `security` | CVE チェック（デフォルトで有効） |
+| `uv-sbom/license-denied` | `error` | `license` | `--check-license` |
+| `uv-sbom/license-unknown` | `license_policy.unknown: deny` のとき `error`<br>`license_policy.unknown: warn` のとき `warning` | `license` | `--check-license` |
+| `uv-sbom/yanked-version` | `error` | `supply-chain` | `--check-yanked` |
+| `uv-sbom/abandoned-package` | `note` | `maintenance` | `--check-abandoned` |
+| `uv-sbom/python-incompatible` | `warning` | `compatibility` | `--target-python` |
+| `uv-sbom/non-pypi-source` | `note` | `supply-chain` | `--check-non-pypi` |
+
+- 脆弱性のルールにはアドバイザリ ID をそのまま使うため、アドバイザリ1件がルール1件になります。ルールの `helpUri` はアドバイザリのページにリンクし、`security-severity` には CVSS スコアがわかる場合にその値が入ります。GitHub はこのスコアから Critical、High、Medium、Low を表示します。
+- `--check-exploitability` を指定すると、脆弱性の結果に `inKev` と `epssPercentile` のプロパティも付きます。
+- `--severity-threshold` や `--cvss-threshold` を下回る脆弱性も出力されます。しきい値が影響するのは終了コードだけです。
+- `--ignore-cve` やベースラインファイルで除外した脆弱性は出力されません。
+
+### 位置情報とフィンガープリント
+
+- すべての結果は `uv.lock` ファイル全体を指します。行番号は含まれないため、アラートからはファイル内の特定の行ではなくファイルそのものが開きます。
+- 位置情報は `uv.lock` というパスだけで、GitHub はこれをリポジトリのルートからの相対パスとして扱います。プロジェクトがサブディレクトリにある場合（`--path sub/project`）、アラートはリポジトリ直下の `uv.lock` にリンクします。この問題は Issue [#1336](https://github.com/Taketo-Yoda/uv-sbom/issues/1336) で対応予定です。
+- `partialFingerprints` は、ルール ID、パッケージ名、パッケージのバージョンから計算します。同じ検出結果は実行のたびに同じフィンガープリントになるため、GitHub は新しいアラートを作らずに既存のアラートを更新し、パッケージをアップグレードするとそのアラートを閉じます。
+- メッセージとルールの説明は、`--lang` の設定にかかわらず常に英語です。そのため、アラートの文面は実行のたびに変わりません。
+
+**結果の例**（`uv-sbom -p examples/sample-project --format sarif` の出力から抜粋）
+
+```json
+{
+  "ruleId": "GHSA-6q48-6c7w-9gw2",
+  "ruleIndex": 0,
+  "level": "error",
+  "message": {
+    "text": "certifi 2024.8.30 is affected by GHSA-6q48-6c7w-9gw2. Fixed in 2026.10.18."
+  },
+  "locations": [
+    {
+      "physicalLocation": {
+        "artifactLocation": {
+          "uri": "uv.lock"
+        }
+      }
+    }
+  ],
+  "partialFingerprints": {
+    "primaryLocationLineHash": "c3191a7a0fe5c77ac6341c139c8b9dd49ae2f6a1cef089c72a6f2bfe4de07055"
+  },
+  "properties": {
+    "tags": [
+      "security"
+    ],
+    "security-severity": "9.1"
+  }
+}
+```
+
+### 非対応のモード
+
+SARIF の出力は1つのプロジェクトを対象とします。`--workspace`、`--diff`、`--incident` と `--format sarif` を組み合わせると、エラーになり終了コード `2` を返します。
 
 ## 終了コード
 

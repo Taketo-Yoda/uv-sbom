@@ -53,7 +53,7 @@ uv-sbom --config ./custom-config.yml
 設定ファイルの例（`uv-sbom.config.yml`）
 
 ```yaml
-# 出力形式：json、markdown、または md
+# 出力形式：json、markdown（md）、sarif
 format: markdown
 
 # 出力言語：en | ja
@@ -101,7 +101,7 @@ license_policy:
 
 | フィールド | 型 | 必須 | 説明 |
 |-------|------|----------|-------------|
-| `format` | string | いいえ | 出力形式（`json` / `markdown` / `md`）。その他の値は設定エラー（終了コード `3`） |
+| `format` | string | いいえ | 出力形式（`json` / `markdown` / `md` / `sarif`）。その他の値は設定エラー（終了コード `3`） |
 | `exclude_packages` | string[] | いいえ | パッケージ除外パターン（ワイルドカード対応） |
 | `check_cve` | bool | いいえ | CVE チェック動作を上書き。未設定時のデフォルトは true |
 | `severity_threshold` | string | いいえ | 重大度しきい値（`low` / `medium` / `high` / `critical`） |
@@ -125,7 +125,7 @@ license_policy:
 
 ## 優先順位とマージルール
 
-- `format` の検証：受け入れられる値は `json`、`markdown`、`md`（大文字小文字を区別しない）。その他の値は設定エラーとなり、終了コード `3` で終了する。エラーメッセージ：`設定が不正です: format は json, markdown のいずれかである必要があります。指定値: "<値>"`。
+- `format` の検証：受け入れられる値は `json`、`markdown`、`md`、`sarif`（大文字小文字を区別しない）。その他の値は設定エラーとなり、終了コード `3` で終了する。エラーメッセージ：`設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: "<値>"`。
 - CLI 引数が設定ファイルの値を上書き（スカラーフィールド：`format`、`severity_threshold`、`cvss_threshold`）。明示的な `--format json` は設定の `format: markdown` も上書きする。
 - `check_cve` は未設定時のデフォルトが true。設定で false にして無効化。CLI フラグ `--no-check-cve` でオプトアウト。
 - `exclude_packages` は CLI と設定ファイルの両方からマージされ、重複排除される。

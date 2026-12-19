@@ -15,7 +15,7 @@ uv-sbom の完全なコマンドラインオプションと出力形式の例で
 
 ```
 Options:
-  -f, --format <FORMAT>              出力形式: json または markdown [デフォルト: json、--incident モードでは markdown]
+  -f, --format <FORMAT>              出力形式: json、markdown、sarif のいずれか [デフォルト: json、--incident モードでは markdown]
   -p, --path <PATH>                  プロジェクトディレクトリのパス [デフォルト: カレントディレクトリ]
   -o, --output <OUTPUT>              出力ファイルパス（未指定の場合は stdout に出力）
   -e, --exclude <PATTERN>            パターンに一致するパッケージを除外（ワイルドカード * 対応）
@@ -159,6 +159,87 @@ Secondary dependencies introduced by the primary packages.
         }
       ],
       "purl": "pkg:pypi/requests@2.31.0"
+    }
+  ]
+}
+```
+
+### SARIF 形式
+
+`--format sarif` は GitHub Code Scanning などの SARIF ビューアー向けに SARIF 2.1.0 形式のログを出力します。次の例は `uv-sbom -p examples/sample-project --format sarif` の出力からルールと結果を1件ずつ抜粋したものです。ルール一覧とアップロード用のワークフローは [GitHub Code Scanning 連携](ci-integration.md#github-code-scanning-連携)を参照してください。
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "uv-sbom",
+          "version": "4.3.1",
+          "informationUri": "https://github.com/Taketo-Yoda/uv-sbom",
+          "rules": [
+            {
+              "id": "GHSA-6q48-6c7w-9gw2",
+              "shortDescription": {
+                "text": "certifi bundles emSign root CAs with compromised intermediate CA keys"
+              },
+              "fullDescription": {
+                "text": "GHSA-6q48-6c7w-9gw2: certifi bundles emSign root CAs with compromised intermediate CA keys"
+              },
+              "help": {
+                "text": "See https://github.com/advisories/GHSA-6q48-6c7w-9gw2 for details about this advisory."
+              },
+              "helpUri": "https://github.com/advisories/GHSA-6q48-6c7w-9gw2",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "security-severity": "9.1"
+              }
+            }
+          ]
+        }
+      },
+      "artifacts": [
+        {
+          "location": {
+            "uri": "uv.lock"
+          }
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "GHSA-6q48-6c7w-9gw2",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "certifi 2024.8.30 is affected by GHSA-6q48-6c7w-9gw2. Fixed in 2026.10.18."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "uv.lock"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "c3191a7a0fe5c77ac6341c139c8b9dd49ae2f6a1cef089c72a6f2bfe4de07055"
+          },
+          "properties": {
+            "tags": [
+              "security"
+            ],
+            "security-severity": "9.1"
+          }
+        }
+      ]
     }
   ]
 }

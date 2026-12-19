@@ -235,7 +235,7 @@ abandoned_threshold_days: 365  # optional, default: 730
   run: uv-sbom --check-abandoned --abandoned-threshold-days 730 --format markdown
 ```
 
-> **Note:** Abandoned package data is currently Markdown-only. CycloneDX JSON output is not affected.
+> **Note:** Abandoned package data appears in Markdown and [SARIF](ci-integration.md#github-code-scanning-sarif) output. CycloneDX JSON output is not affected.
 
 For a demo with guaranteed output, run:
 
@@ -281,7 +281,7 @@ check_yanked: true
   run: uv-sbom --check-yanked --format markdown
 ```
 
-> **Note:** Yanked version data is currently Markdown-only. CycloneDX JSON output is not affected.
+> **Note:** Yanked version data appears in Markdown and [SARIF](ci-integration.md#github-code-scanning-sarif) output. CycloneDX JSON output is not affected.
 
 For a demo with guaranteed output, run:
 
