@@ -68,6 +68,7 @@ impl SbomReadModelBuilder {
         let non_pypi_packages = check_results.non_pypi_packages_report.clone();
         let python_compatibility = check_results.python_compatibility_report.clone();
         let yanked_packages = check_results.yanked_packages_report.clone();
+        let fresh_releases = check_results.fresh_release_report.clone();
         let explain_view = check_results.explain_view.clone();
         let dependency_tree = check_results.dependency_tree.clone();
 
@@ -83,6 +84,7 @@ impl SbomReadModelBuilder {
             non_pypi_packages,
             python_compatibility,
             yanked_packages,
+            fresh_releases,
             explain_view,
             dependency_tree,
             baseline_suppressed_count: check_results.baseline_suppressed_count,
@@ -296,6 +298,59 @@ mod tests {
         assert_eq!(carried.target_python, "3.13");
         assert_eq!(carried.incompatible.len(), 1);
         assert_eq!(carried.incompatible[0].name, "legacy-lib");
+    }
+
+    #[test]
+    fn test_build_with_project_carries_fresh_release_report() {
+        use super::super::fresh_release::{FreshReleaseReport, FreshReleaseView};
+        use chrono::{TimeZone, Utc};
+
+        let packages = vec![th::package("new-lib", "1.0.0")];
+        let metadata = th::metadata();
+        let check_results = CheckResults {
+            fresh_release_report: Some(FreshReleaseReport {
+                findings: vec![FreshReleaseView {
+                    name: "new-lib".to_string(),
+                    version: "1.0.0".to_string(),
+                    upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                    days_since_release: 2,
+                }],
+                threshold_days: 7,
+            }),
+            ..Default::default()
+        };
+
+        let read_model = SbomReadModelBuilder::build_with_project(
+            packages,
+            &metadata,
+            None,
+            None,
+            None,
+            &check_results,
+            &[],
+        );
+
+        let carried = read_model
+            .fresh_releases
+            .expect("fresh_release_report must be carried into the read model");
+        assert_eq!(carried.threshold_days, 7);
+        assert_eq!(carried.findings.len(), 1);
+        assert_eq!(carried.findings[0].name, "new-lib");
+    }
+
+    #[test]
+    fn test_build_without_fresh_release_check_leaves_field_none() {
+        let read_model = SbomReadModelBuilder::build_with_project(
+            vec![th::package("requests", "2.31.0")],
+            &th::metadata(),
+            None,
+            None,
+            None,
+            &CheckResults::default(),
+            &[],
+        );
+
+        assert!(read_model.fresh_releases.is_none());
     }
 
     #[test]

@@ -274,6 +274,7 @@ pub struct Messages {
     pub workspace_aggregate_license_violations: &'static str,
     pub workspace_aggregate_abandoned: &'static str,
     pub workspace_aggregate_yanked: &'static str,
+    pub workspace_aggregate_fresh_releases: &'static str,
     pub workspace_aggregate_non_pypi: &'static str,
     pub workspace_aggregate_python_incompatible: &'static str,
     pub workspace_aggregate_none: &'static str,
@@ -332,6 +333,14 @@ pub struct Messages {
     pub label_no_yanked_packages: &'static str,
     pub col_yanked_reason: &'static str,
     pub label_yanked_no_reason: &'static str,
+
+    // Fresh releases section
+    pub section_fresh_releases: &'static str,
+    pub summary_fresh_releases: &'static str,
+    pub note_fresh_releases: &'static str,
+    pub label_fresh_releases: &'static str,
+    pub col_upload_date: &'static str,
+    pub col_days_since_release: &'static str,
 
     // Dependency explanation section
     pub section_explain: &'static str,
@@ -787,6 +796,7 @@ mod tests {
             workspace_aggregate_license_violations,
             workspace_aggregate_abandoned,
             workspace_aggregate_yanked,
+            workspace_aggregate_fresh_releases,
             workspace_aggregate_non_pypi,
             workspace_aggregate_python_incompatible,
             workspace_aggregate_none,
@@ -835,6 +845,12 @@ mod tests {
             label_no_yanked_packages,
             col_yanked_reason,
             label_yanked_no_reason,
+            section_fresh_releases,
+            summary_fresh_releases,
+            note_fresh_releases,
+            label_fresh_releases,
+            col_upload_date,
+            col_days_since_release,
             section_explain,
             summary_explain_paths,
             summary_explain_direct,

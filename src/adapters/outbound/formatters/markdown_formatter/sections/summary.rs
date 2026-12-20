@@ -12,6 +12,7 @@ pub(in super::super) fn render(
     let license_compliance = model.license_compliance.as_ref();
     let abandoned_packages = model.abandoned_packages.as_ref();
     let yanked_packages = model.yanked_packages.as_ref();
+    let fresh_releases = model.fresh_releases.as_ref();
     let group_filter = &model.applied_group_filter;
     output.push_str(messages.section_summary);
     output.push_str("\n\n");
@@ -176,6 +177,17 @@ pub(in super::super) fn render(
         }
     }
 
+    // Fresh releases row: emitted only when present, like the malicious row, so
+    // runs without findings (or without the check) keep their output unchanged.
+    if let Some(report) = fresh_releases.filter(|r| !r.is_empty()) {
+        has_warning = true;
+        output.push_str(&format!(
+            "| {} | {} | ⚠️ |\n",
+            messages.label_fresh_releases,
+            report.total_count()
+        ));
+    }
+
     // Overall line
     output.push('\n');
     let overall = if has_critical {
@@ -193,9 +205,9 @@ pub(in super::super) fn render(
 mod tests {
     use super::*;
     use crate::application::read_models::{
-        AbandonedPackageView, AbandonedPackagesReport, ComponentView, LicenseComplianceSummary,
-        LicenseComplianceView, SbomMetadataView, SeverityView, VulnerabilityReportView,
-        VulnerabilityView,
+        AbandonedPackageView, AbandonedPackagesReport, ComponentView, FreshReleaseReport,
+        FreshReleaseView, LicenseComplianceSummary, LicenseComplianceView, SbomMetadataView,
+        SeverityView, VulnerabilityReportView, VulnerabilityView,
     };
     use crate::i18n::{Locale, Messages};
     use chrono::NaiveDate;
@@ -219,6 +231,7 @@ mod tests {
             non_pypi_packages: None,
             python_compatibility: None,
             yanked_packages: None,
+            fresh_releases: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,
@@ -687,5 +700,76 @@ mod tests {
             None,
         );
         assert!(!output.contains("UNKNOWN"));
+    }
+
+    // ===== Fresh releases row tests =====
+
+    fn make_fresh_report(count: usize) -> FreshReleaseReport {
+        use chrono::{TimeZone, Utc};
+        FreshReleaseReport {
+            findings: (0..count)
+                .map(|i| FreshReleaseView {
+                    name: format!("pkg-{}", i),
+                    version: "1.0.0".to_string(),
+                    upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                    days_since_release: 2,
+                })
+                .collect(),
+            threshold_days: 7,
+        }
+    }
+
+    fn render_summary_with_fresh(
+        locale: Locale,
+        vulnerabilities: Option<VulnerabilityReportView>,
+        fresh_releases: Option<FreshReleaseReport>,
+    ) -> String {
+        let mut model = base_model();
+        model.vulnerabilities = vulnerabilities;
+        model.fresh_releases = fresh_releases;
+        let mut output = String::new();
+        render(Messages::for_locale(locale), &mut output, &model);
+        output
+    }
+
+    #[test]
+    fn test_fresh_releases_row_present_en() {
+        let output = render_summary_with_fresh(Locale::En, None, Some(make_fresh_report(2)));
+        assert!(output.contains("| Fresh releases | 2 | ⚠️ |"));
+        assert!(output.contains("**Overall: Attention recommended**"));
+    }
+
+    #[test]
+    fn test_fresh_releases_row_present_ja() {
+        let output = render_summary_with_fresh(Locale::Ja, None, Some(make_fresh_report(1)));
+        assert!(output.contains("| 新規リリース | 1 | ⚠️ |"));
+        assert!(output.contains(Messages::for_locale(Locale::Ja).overall_attention_recommended));
+    }
+
+    #[test]
+    fn test_fresh_releases_row_absent_when_none() {
+        let output = render_summary_with_fresh(Locale::En, None, None);
+        assert!(!output.contains("Fresh releases"));
+        assert!(!output.contains("Fresh release"));
+        assert!(output.contains("**Overall: No issues found** ✅"));
+    }
+
+    #[test]
+    fn test_fresh_releases_row_absent_when_empty() {
+        let output = render_summary_with_fresh(Locale::En, None, Some(make_fresh_report(0)));
+        assert!(!output.contains("Fresh releases"));
+        assert!(output.contains("**Overall: No issues found** ✅"));
+    }
+
+    #[test]
+    fn test_fresh_releases_warning_does_not_override_critical() {
+        let report = VulnerabilityReportView {
+            actionable: vec![make_vuln(SeverityView::Critical)],
+            ..Default::default()
+        };
+        let output =
+            render_summary_with_fresh(Locale::En, Some(report), Some(make_fresh_report(1)));
+        assert!(output.contains("| Fresh releases | 1 | ⚠️ |"));
+        assert!(output.contains("**Overall: Action required**"));
     }
 }

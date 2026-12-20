@@ -228,6 +228,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     workspace_aggregate_license_violations: "ライセンスポリシー違反があるメンバー: {}",
     workspace_aggregate_abandoned: "メンテナンス停止パッケージがあるメンバー: {}",
     workspace_aggregate_yanked: "取り下げ済みパッケージがあるメンバー: {}",
+    workspace_aggregate_fresh_releases: "新規リリースがあるメンバー: {}",
     workspace_aggregate_non_pypi: "非PyPIパッケージがあるメンバー: {}",
     workspace_aggregate_python_incompatible: "Python非互換パッケージがあるメンバー: {}",
     workspace_aggregate_none: "なし",
@@ -286,6 +287,14 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     label_no_yanked_packages: "取り下げ済みパッケージは検出されませんでした。",
     col_yanked_reason: "理由",
     label_yanked_no_reason: "（理由なし）",
+
+    // Fresh releases section
+    section_fresh_releases: "## ⚠️ 新規リリース",
+    summary_fresh_releases: "ロックされた{}件のパッケージバージョンが過去{}日以内にPyPIで公開されています。",
+    note_fresh_releases: "> 公開されたばかりのバージョンはコミュニティによる検証期間が短く、メンテナーアカウントの乗っ取りなどのサプライチェーン攻撃はリリース後数日以内に発覚することが少なくありません。しきい値の期間が経過するまで待つか、本番環境へのデプロイ前に変更内容を確認してください。",
+    label_fresh_releases: "新規リリース",
+    col_upload_date: "公開日（UTC）",
+    col_days_since_release: "経過日数",
 
     // Dependency explanation section
     section_explain: "## 依存関係の説明",
@@ -863,6 +872,24 @@ mod tests {
         assert_eq!(msgs.col_last_release, "最終リリース");
         assert_eq!(msgs.col_days_inactive, "非アクティブ日数");
         assert_eq!(msgs.col_type, "種別");
+    }
+
+    #[test]
+    fn test_messages_fresh_releases_section_ja() {
+        let msgs = Messages::for_locale(Locale::Ja);
+        assert_eq!(msgs.section_fresh_releases, "## ⚠️ 新規リリース");
+        assert_eq!(
+            Messages::format(msgs.summary_fresh_releases, &["2", "7"]),
+            "ロックされた2件のパッケージバージョンが過去7日以内にPyPIで公開されています。"
+        );
+        assert!(msgs.note_fresh_releases.starts_with("> "));
+        assert_eq!(msgs.label_fresh_releases, "新規リリース");
+        assert_eq!(msgs.col_upload_date, "公開日（UTC）");
+        assert_eq!(msgs.col_days_since_release, "経過日数");
+        assert_eq!(
+            Messages::format(msgs.workspace_aggregate_fresh_releases, &["api"]),
+            "新規リリースがあるメンバー: api"
+        );
     }
 
     #[test]
