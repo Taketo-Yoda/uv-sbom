@@ -59,7 +59,7 @@ Each member gets its own `sbom.json` containing only the packages reachable from
 
 After the per-member table, `--workspace` also prints an aggregate summary showing monorepo-wide health without opening every member's SBOM file: total CVE count, which members have license policy violations, and which members have abandoned / yanked / fresh-release / non-PyPI / Python-incompatible packages flagged. A line only appears for a check that was actually enabled for the run (e.g. `--check-license`); a check that wasn't run never prints a line, even an empty one.
 
-Findings do not change the exit code in this mode. However, if a vulnerability in any member could not be evaluated because its details could not be fetched, the run exits with code `3` after writing all SBOMs (see [Incomplete Vulnerability Checks](security-checks.md#incomplete-vulnerability-checks)).
+The exit code combines all members and is decided only after every SBOM and the summaries are written. The run exits with code `1` if any member has a finding that would make a single-project run exit `1`: a vulnerability above the threshold, a license policy violation, an abandoned package, or a yanked package. Otherwise, if a vulnerability in any member could not be evaluated because its details could not be fetched, the run exits with code `3` (see [Incomplete Vulnerability Checks](security-checks.md#incomplete-vulnerability-checks)). A run with no findings exits `0`.
 
 ## Workspace Root Dependency Groups
 

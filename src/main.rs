@@ -758,8 +758,10 @@ async fn run(args: Args) -> Result<ExitCode> {
 /// then a warning naming the virtual root's dependency groups that no member
 /// SBOM covers, if any (#1009).
 ///
-/// Findings do not affect the returned exit code (#1277), but an incomplete
-/// vulnerability check does, as a failed OSV batch query already did (#1278).
+/// Returns the exit code only after every member SBOM, the summary table, the
+/// aggregate summary and the root-groups warning are written: 1 if any member
+/// has a confirmed issue that would exit 1 in single-project mode (#1277),
+/// otherwise 3 if any vulnerability could not be evaluated (#1278), otherwise 0.
 async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> {
     display_banner();
 
@@ -806,6 +808,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
     let mut summary: Vec<(String, PathBuf)> = Vec::new();
     let mut member_findings: Vec<MemberFindings> = Vec::new();
+    let mut any_has_issues = false;
 
     for member in &members {
         if shared::security::validate_path_containment(&workspace_root, &member.absolute_path)
@@ -847,9 +850,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         let output_path = member.absolute_path.join(format!("sbom.{}", format_ext));
         let presenter_type = PresenterType::File(output_path.clone());
 
-        let _member_exit_code =
+        let member_exit_code =
             render_and_present(response, None, presenter_type, merged.format, false, locale)
                 .await?;
+        // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
+        // already summed through `unevaluated_cve_count` below.
+        any_has_issues |= member_exit_code == ExitCode::VulnerabilitiesDetected;
 
         summary.push((member.name.clone(), output_path));
     }
@@ -889,7 +895,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         .sum();
     warn_if_unevaluated(unevaluated_count, msgs);
 
-    Ok(scan_exit_code(false, unevaluated_count))
+    Ok(scan_exit_code(any_has_issues, unevaluated_count))
 }
 
 /// Validates the workspace root, reads `[manifest].members` from its uv.lock,
