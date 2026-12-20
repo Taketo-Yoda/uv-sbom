@@ -225,6 +225,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     workspace_aggregate_license_violations: "Members with license policy violations: {}",
     workspace_aggregate_abandoned: "Members with abandoned packages: {}",
     workspace_aggregate_yanked: "Members with yanked packages: {}",
+    workspace_aggregate_fresh_releases: "Members with fresh releases: {}",
     workspace_aggregate_non_pypi: "Members with non-PyPI packages: {}",
     workspace_aggregate_python_incompatible: "Members with Python-incompatible packages: {}",
     workspace_aggregate_none: "none",
@@ -283,6 +284,14 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     label_no_yanked_packages: "No yanked packages detected.",
     col_yanked_reason: "Reason",
     label_yanked_no_reason: "(no reason given)",
+
+    // Fresh releases section
+    section_fresh_releases: "## ⚠️ Fresh Releases",
+    summary_fresh_releases: "{} locked package version(s) were published to PyPI within the last {} day(s).",
+    note_fresh_releases: "> Newly published versions have had little time for community review, and supply-chain attacks such as compromised maintainer accounts are often discovered within days of a release. Consider waiting until these versions pass the threshold, or review their changes before deploying to production.",
+    label_fresh_releases: "Fresh releases",
+    col_upload_date: "Upload Date (UTC)",
+    col_days_since_release: "Days Since Release",
 
     // Dependency explanation section
     section_explain: "## Dependency Explanation",
@@ -901,6 +910,24 @@ mod tests {
         assert_eq!(msgs.col_last_release, "Last Release");
         assert_eq!(msgs.col_days_inactive, "Days Inactive");
         assert_eq!(msgs.col_type, "Type");
+    }
+
+    #[test]
+    fn test_messages_fresh_releases_section_en() {
+        let msgs = Messages::for_locale(Locale::En);
+        assert_eq!(msgs.section_fresh_releases, "## ⚠️ Fresh Releases");
+        assert_eq!(
+            Messages::format(msgs.summary_fresh_releases, &["2", "7"]),
+            "2 locked package version(s) were published to PyPI within the last 7 day(s)."
+        );
+        assert!(msgs.note_fresh_releases.starts_with("> "));
+        assert_eq!(msgs.label_fresh_releases, "Fresh releases");
+        assert_eq!(msgs.col_upload_date, "Upload Date (UTC)");
+        assert_eq!(msgs.col_days_since_release, "Days Since Release");
+        assert_eq!(
+            Messages::format(msgs.workspace_aggregate_fresh_releases, &["api"]),
+            "Members with fresh releases: api"
+        );
     }
 
     #[test]

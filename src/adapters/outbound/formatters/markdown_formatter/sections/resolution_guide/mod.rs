@@ -84,6 +84,7 @@ mod test_support {
             non_pypi_packages: None,
             python_compatibility: None,
             yanked_packages: None,
+            fresh_releases: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,

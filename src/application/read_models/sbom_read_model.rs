@@ -8,6 +8,7 @@ use super::component_view::ComponentView;
 use super::dependency_tree_view::DependencyTreeView;
 use super::dependency_view::DependencyView;
 use super::explain_view::ExplainView;
+use super::fresh_release::FreshReleaseReport;
 use super::license_compliance_view::LicenseComplianceView;
 use super::non_pypi_package::NonPyPiPackagesReport;
 use super::python_compatibility::PythonCompatibilityReport;
@@ -49,6 +50,9 @@ pub struct SbomReadModel {
     /// Yanked packages report.
     /// Populated only when `check_yanked` was true in the request.
     pub yanked_packages: Option<YankedPackagesReport>,
+    /// Fresh release report.
+    /// Populated only when `check_fresh_releases` was true in the request.
+    pub fresh_releases: Option<FreshReleaseReport>,
     /// Dependency path trace for `--explain`.
     /// Populated only when `explain_package` was set in the request AND a
     /// dependency graph was built.
