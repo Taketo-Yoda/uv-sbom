@@ -231,6 +231,8 @@ uv-sbom returns the following exit codes:
 | 3 | Application error | Missing uv.lock file, invalid project path, invalid exclude pattern, network error, file write error, unknown `--incident` advisory ID, [incomplete vulnerability check](security-checks.md#incomplete-vulnerability-checks) |
 | 4 | Affected, no released fix (`--incident` only) | The project is affected by the advisory, but the fix is not yet released on PyPI or no fix exists |
 
+[`--check-fresh-releases`](security-checks.md#fresh-release-detection) is warning-only and never changes the exit code: a run whose only findings are fresh releases exits with `0`.
+
 ## Exit Codes with Vulnerability and License Checking
 
 When using CVE or license checking, the exit code behavior changes based on threshold settings:

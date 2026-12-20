@@ -15,6 +15,7 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [License Compliance Check](#license-compliance-check)
 - [Abandoned Package Detection](#abandoned-package-detection)
 - [Yanked Version Detection](#yanked-version-detection)
+- [Fresh Release Detection](#fresh-release-detection)
 - [Non-PyPI Source Detection](#non-pypi-source-detection)
 - [Python Version Compatibility Check](#python-version-compatibility-check)
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
@@ -304,6 +305,70 @@ Packages whose locked versions have been yanked from PyPI. Yanked releases typic
 The process exits with code **1** because a yanked package was detected.
 
 See [`examples/yanked-versions-project/README.md`](../examples/yanked-versions-project/README.md) for a full walkthrough.
+
+## Fresh Release Detection
+
+Use the `--check-fresh-releases` option to flag locked package versions that were published to PyPI very recently. Supply-chain attacks such as a compromised maintainer account or a malicious release are often discovered and pulled within days of publication. A cooldown window gives the community time to review a release before it reaches your production environment.
+
+```bash
+# Enable fresh release detection (default window: 7 days)
+uv-sbom --check-fresh-releases --format markdown
+
+# Use a shorter cooldown window (e.g., 3 days)
+uv-sbom --check-fresh-releases --fresh-release-days 3
+
+# Combined with other supply-chain checks
+uv-sbom --check-fresh-releases --check-yanked --check-abandoned
+```
+
+`--fresh-release-days` requires `--check-fresh-releases`. `--check-fresh-releases` cannot be combined with `--incident`.
+
+**How it works:**
+- Queries the PyPI per-version endpoint (`https://pypi.org/pypi/{name}/{version}/json`) for each locked PyPI package and reads the upload time of that exact version
+- A version is reported when it was uploaded less than `--fresh-release-days` days ago. A version exactly N days old is not reported, and `0` reports nothing
+- Packages from non-PyPI sources (private registries, Git, local paths, direct URLs) are skipped
+- If a package's PyPI metadata cannot be fetched, it is skipped without aborting the run
+- Requires network access; adds one API call per PyPI package. Data fetched by `--check-abandoned` is not reused, because that check reads the latest release, not the locked version
+
+**Output:**
+- **Summary table row**: `| Fresh releases | N | ⚠️ |`, shown only when at least one fresh release is found. When nothing is found, neither the row nor the section appears
+- **Fresh Releases section**: Table with Package, Version, Upload Date (UTC), and Days Since Release, followed by a short note on why recent releases deserve review
+- With `--workspace`, each member's SBOM lists its own fresh releases, and the aggregate summary names the affected members (`Members with fresh releases: ...`)
+
+**Warning-only:** fresh releases never change the exit code. A run whose only findings are fresh releases exits with code **0**.
+
+**Config file equivalent:**
+```yaml
+check_fresh_releases: true
+fresh_release_days: 3  # optional, default: 7
+```
+
+> **Note:** Fresh release data appears only in Markdown output. CycloneDX JSON and SARIF output are not affected.
+
+Because the result depends on the current date, no example project produces output with the default 7-day window permanently. To see the section with real data, widen the window:
+
+```bash
+uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 30 --no-check-cve -f markdown
+```
+
+**Example output** (run on 2026-12-20; your dates and results will differ):
+
+```markdown
+| Fresh releases | 2 | ⚠️ |
+```
+
+```markdown
+## ⚠️ Fresh Releases
+
+2 locked package version(s) were published to PyPI within the last 30 day(s).
+
+| Package | Version | Upload Date (UTC) | Days Since Release |
+|---------|---------|-------------------|--------------------|
+| charset-normalizer | 3.5.3 | 2026-11-23 | 27 |
+| certifi | 2026.11.20 | 2026-11-20 | 29 |
+
+> Newly published versions have had little time for community review, and supply-chain attacks such as compromised maintainer accounts are often discovered within days of a release. Consider waiting until these versions pass the threshold, or review their changes before deploying to production.
+```
 
 ## Non-PyPI Source Detection
 

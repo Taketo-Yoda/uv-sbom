@@ -39,6 +39,9 @@ Options:
       --check-abandoned              Check for abandoned/unmaintained packages (no upstream release within threshold days)
       --abandoned-threshold-days <DAYS>  Inactivity threshold in days for abandoned-package detection (default: 730)
       --check-yanked                 Check for locked versions that have been yanked on PyPI
+      --check-fresh-releases         Warn about locked package versions published to PyPI within the last --fresh-release-days days
+      --fresh-release-days <DAYS>    Age threshold in days for --check-fresh-releases (default: 7)
+                                     Requires --check-fresh-releases
       --check-non-pypi               Check for packages sourced from non-PyPI origins (git, direct URL, private registries)
       --check-exploitability         Enrich CVE results with EPSS scores and CISA KEV status
                                      Cannot be used with --no-check-cve

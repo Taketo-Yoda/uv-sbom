@@ -39,6 +39,9 @@ Options:
       --check-abandoned              放置・メンテナンスされていないパッケージをチェック（しきい値日数以内にアップストリームリリースなし）
       --abandoned-threshold-days <DAYS>  放置パッケージ検出の非アクティブしきい値（日数）（デフォルト: 730）
       --check-yanked                 PyPI で取り下げ（yanked）されたロック済みバージョンをチェック
+      --check-fresh-releases         過去 --fresh-release-days 日以内に PyPI で公開されたロック済みバージョンを警告
+      --fresh-release-days <DAYS>    --check-fresh-releases の経過日数しきい値（日数、デフォルト: 7）
+                                     --check-fresh-releases が必要
       --check-non-pypi               非 PyPI オリジン（git、ダイレクト URL、プライベートレジストリ）からのパッケージをチェック
       --check-exploitability         CVE 結果を EPSS スコアと CISA KEV ステータスで強化
                                      --no-check-cve とは併用不可
