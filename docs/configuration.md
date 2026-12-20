@@ -86,6 +86,12 @@ license_policy:
 # Check for yanked versions on PyPI
 # check_yanked: false
 
+# Warn about locked package versions published to PyPI within fresh_release_days
+# check_fresh_releases: false
+
+# Age threshold in days for fresh-release detection (default: 7)
+# fresh_release_days: 7
+
 # Enrich CVE results with EPSS scores and CISA KEV status
 # check_exploitability: false
 
@@ -112,6 +118,8 @@ license_policy:
 | `check_abandoned` | bool | No | Enable abandoned package detection (opt-in, default: false) |
 | `abandoned_threshold_days` | integer | No | Inactivity threshold in days for abandoned package detection (default: 730) |
 | `check_yanked` | bool | No | Enable yanked version detection (opt-in, default: false) |
+| `check_fresh_releases` | bool | No | Enable fresh release detection (opt-in, default: false) |
+| `fresh_release_days` | integer | No | Cooldown window in days for fresh release detection (default: 7) |
 | `check_non_pypi` | bool | No | Enable non-PyPI source detection (opt-in, default: false) |
 | `exclude_groups` | string[] | No | Dependency groups whose exclusively-reachable packages are excluded from the SBOM |
 | `check_exploitability` | bool | No | Enrich CVE results with EPSS scores and CISA KEV status (opt-in, default: false) |
@@ -130,6 +138,7 @@ license_policy:
 - **`--license-allow`** and **`--license-deny`** CLI options **override** config file `license_policy.allow` / `license_policy.deny` entirely (not merged)
 - **`check_abandoned`** is opt-in (default: false). Enable via CLI flag `--check-abandoned` or config file `check_abandoned: true`. The `abandoned_threshold_days` value follows CLI > config file > default (730) resolution order.
 - **`check_yanked`** is opt-in (default: false). Enable via CLI flag `--check-yanked` or config file `check_yanked: true`.
+- **`check_fresh_releases`** is opt-in (default: false). Enable via CLI flag `--check-fresh-releases` or config file `check_fresh_releases: true`. The `fresh_release_days` value follows CLI > config file > default (7) resolution order.
 - **`check_non_pypi`** is opt-in (default: false). Enable via CLI flag `--check-non-pypi` or config file `check_non_pypi: true`.
 - **`check_exploitability`** is opt-in (default: false). Enable via CLI flag `--check-exploitability` or config file `check_exploitability: true`. Requires CVE checking (conflicts with `--no-check-cve`).
 - **`exclude_groups`**: CLI `--exclude-groups` **overrides** the config file value entirely (not merged). `--production-only` resolves all group names from the lockfile at runtime and takes precedence over both CLI and config.

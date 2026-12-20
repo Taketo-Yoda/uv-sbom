@@ -175,6 +175,8 @@ same change.
 | English term | Japanese term | Avoid | Note |
 |---|---|---|---|
 | abandoned package | 放置パッケージ | 放棄パッケージ | Matches the `docs/ja/security-checks.md` heading and anchor |
+| fresh release | 新規リリース | 新着リリース、最新リリース | Same form as CLI output; matches the `docs/ja/security-checks.md` heading and anchor |
+| cooldown window | クールダウン期間 | 待機期間、猶予期間 | The `--fresh-release-days` window |
 | prioritization | 優先順位付け | 優先度付け | Matches the `docs/ja/security-checks.md` heading and anchor |
 | direct dependency | 直接依存 | — | 「直接依存関係」 is also correct; same form as CLI output |
 | transitive dependency | 間接依存 | 推移的依存、推移的依存関係 | Same form as CLI output; as a modifier, 間接依存パッケージ, 間接依存の脆弱性 |

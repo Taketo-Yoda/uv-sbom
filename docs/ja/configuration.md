@@ -90,6 +90,12 @@ license_policy:
 # PyPI で取り下げられたロック済みバージョンを検出
 # check_yanked: false
 
+# fresh_release_days 日以内に PyPI で公開されたロック済みバージョンを警告
+# check_fresh_releases: false
+
+# 新規リリース検出の経過日数しきい値（デフォルト：7）
+# fresh_release_days: 7
+
 # CVE 結果を EPSS スコアと CISA KEV ステータスで強化
 # check_exploitability: false
 
@@ -116,6 +122,8 @@ license_policy:
 | `check_abandoned` | bool | いいえ | 放置パッケージ検出を有効化（オプトイン、デフォルト：false） |
 | `abandoned_threshold_days` | integer | いいえ | 放置パッケージ検出の非アクティブしきい値（日数）（デフォルト：730） |
 | `check_yanked` | bool | いいえ | 取り下げバージョン検出を有効化（オプトイン、デフォルト：false） |
+| `check_fresh_releases` | bool | いいえ | 新規リリース検出を有効化（オプトイン、デフォルト：false） |
+| `fresh_release_days` | integer | いいえ | 新規リリース検出のクールダウン期間（日数）（デフォルト：7） |
 | `check_non_pypi` | bool | いいえ | 非 PyPI ソース検出を有効化（オプトイン、デフォルト：false） |
 | `exclude_groups` | string[] | いいえ | 排他的に到達可能なパッケージを SBOM から除外する依存グループ |
 | `check_exploitability` | bool | いいえ | CVE 結果を EPSS スコアと CISA KEV ステータスで強化（オプトイン、デフォルト：false） |
@@ -134,6 +142,7 @@ license_policy:
 - `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。
 - `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う。
 - `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化。
+- `check_fresh_releases` はオプトイン（デフォルト：false）。CLI フラグ `--check-fresh-releases` または設定ファイル `check_fresh_releases: true` で有効化。`fresh_release_days` の値は CLI > 設定ファイル > デフォルト（7）の解決順序に従う。
 - `check_non_pypi` はオプトイン（デフォルト：false）。CLI フラグ `--check-non-pypi` または設定ファイル `check_non_pypi: true` で有効化。
 - `check_exploitability` はオプトイン（デフォルト：false）。CLI フラグ `--check-exploitability` または設定ファイル `check_exploitability: true` で有効化。CVE チェックが必要（`--no-check-cve` と競合）。
 - `exclude_groups`：CLI `--exclude-groups` は設定ファイルの値を完全に上書き（マージではない）。`--production-only` は実行時にロックファイルからすべてのグループ名を解決し、CLI と設定の両方より優先される。
