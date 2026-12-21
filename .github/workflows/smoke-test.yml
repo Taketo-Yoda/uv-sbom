@@ -1,0 +1,134 @@
+name: Post-release Smoke Test
+
+# Verifies the python-wrapper installation path end-to-end after every release
+# (#1307): `pip install uv-sbom-bin==<version>` from PyPI, then the first
+# `uv-sbom` run downloads the platform archive from GitHub Releases, verifies
+# its SHA-256 against checksums-sha256.txt (fail-closed), extracts it with the
+# archive safety filters, and runs the binary. The download happens lazily on
+# that first run, not at pip install time, so the first `uv-sbom --version` is
+# what exercises install.py.
+#
+# Trigger: workflow_run on "Release", NOT `release: published`. release.yml
+# creates the GitHub Release with GITHUB_TOKEN, and events raised by
+# GITHUB_TOKEN never start other workflows, so `release: published` would not
+# fire. It would also be too early: create-release finishes before
+# publish-pypi. workflow_run fires once every release.yml job, publish-pypi
+# included, has completed; the job-level `if` keeps only successful tag-push
+# runs. A Release run that fails only at publish-crates-io still published to
+# PyPI but does not trigger this; run it with workflow_dispatch in that case.
+#
+# workflow_run and workflow_dispatch use the workflow file on the default
+# branch, so this workflow only becomes active once it is on main.
+#
+# `github.event.workflow_run.head_branch` (the pushed tag) and the dispatch
+# input are untrusted: they reach the shell only through env: and are checked
+# against a strict tag regex before use. Later steps read only the validated
+# version output.
+#
+# Every action is pinned by full commit SHA (#1303), even though release.yml
+# still uses tag pins -- do not copy release.yml's references.
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        # 4.3.1 and earlier fail on Windows: their wrapper prints emoji that
+        # crash on a piped cp1252 stdout (fixed in #1307).
+        description: "Released version to test, without the leading v (e.g. 4.4.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-test-${{ github.event.workflow_run.head_branch || inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-version:
+    name: Resolve release version
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Validate tag or input
+        id: v
+        env:
+          RAW_TAG: ${{ github.event.workflow_run.head_branch }}
+          RAW_INPUT: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then RAW="v${RAW_INPUT#v}"; else RAW="$RAW_TAG"; fi
+          if ! [[ "$RAW" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Not a release tag: '$RAW'"; exit 1
+          fi
+          echo "version=${RAW#v}" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    name: Install and run (${{ matrix.os }})
+    needs: resolve-version
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-latest: x86_64-unknown-linux-gnu
+        # macos-latest: aarch64-apple-darwin (arm64 runner)
+        # macos-15-intel: x86_64-apple-darwin -- remove when GitHub retires
+        #   its Intel macOS runners
+        # windows-latest: x86_64-pc-windows-msvc (zip extraction path)
+        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.resolve-version.outputs.version }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # PyPI may take a few minutes to serve a just-published version.
+      - name: Install uv-sbom-bin from PyPI (with retries)
+        env:
+          PYPI_RETRIES: "10"
+          PYPI_RETRY_DELAY: "30"
+        run: |
+          for i in $(seq 1 "$PYPI_RETRIES"); do
+            if python -m pip install --no-cache-dir "uv-sbom-bin==$VERSION"; then exit 0; fi
+            if [ "$i" -lt "$PYPI_RETRIES" ]; then
+              echo "Attempt $i failed; waiting ${PYPI_RETRY_DELAY}s for PyPI propagation..."
+              sleep "$PYPI_RETRY_DELAY"
+            fi
+          done
+          echo "::error::uv-sbom-bin==$VERSION not installable after $PYPI_RETRIES attempts"; exit 1
+
+      # The log checks prove this run took the download path (not the
+      # "already installed" shortcut) and passed checksum verification.
+      - name: First run (download, checksum, extract)
+        run: |
+          uv-sbom --version 2>&1 | tee first-run.log
+          grep -q "Checksum verified" first-run.log
+          grep -q "installed successfully" first-run.log
+
+      # Run the installed binary directly and compare exactly: the wrapper's own
+      # "Downloading uv-sbom v<version>" line would satisfy a substring match
+      # even if the binary never ran. end='' keeps Windows' \r\n out of $BIN
+      # (bash command substitution strips only the trailing \n).
+      - name: Verify binary version output
+        run: |
+          BIN=$(python -c "from uv_sbom_bin.install import get_binary_path; print(get_binary_path(), end='')")
+          OUT=$("$BIN" --version)
+          echo "binary: $BIN -> $OUT"
+          if [ "$OUT" != "uv-sbom $VERSION" ]; then
+            echo "::error::expected 'uv-sbom $VERSION', got '$OUT'"; exit 1
+          fi
