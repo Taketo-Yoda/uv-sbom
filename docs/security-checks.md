@@ -221,7 +221,7 @@ uv-sbom --check-abandoned --check-license --severity-threshold high
 **Output:**
 - **Summary table row**: `| Abandoned packages | N | ⚠️ |` when count > 0, `✅` when count == 0
 - **Abandoned Packages section**: Table with Package, Version, Last Release date, Days Inactive, and Type (Direct / Transitive)
-- When `--check-abandoned` is not passed, the section is omitted entirely and the Summary row shows `_Abandoned package check skipped._`
+- When `--check-abandoned` is not passed, the section is omitted entirely and `_Abandoned package check skipped._` is shown below the Summary table
 
 **Config file equivalent:**
 ```yaml
@@ -268,7 +268,7 @@ uv-sbom --check-yanked --check-license --severity-threshold high
 **Output:**
 - **Summary table row**: `| Yanked packages | N | ⚠️ |` when count > 0, `✅` when count == 0
 - **Yanked Packages section**: Table with Package, Version, Type (Direct / Transitive), Reason, and Status
-- When `--check-yanked` is not passed, the section is omitted entirely and the Summary row shows `_Yanked package check skipped._`
+- When `--check-yanked` is not passed, the section is omitted entirely and `_Yanked package check skipped._` is shown below the Summary table
 
 **Config file equivalent:**
 ```yaml
