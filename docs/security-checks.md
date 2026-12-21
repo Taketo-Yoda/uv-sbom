@@ -99,7 +99,7 @@ Such a finding cannot be compared with a threshold, so it affects the exit code 
 
 A failed detail request for a [malicious-package advisory](#malicious-packages) (`MAL-`) still gives exit code 1, because the ID alone is enough to fail the run.
 
-With `--workspace`, confirmed issues do not change the exit code, so only the exit code 3 rule applies (see [uv Workspace Support](workspace.md#aggregate-summary)).
+With `--workspace`, the same rules apply across all members: a confirmed issue in any member gives exit code 1, and otherwise an unevaluated finding in any member gives exit code 3 (see [uv Workspace Support](workspace.md#aggregate-summary)).
 
 Run uv-sbom again to retry. If the details of one advisory stay unavailable, review it manually and then ignore it with `--ignore-cve` or `ignore_cves` (neither applies to `--diff`). `--update-baseline` does not record findings with severity `UNKNOWN`.
 

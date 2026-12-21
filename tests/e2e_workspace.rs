@@ -280,6 +280,127 @@ source = { virtual = "." }
         assert!(!stderr.contains("license policy violations"));
     }
 
+    /// Writes a workspace with members `a` (no dependencies) and `b`, where `b`
+    /// depends on the single package `dep_name`, whose lockfile entry body
+    /// (`version` and `source` lines) is `dep_entry` (#1277).
+    fn workspace_with_member_b_dependency(dep_name: &str, dep_entry: &str) -> TempDir {
+        let temp = TempDir::new().expect("failed to create temp dir");
+        let root = temp.path();
+        fs::write(
+            root.join("pyproject.toml"),
+            "[tool.uv.workspace]\nmembers = [\"packages/a\", \"packages/b\"]\n",
+        )
+        .unwrap();
+        for name in ["a", "b"] {
+            let dir = root.join("packages").join(name);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(
+                dir.join("pyproject.toml"),
+                format!("[project]\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+            )
+            .unwrap();
+        }
+        fs::write(
+            root.join("uv.lock"),
+            format!(
+                r#"version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[manifest]
+members = ["a", "b"]
+
+[[package]]
+name = "a"
+version = "0.1.0"
+source = {{ editable = "packages/a" }}
+
+[[package]]
+name = "b"
+version = "0.1.0"
+source = {{ editable = "packages/b" }}
+dependencies = [{{ name = "{dep_name}" }}]
+
+[[package]]
+name = "{dep_name}"
+{dep_entry}
+"#
+            ),
+        )
+        .unwrap();
+        temp
+    }
+
+    /// [`workspace_with_member_b_dependency`] where `b` depends on a
+    /// path-sourced package, with an `unknown: deny` license policy (#1277).
+    ///
+    /// The path package's license cannot be found on PyPI (a 404, or a
+    /// connection error offline), so it is always unknown, and the policy makes
+    /// it a license violation without depending on live registry data.
+    fn workspace_with_unknown_license_member() -> TempDir {
+        let temp = workspace_with_member_b_dependency(
+            "uv-sbom-test-internal-lib",
+            "version = \"1.0.0\"\nsource = { path = \"vendor/internal-lib\" }",
+        );
+        fs::write(
+            temp.path().join("uv-sbom.config.yml"),
+            "license_policy:\n  unknown: deny\n",
+        )
+        .unwrap();
+        temp
+    }
+
+    /// --workspace exits 1 when a member has a license policy violation, after
+    /// writing every member SBOM and the summaries (#1277)
+    #[test]
+    fn test_workspace_exits_1_when_member_has_license_violation() {
+        let temp = workspace_with_unknown_license_member();
+
+        let (exit_code, _stdout, stderr) = run_uv_sbom(&[
+            "--workspace",
+            "--path",
+            temp.path().to_str().unwrap(),
+            "--no-check-cve",
+            "--check-license",
+            "--format",
+            "json",
+        ]);
+
+        assert_eq!(exit_code, 1, "{stderr}");
+        for member in ["a", "b"] {
+            assert!(
+                temp.path()
+                    .join(format!("packages/{member}/sbom.json"))
+                    .exists(),
+                "sbom.json must still be written for member {member}"
+            );
+        }
+        assert!(
+            stderr.contains("📦 Workspace SBOM Summary"),
+            "summary table must still print: {stderr}"
+        );
+        assert!(
+            stderr.contains("Members with license policy violations: b"),
+            "aggregate summary must still print: {stderr}"
+        );
+    }
+
+    /// --workspace exits 1 when a member depends on a package with a known CVE (#1277)
+    #[test]
+    #[ignore = "requires network access to OSV API"]
+    fn test_workspace_exits_1_when_member_has_vulnerability() {
+        // certifi 2023.7.22 has known advisories (see tests/fixtures/vulnerable_project).
+        let temp = workspace_with_member_b_dependency(
+            "certifi",
+            "version = \"2023.7.22\"\nsource = { registry = \"https://pypi.org/simple\" }",
+        );
+
+        let (exit_code, _stdout, stderr) =
+            run_uv_sbom(&["--workspace", "--path", temp.path().to_str().unwrap()]);
+
+        assert_eq!(exit_code, 1, "{stderr}");
+    }
+
     /// Writes a revision-3 workspace where member `b` declares a non-`dev`
     /// group (`lint = [black]`, `black -> click`) besides `dev = [mypy]` (#997).
     fn rev3_workspace_with_non_dev_group() -> TempDir {
