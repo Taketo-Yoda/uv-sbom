@@ -42,7 +42,7 @@ pub struct Args {
     #[arg(short, long = "exclude", value_name = "PATTERN")]
     pub exclude: Vec<String>,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "workspace")]
     pub dry_run: bool,
 
     #[arg(long)]
@@ -54,10 +54,10 @@ pub struct Args {
     #[arg(long, value_parser = parse_cvss_threshold, group = "threshold", conflicts_with = "no_check_cve")]
     pub cvss_threshold: Option<f32>,
 
-    #[arg(long, conflicts_with = "no_check_cve")]
+    #[arg(long, conflicts_with_all = ["no_check_cve", "workspace"])]
     pub suggest_fix: bool,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "workspace")]
     pub verify_links: bool,
 
     #[arg(short = 'c', long = "config", value_name = "PATH")]
@@ -125,7 +125,7 @@ pub struct Args {
     #[arg(long, value_name = "PACKAGE_NAME", conflicts_with = "workspace")]
     pub explain: Option<String>,
 
-    #[arg(long, value_name = "PATH", conflicts_with = "no_check_cve")]
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["no_check_cve", "workspace"])]
     pub baseline: Option<String>,
 
     #[arg(long, requires = "baseline")]
@@ -465,6 +465,79 @@ mod tests {
         let result = Args::try_parse_from(["uv-sbom", "--explain", "requests", "--workspace"]);
         assert!(result.is_err());
         assert_eq!(result.unwrap_err().kind(), ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn test_workspace_conflicts_with_unsupported_flags() {
+        use clap::error::ErrorKind;
+
+        // Workspace mode never honored these flags; clap rejects them so they
+        // are not silently ignored (#1329).
+        for flags in [
+            &["--dry-run"][..],
+            &["--baseline", "baseline.json"][..],
+            &["--suggest-fix"][..],
+            &["--verify-links"][..],
+        ] {
+            let mut argv = vec!["uv-sbom", "--workspace"];
+            argv.extend_from_slice(flags);
+            let result = Args::try_parse_from(&argv);
+            assert!(
+                result.is_err(),
+                "{flags:?} should conflict with --workspace"
+            );
+            assert_eq!(
+                result.unwrap_err().kind(),
+                ErrorKind::ArgumentConflict,
+                "{flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_update_baseline_rejected_with_workspace() {
+        let result = Args::try_parse_from([
+            "uv-sbom",
+            "--workspace",
+            "--baseline",
+            "baseline.json",
+            "--update-baseline",
+        ]);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            clap::error::ErrorKind::ArgumentConflict
+        );
+    }
+
+    #[test]
+    fn test_suggest_fix_and_baseline_still_conflict_with_no_check_cve() {
+        use clap::error::ErrorKind;
+
+        for flags in [&["--suggest-fix"][..], &["--baseline", "baseline.json"][..]] {
+            let mut argv = vec!["uv-sbom", "--no-check-cve"];
+            argv.extend_from_slice(flags);
+            let result = Args::try_parse_from(&argv);
+            assert_eq!(
+                result.unwrap_err().kind(),
+                ErrorKind::ArgumentConflict,
+                "{flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_unsupported_workspace_flags_parse_without_workspace() {
+        let args = Args::try_parse_from([
+            "uv-sbom",
+            "--dry-run",
+            "--suggest-fix",
+            "--verify-links",
+            "--baseline",
+            "baseline.json",
+        ])
+        .unwrap();
+        assert!(args.dry_run && args.suggest_fix && args.verify_links);
+        assert_eq!(args.baseline.as_deref(), Some("baseline.json"));
     }
 
     #[test]

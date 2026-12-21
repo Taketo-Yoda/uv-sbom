@@ -86,6 +86,16 @@ Members with license policy violations: none
    Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning.
 ```
 
-> **Note:** `--workspace` and `--output` are mutually exclusive. In workspace mode, each member's SBOM is automatically written to `sbom.json` (or `sbom.md` for Markdown) inside the member's own directory.
+> **Note:** In workspace mode, each member's SBOM is automatically written to `sbom.json` (or `sbom.md` for Markdown) inside the member's own directory, so `--output` is not accepted.
+
+The following flags cannot be combined with `--workspace`. uv-sbom rejects the combination with an argument error and exits with code 2 before writing any file:
+
+- `--output`
+- `--diff`
+- `--explain`
+- `--baseline` (and `--update-baseline`, which requires `--baseline`)
+- `--dry-run`
+- `--suggest-fix`
+- `--verify-links`
 
 See [`examples/workspace/`](../examples/workspace/) for a runnable demo with two member packages (`api` and `worker`).

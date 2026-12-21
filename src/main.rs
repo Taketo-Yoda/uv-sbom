@@ -830,7 +830,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
             &merged,
             workspace_exclude_groups.clone(),
             Some(member.name.clone()),
+            // suggest_fix: --suggest-fix is conflicts_with = "workspace" (clap
+            // rejects it), and the config `suggest_fix` key is CLI-only (ignored
+            // with a warning by config_resolver), so this is always false here.
             false,
+            // dry_run: --dry-run is conflicts_with = "workspace"; clap rejects
+            // the combination at parse time.
             false,
             CliOnlyRequestOptions {
                 // --explain is conflicts_with = "workspace"; clap rejects the
@@ -839,6 +844,8 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
                 show_dependency_tree: args.show_dependency_tree,
                 dependency_tree_depth: args.dependency_tree_depth,
             },
+            // baseline: --baseline is conflicts_with = "workspace" (clap rejects
+            // it); the config `baseline_file` key is not supported here.
             None,
             locale,
         )?;
@@ -850,6 +857,8 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         let output_path = member.absolute_path.join(format!("sbom.{}", format_ext));
         let presenter_type = PresenterType::File(output_path.clone());
 
+        // verify_links (the `false`): --verify-links is conflicts_with =
+        // "workspace"; clap rejects the combination at parse time.
         let member_exit_code =
             render_and_present(response, None, presenter_type, merged.format, false, locale)
                 .await?;
