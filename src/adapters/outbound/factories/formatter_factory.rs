@@ -1,5 +1,5 @@
 use crate::adapters::outbound::formatters::{
-    CycloneDxFormatter, MarkdownFormatter, SarifFormatter,
+    CycloneDxFormatter, MarkdownFormatter, SarifFormatter, DEFAULT_LOCKFILE_URI,
 };
 use crate::application::dto::OutputFormat;
 use crate::application::ports::SbomFormatter;
@@ -31,7 +31,7 @@ impl FormatterFactory {
                 }
                 None => Box::new(MarkdownFormatter::new(locale)),
             },
-            OutputFormat::Sarif => Box::new(SarifFormatter::new()),
+            OutputFormat::Sarif => Box::new(SarifFormatter::new(DEFAULT_LOCKFILE_URI)),
         }
     }
 

@@ -14,6 +14,7 @@ const TAG: &str = "maintenance";
 
 pub(super) fn build_results(
     report: &AbandonedPackagesReport,
+    lockfile_uri: &str,
     rules: &mut RuleRegistry,
 ) -> Vec<SarifResult> {
     report
@@ -29,7 +30,7 @@ pub(super) fn build_results(
                     "{} {} has had no releases for {} days (threshold: {} days).",
                     pkg.name, pkg.version, pkg.days_inactive, report.threshold_days
                 )),
-                locations: vec![Location::lockfile()],
+                locations: vec![Location::lockfile(lockfile_uri)],
                 partial_fingerprints: PartialFingerprints {
                     primary_location_line_hash: fingerprint(RULE_ID, &pkg.name, &pkg.version),
                 },
@@ -63,6 +64,7 @@ fn rule() -> Rule {
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEFAULT_LOCKFILE_URI;
     use super::*;
     use crate::application::read_models::abandoned_package::AbandonedPackageView;
     use chrono::NaiveDate;
@@ -84,7 +86,7 @@ mod tests {
             threshold_days: 730,
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_ID);
@@ -100,7 +102,7 @@ mod tests {
             threshold_days: 730,
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].rule_index, results[1].rule_index);
@@ -111,7 +113,7 @@ mod tests {
     fn test_empty_report() {
         let report = AbandonedPackagesReport::default();
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert!(results.is_empty());
         assert!(rules.into_rules().is_empty());
     }

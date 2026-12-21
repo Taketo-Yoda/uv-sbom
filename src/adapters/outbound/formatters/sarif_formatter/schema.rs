@@ -1,9 +1,5 @@
 use serde::{Serialize, Serializer};
 
-/// The scanned file, relative to the repository root. An absolute path would
-/// expose the machine's layout and differ between machines.
-const LOCKFILE_URI: &str = "uv.lock";
-
 /// Root object of a SARIF 2.1.0 file.
 #[derive(Debug, Serialize)]
 pub(super) struct SarifLog {
@@ -132,7 +128,7 @@ pub(super) struct ResultProperties {
     pub(super) epss_percentile: Option<f32>,
 }
 
-/// A location without a line number: `uv.lock` is generated, and its line
+/// A location without a line number: the lockfile is generated, and its line
 /// numbers shift with every dependency change.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -141,11 +137,13 @@ pub(super) struct Location {
 }
 
 impl Location {
-    /// The `uv.lock` file as a whole.
-    pub(super) fn lockfile() -> Self {
+    /// The lockfile at `uri` as a whole.
+    pub(super) fn lockfile(uri: &str) -> Self {
         Self {
             physical_location: PhysicalLocation {
-                artifact_location: ArtifactLocation { uri: LOCKFILE_URI },
+                artifact_location: ArtifactLocation {
+                    uri: uri.to_owned(),
+                },
             },
         }
     }
@@ -159,7 +157,7 @@ pub(super) struct PhysicalLocation {
 
 #[derive(Debug, Serialize)]
 pub(super) struct ArtifactLocation {
-    pub(super) uri: &'static str,
+    pub(super) uri: String,
 }
 
 /// A file covered by the scan.
@@ -169,16 +167,19 @@ pub(super) struct Artifact {
 }
 
 impl Artifact {
-    /// The scanned `uv.lock`.
-    pub(super) fn lockfile() -> Self {
+    /// The scanned lockfile at `uri`.
+    pub(super) fn lockfile(uri: &str) -> Self {
         Self {
-            location: ArtifactLocation { uri: LOCKFILE_URI },
+            location: ArtifactLocation {
+                uri: uri.to_owned(),
+            },
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEFAULT_LOCKFILE_URI;
     use super::*;
 
     #[test]
@@ -198,7 +199,7 @@ mod tests {
     #[test]
     fn test_location_is_relative_lockfile_without_region() {
         assert_eq!(
-            serde_json::to_string(&Location::lockfile()).unwrap(),
+            serde_json::to_string(&Location::lockfile(DEFAULT_LOCKFILE_URI)).unwrap(),
             r#"{"physicalLocation":{"artifactLocation":{"uri":"uv.lock"}}}"#
         );
     }

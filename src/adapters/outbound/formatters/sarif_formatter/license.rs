@@ -20,6 +20,7 @@ const TAG: &str = "license";
 
 pub(super) fn build_results(
     report: &LicenseComplianceView,
+    lockfile_uri: &str,
     rules: &mut RuleRegistry,
 ) -> Vec<SarifResult> {
     let mut results: Vec<SarifResult> = report
@@ -32,13 +33,13 @@ pub(super) fn build_results(
                 (RULE_DENIED, denied_rule())
             };
             let rule_index = rules.register(rule);
-            build_violation_result(v, rule_id, rule_index)
+            build_violation_result(v, rule_id, rule_index, lockfile_uri)
         })
         .collect();
 
     results.extend(report.warnings.iter().map(|w| {
         let rule_index = rules.register(unknown_rule(Level::Warning));
-        build_warning_result(w, rule_index)
+        build_warning_result(w, rule_index, lockfile_uri)
     }));
 
     results
@@ -48,6 +49,7 @@ fn build_violation_result(
     v: &LicenseViolationView,
     rule_id: &str,
     rule_index: usize,
+    lockfile_uri: &str,
 ) -> SarifResult {
     let level = Level::Error;
     let msg = if v.license == "N/A" {
@@ -66,7 +68,7 @@ fn build_violation_result(
         rule_index,
         level,
         message: Text::new(msg),
-        locations: vec![Location::lockfile()],
+        locations: vec![Location::lockfile(lockfile_uri)],
         partial_fingerprints: PartialFingerprints {
             primary_location_line_hash: fingerprint(rule_id, &v.package_name, &v.package_version),
         },
@@ -79,7 +81,11 @@ fn build_violation_result(
     }
 }
 
-fn build_warning_result(w: &LicenseWarningView, rule_index: usize) -> SarifResult {
+fn build_warning_result(
+    w: &LicenseWarningView,
+    rule_index: usize,
+    lockfile_uri: &str,
+) -> SarifResult {
     SarifResult {
         rule_id: RULE_UNKNOWN.to_string(),
         rule_index,
@@ -88,7 +94,7 @@ fn build_warning_result(w: &LicenseWarningView, rule_index: usize) -> SarifResul
             "{} {} has an unknown license.",
             w.package_name, w.package_version
         )),
-        locations: vec![Location::lockfile()],
+        locations: vec![Location::lockfile(lockfile_uri)],
         partial_fingerprints: PartialFingerprints {
             primary_location_line_hash: fingerprint(
                 RULE_UNKNOWN,
@@ -139,6 +145,7 @@ fn unknown_rule(level: Level) -> Rule {
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEFAULT_LOCKFILE_URI;
     use super::*;
     use crate::application::read_models::license_compliance_view::{
         LicenseComplianceSummary, LicenseComplianceView,
@@ -191,7 +198,7 @@ mod tests {
     fn test_denied_violation_uses_denied_rule() {
         let report = view_with(vec![denied_violation("requests", "GPL-3.0")], vec![]);
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_DENIED);
@@ -203,7 +210,7 @@ mod tests {
     fn test_unknown_violation_uses_unknown_rule_at_error() {
         let report = view_with(vec![unknown_violation("mystery-pkg")], vec![]);
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_UNKNOWN);
@@ -215,7 +222,7 @@ mod tests {
     fn test_warning_uses_unknown_rule_at_warning() {
         let report = view_with(vec![], vec![warning("some-lib")]);
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_UNKNOWN);
@@ -226,7 +233,7 @@ mod tests {
     fn test_mixed_findings_share_unknown_rule() {
         let report = view_with(vec![unknown_violation("a")], vec![warning("b")]);
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].rule_index, results[1].rule_index);
@@ -242,7 +249,7 @@ mod tests {
             vec![],
         );
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 2);
         assert_ne!(results[0].rule_index, results[1].rule_index);
@@ -253,7 +260,7 @@ mod tests {
     fn test_empty_report_produces_no_results() {
         let report = view_with(vec![], vec![]);
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert!(results.is_empty());
         assert!(rules.into_rules().is_empty());
     }
@@ -265,7 +272,7 @@ mod tests {
             vec![],
         );
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert_ne!(
             results[0].partial_fingerprints.primary_location_line_hash,
             results[1].partial_fingerprints.primary_location_line_hash,
