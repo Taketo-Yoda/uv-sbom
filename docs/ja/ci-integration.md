@@ -171,6 +171,7 @@ uv-sbom はしきい値を超える脆弱性、ライセンスポリシー違反
 | `uv-sbom/abandoned-package` | `note` | `maintenance` | `--check-abandoned` |
 | `uv-sbom/python-incompatible` | `warning` | `compatibility` | `--target-python` |
 | `uv-sbom/non-pypi-source` | `note` | `supply-chain` | `--check-non-pypi` |
+| `uv-sbom/fresh-release` | `warning` | `supply-chain` | `--check-fresh-releases` |
 
 - 脆弱性のルールにはアドバイザリ ID をそのまま使うため、アドバイザリ1件がルール1件になります。ルールの `helpUri` はアドバイザリのページにリンクし、`security-severity` には CVSS スコアがわかる場合にその値が入ります。GitHub はこのスコアから Critical、High、Medium、Low を表示します。
 - `--check-exploitability` を指定すると、脆弱性の結果に `inKev` と `epssPercentile` のプロパティも付きます。

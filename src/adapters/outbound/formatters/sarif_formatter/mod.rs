@@ -1,5 +1,6 @@
 mod abandoned;
 mod fingerprint;
+mod fresh_release;
 mod license;
 mod non_pypi;
 mod python_compatibility;
@@ -67,6 +68,9 @@ impl SbomFormatter for SarifFormatter {
         }
         if let Some(ref report) = model.non_pypi_packages {
             results.extend(non_pypi::build_results(report, uri, &mut rules));
+        }
+        if let Some(ref report) = model.fresh_releases {
+            results.extend(fresh_release::build_results(report, uri, &mut rules));
         }
 
         let log = SarifLog {
@@ -370,6 +374,30 @@ mod tests {
     }
 
     #[test]
+    fn test_format_fresh_release_findings() {
+        use crate::application::read_models::fresh_release::*;
+        use chrono::{TimeZone, Utc};
+        let mut m = model(None);
+        m.fresh_releases = Some(FreshReleaseReport {
+            findings: vec![FreshReleaseView {
+                name: "new-pkg".to_string(),
+                version: "1.0.0".to_string(),
+                upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                days_since_release: 2,
+            }],
+            threshold_days: 7,
+        });
+        let json = format_model(&m);
+        let results = json["runs"][0]["results"].as_array().unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0]["ruleId"], "uv-sbom/fresh-release");
+        assert_eq!(results[0]["level"], "warning");
+        let msg = results[0]["message"]["text"].as_str().unwrap();
+        assert!(msg.contains("2026-12-18"));
+        assert!(msg.contains("2 days ago"));
+    }
+
+    #[test]
     fn test_cross_type_fingerprint_stability() {
         use crate::application::read_models::yanked_package::*;
 
@@ -397,10 +425,10 @@ mod tests {
     /// Builds a model with one finding of every result type.
     fn all_findings_model() -> SbomReadModel {
         use crate::application::read_models::{
-            abandoned_package::*, license_compliance_view::*, non_pypi_package::*,
-            python_compatibility::*, yanked_package::*,
+            abandoned_package::*, fresh_release::*, license_compliance_view::*,
+            non_pypi_package::*, python_compatibility::*, yanked_package::*,
         };
-        use chrono::NaiveDate;
+        use chrono::{NaiveDate, TimeZone, Utc};
 
         let mut m = model(Some(VulnerabilityReportView {
             actionable: vec![vuln("CVE-2024-1234", "requests")],
@@ -457,6 +485,15 @@ mod tests {
                 is_direct: true,
             }],
         });
+        m.fresh_releases = Some(FreshReleaseReport {
+            findings: vec![FreshReleaseView {
+                name: "new-pkg".to_string(),
+                version: "1.0.0".to_string(),
+                upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                days_since_release: 2,
+            }],
+            threshold_days: 7,
+        });
         m
     }
 
@@ -465,7 +502,7 @@ mod tests {
         let m = all_findings_model();
         let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
-        assert_eq!(results.len(), 6);
+        assert_eq!(results.len(), 7);
 
         let rule_ids: Vec<&str> = json["runs"][0]["tool"]["driver"]["rules"]
             .as_array()
@@ -482,6 +519,7 @@ mod tests {
                 "uv-sbom/abandoned-package",
                 "uv-sbom/python-incompatible",
                 "uv-sbom/non-pypi-source",
+                "uv-sbom/fresh-release",
             ]
         );
     }

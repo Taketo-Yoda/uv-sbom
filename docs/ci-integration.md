@@ -171,6 +171,7 @@ Each finding becomes one SARIF result. Its `ruleId` and `level` are listed below
 | `uv-sbom/abandoned-package` | `note` | `maintenance` | `--check-abandoned` |
 | `uv-sbom/python-incompatible` | `warning` | `compatibility` | `--target-python` |
 | `uv-sbom/non-pypi-source` | `note` | `supply-chain` | `--check-non-pypi` |
+| `uv-sbom/fresh-release` | `warning` | `supply-chain` | `--check-fresh-releases` |
 
 - Vulnerability rules use the advisory ID itself, so each advisory is one rule. The rule's `helpUri` links to the advisory page, and `security-severity` carries the CVSS score when it is known. GitHub uses that score to show Critical, High, Medium, or Low.
 - With `--check-exploitability`, vulnerability results also carry `inKev` and `epssPercentile` properties.
