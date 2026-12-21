@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`--workspace` now exits 1 when any member has findings** — previously workspace mode ignored every member's findings and exited 0 (or 3 for an incomplete vulnerability check, #1278), so CI gates using `--workspace` always passed. The run now exits 1 when any member has a finding that would make a single-project run exit 1: a vulnerability above the threshold, a license policy violation, an abandoned package, or a yanked package. Exit code 3 still applies when no member has a confirmed issue but some vulnerability could not be evaluated. All member SBOMs and the summaries are still written before the process exits. CI pipelines that run `--workspace` and passed despite findings will now fail. `--baseline`, `--dry-run`, `--suggest-fix`, and `--verify-links` are now rejected with an argument error (exit 2) when combined with `--workspace`, instead of being silently ignored — previously `--workspace --dry-run` still wrote every member's SBOM file (#1277)
+- **`uv-sbom-bin` (PyPI) no longer fails its first-run install on Windows when output is piped or redirected** — the Python wrapper printed emoji status lines, which raise `UnicodeEncodeError` when Windows encodes a piped stdout as cp1252 (for example in CI). The error fired right after checksum verification, so the binary was never extracted and every piped run failed the same way. The wrapper's status lines are now plain ASCII (#1307)
 
 ## [4.3.1] - 2026-12-16
 
