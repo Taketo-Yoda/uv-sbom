@@ -14,6 +14,7 @@ const TAG: &str = "supply-chain";
 
 pub(super) fn build_results(
     report: &YankedPackagesReport,
+    lockfile_uri: &str,
     rules: &mut RuleRegistry,
 ) -> Vec<SarifResult> {
     report
@@ -30,7 +31,7 @@ pub(super) fn build_results(
                 rule_index,
                 level: Level::Error,
                 message: Text::new(msg),
-                locations: vec![Location::lockfile()],
+                locations: vec![Location::lockfile(lockfile_uri)],
                 partial_fingerprints: PartialFingerprints {
                     primary_location_line_hash: fingerprint(RULE_ID, &pkg.name, &pkg.version),
                 },
@@ -64,6 +65,7 @@ fn rule() -> Rule {
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEFAULT_LOCKFILE_URI;
     use super::*;
     use crate::application::read_models::yanked_package::YankedPackageView;
 
@@ -82,7 +84,7 @@ mod tests {
             packages: vec![pkg("requests", Some("security fix"))],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_ID);
@@ -96,7 +98,7 @@ mod tests {
             packages: vec![pkg("old-lib", None)],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert!(!results[0].message.text.contains("Reason:"));
@@ -108,7 +110,7 @@ mod tests {
             packages: vec![pkg("a", None), pkg("b", None)],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].rule_index, results[1].rule_index);
@@ -119,7 +121,7 @@ mod tests {
     fn test_empty_report() {
         let report = YankedPackagesReport { packages: vec![] };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert!(results.is_empty());
         assert!(rules.into_rules().is_empty());
     }
@@ -130,7 +132,7 @@ mod tests {
             packages: vec![pkg("a", None), pkg("b", None)],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert_ne!(
             results[0].partial_fingerprints.primary_location_line_hash,
             results[1].partial_fingerprints.primary_location_line_hash,

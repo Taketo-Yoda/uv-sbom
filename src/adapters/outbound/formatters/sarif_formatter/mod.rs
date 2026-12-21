@@ -19,50 +19,54 @@ const SARIF_SCHEMA_URI: &str =
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json";
 pub(super) const INFORMATION_URI: &str = "https://github.com/Taketo-Yoda/uv-sbom";
 
+/// The scanned file, relative to the repository root. An absolute path would
+/// expose the machine's layout and differ between machines.
+pub(crate) const DEFAULT_LOCKFILE_URI: &str = "uv.lock";
+
 /// Formats findings as SARIF 2.1.0 JSON for code scanning platforms.
 ///
 /// Unlike the other `SbomFormatter` implementations, the output lists findings
-/// rather than components: each finding becomes a result located in `uv.lock`,
-/// referring to a rule definition.
-pub struct SarifFormatter;
-
-impl SarifFormatter {
-    /// Creates a new `SarifFormatter`.
-    pub fn new() -> Self {
-        Self
-    }
+/// rather than components: each finding becomes a result located in the
+/// scanned lockfile, referring to a rule definition.
+pub struct SarifFormatter {
+    lockfile_uri: String,
 }
 
-impl Default for SarifFormatter {
-    fn default() -> Self {
-        Self::new()
+impl SarifFormatter {
+    /// Creates a `SarifFormatter` whose artifact and result locations point at
+    /// `lockfile_uri`, the scanned lockfile's path relative to the repository root.
+    pub fn new(lockfile_uri: impl Into<String>) -> Self {
+        Self {
+            lockfile_uri: lockfile_uri.into(),
+        }
     }
 }
 
 impl SbomFormatter for SarifFormatter {
     fn format(&self, model: &SbomReadModel) -> Result<String> {
+        let uri = self.lockfile_uri.as_str();
         let mut rules = RuleRegistry::default();
 
         let mut results = model
             .vulnerabilities
             .as_ref()
-            .map(|report| vulnerability::build_results(report, &mut rules))
+            .map(|report| vulnerability::build_results(report, uri, &mut rules))
             .unwrap_or_default();
 
         if let Some(ref report) = model.license_compliance {
-            results.extend(license::build_results(report, &mut rules));
+            results.extend(license::build_results(report, uri, &mut rules));
         }
         if let Some(ref report) = model.yanked_packages {
-            results.extend(yanked::build_results(report, &mut rules));
+            results.extend(yanked::build_results(report, uri, &mut rules));
         }
         if let Some(ref report) = model.abandoned_packages {
-            results.extend(abandoned::build_results(report, &mut rules));
+            results.extend(abandoned::build_results(report, uri, &mut rules));
         }
         if let Some(ref report) = model.python_compatibility {
-            results.extend(python_compatibility::build_results(report, &mut rules));
+            results.extend(python_compatibility::build_results(report, uri, &mut rules));
         }
         if let Some(ref report) = model.non_pypi_packages {
-            results.extend(non_pypi::build_results(report, &mut rules));
+            results.extend(non_pypi::build_results(report, uri, &mut rules));
         }
 
         let log = SarifLog {
@@ -77,7 +81,7 @@ impl SbomFormatter for SarifFormatter {
                         rules: rules.into_rules(),
                     },
                 },
-                artifacts: vec![Artifact::lockfile()],
+                artifacts: vec![Artifact::lockfile(uri)],
                 results,
             }],
         };
@@ -145,7 +149,9 @@ mod tests {
             actionable,
             ..Default::default()
         };
-        let json = SarifFormatter::new().format(&model(Some(report))).unwrap();
+        let json = SarifFormatter::new(DEFAULT_LOCKFILE_URI)
+            .format(&model(Some(report)))
+            .unwrap();
         serde_json::from_str(&json).unwrap()
     }
 
@@ -210,7 +216,9 @@ mod tests {
 
     #[test]
     fn test_format_without_findings_writes_empty_results() {
-        let unchecked = SarifFormatter::new().format(&model(None)).unwrap();
+        let unchecked = SarifFormatter::new(DEFAULT_LOCKFILE_URI)
+            .format(&model(None))
+            .unwrap();
         for log in [serde_json::from_str(&unchecked).unwrap(), format(vec![])] {
             let run: &Value = &log["runs"][0];
             assert_eq!(run["results"], json!([]));
@@ -267,7 +275,7 @@ mod tests {
                 warning_count: 1,
             },
         });
-        let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 2);
         assert_eq!(results[0]["ruleId"], "uv-sbom/license-denied");
@@ -288,7 +296,7 @@ mod tests {
                 is_direct: true,
             }],
         });
-        let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0]["ruleId"], "uv-sbom/yanked-version");
@@ -310,7 +318,7 @@ mod tests {
             }],
             threshold_days: 730,
         });
-        let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0]["ruleId"], "uv-sbom/abandoned-package");
@@ -334,7 +342,7 @@ mod tests {
                 is_direct: true,
             }],
         });
-        let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0]["ruleId"], "uv-sbom/python-incompatible");
@@ -354,7 +362,7 @@ mod tests {
                 is_direct: true,
             }],
         });
-        let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0]["ruleId"], "uv-sbom/non-pypi-source");
@@ -380,8 +388,7 @@ mod tests {
                 is_direct: true,
             }],
         });
-        let combined: Value =
-            serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let combined = format_model(&m);
         let combined_fp = fingerprint_of(&combined, "requests");
 
         assert_eq!(vuln_fp, combined_fp);
@@ -456,7 +463,7 @@ mod tests {
     #[test]
     fn test_all_finding_types_together_produce_distinct_rules() {
         let m = all_findings_model();
-        let json: Value = serde_json::from_str(&SarifFormatter::new().format(&m).unwrap()).unwrap();
+        let json = format_model(&m);
         let results = json["runs"][0]["results"].as_array().unwrap();
         assert_eq!(results.len(), 6);
 
@@ -477,6 +484,36 @@ mod tests {
                 "uv-sbom/non-pypi-source",
             ]
         );
+    }
+
+    #[test]
+    fn test_format_custom_lockfile_uri_in_artifact_and_every_location() {
+        const CUSTOM: &str = "examples/sample-project/uv.lock";
+        let m = all_findings_model();
+        let custom: Value =
+            serde_json::from_str(&SarifFormatter::new(CUSTOM).format(&m).unwrap()).unwrap();
+        let default = format_model(&m);
+
+        let run = &custom["runs"][0];
+        assert_eq!(run["artifacts"], json!([{ "location": { "uri": CUSTOM } }]));
+        let results = run["results"].as_array().unwrap();
+        let default_results = default["runs"][0]["results"].as_array().unwrap();
+        assert!(!results.is_empty());
+        assert_eq!(results.len(), default_results.len());
+        for result in results {
+            assert_eq!(
+                result["locations"],
+                json!([{ "physicalLocation": { "artifactLocation": { "uri": CUSTOM } } }])
+            );
+        }
+
+        let fingerprints = |results: &[Value]| -> Vec<Value> {
+            results
+                .iter()
+                .map(|r| r["partialFingerprints"]["primaryLocationLineHash"].clone())
+                .collect()
+        };
+        assert_eq!(fingerprints(results), fingerprints(default_results));
     }
 
     /// The official SARIF 2.1.0 JSON schema, vendored so the tests need no
@@ -543,7 +580,12 @@ mod tests {
 
     /// Formats `model` and parses the output.
     fn format_model(model: &SbomReadModel) -> Value {
-        serde_json::from_str(&SarifFormatter::new().format(model).unwrap()).unwrap()
+        serde_json::from_str(
+            &SarifFormatter::new(DEFAULT_LOCKFILE_URI)
+                .format(model)
+                .unwrap(),
+        )
+        .unwrap()
     }
 
     /// Fails with every schema violation if `log` does not conform to SARIF 2.1.0.

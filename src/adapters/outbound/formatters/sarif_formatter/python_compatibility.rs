@@ -14,6 +14,7 @@ const TAG: &str = "compatibility";
 
 pub(super) fn build_results(
     report: &PythonCompatibilityReport,
+    lockfile_uri: &str,
     rules: &mut RuleRegistry,
 ) -> Vec<SarifResult> {
     report
@@ -33,7 +34,7 @@ pub(super) fn build_results(
                     "{} {} requires Python {constraint} which is incompatible with target Python {}.",
                     pkg.name, pkg.version, report.target_python
                 )),
-                locations: vec![Location::lockfile()],
+                locations: vec![Location::lockfile(lockfile_uri)],
                 partial_fingerprints: PartialFingerprints {
                     primary_location_line_hash: fingerprint(RULE_ID, &pkg.name, &pkg.version),
                 },
@@ -71,6 +72,7 @@ fn rule() -> Rule {
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEFAULT_LOCKFILE_URI;
     use super::*;
     use crate::application::read_models::python_compatibility::PythonIncompatibilityView;
 
@@ -90,7 +92,7 @@ mod tests {
             incompatible: vec![pkg("old-lib", Some(">=3.7,<3.12"))],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_ID);
@@ -106,7 +108,7 @@ mod tests {
             incompatible: vec![pkg("mystery", None)],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert!(results[0].message.text.contains("(unknown constraint)"));
     }
@@ -118,7 +120,7 @@ mod tests {
             incompatible: vec![pkg("a", Some(">=3.7,<3.12")), pkg("b", Some(">=3.8,<3.11"))],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].rule_index, results[1].rule_index);
@@ -132,7 +134,7 @@ mod tests {
             incompatible: vec![],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert!(results.is_empty());
         assert!(rules.into_rules().is_empty());
     }

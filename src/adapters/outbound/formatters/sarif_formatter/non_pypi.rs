@@ -14,6 +14,7 @@ const TAG: &str = "supply-chain";
 
 pub(super) fn build_results(
     report: &NonPyPiPackagesReport,
+    lockfile_uri: &str,
     rules: &mut RuleRegistry,
 ) -> Vec<SarifResult> {
     report
@@ -37,7 +38,7 @@ pub(super) fn build_results(
                 rule_index,
                 level: Level::Note,
                 message: Text::new(msg),
-                locations: vec![Location::lockfile()],
+                locations: vec![Location::lockfile(lockfile_uri)],
                 partial_fingerprints: PartialFingerprints {
                     primary_location_line_hash: fingerprint(RULE_ID, &pkg.name, &pkg.version),
                 },
@@ -69,6 +70,7 @@ fn rule() -> Rule {
 
 #[cfg(test)]
 mod tests {
+    use super::super::DEFAULT_LOCKFILE_URI;
     use super::*;
     use crate::application::read_models::non_pypi_package::NonPyPiPackageView;
 
@@ -88,7 +90,7 @@ mod tests {
             packages: vec![pkg("my-lib", "Git", "https://github.com/example/repo")],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].rule_id, RULE_ID);
@@ -105,7 +107,7 @@ mod tests {
             packages: vec![pkg("my-lib", "Direct URL", "")],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 1);
         assert!(results[0].message.text.ends_with("Direct URL."));
@@ -121,7 +123,7 @@ mod tests {
             ],
         };
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
 
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].rule_index, results[1].rule_index);
@@ -132,7 +134,7 @@ mod tests {
     fn test_empty_report() {
         let report = NonPyPiPackagesReport::default();
         let mut rules = RuleRegistry::default();
-        let results = build_results(&report, &mut rules);
+        let results = build_results(&report, DEFAULT_LOCKFILE_URI, &mut rules);
         assert!(results.is_empty());
         assert!(rules.into_rules().is_empty());
     }

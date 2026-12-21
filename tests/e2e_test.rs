@@ -232,7 +232,7 @@ async fn test_e2e_sarif_format() {
         &check_results,
         &applied_group_filter,
     );
-    let formatter = SarifFormatter::new();
+    let formatter = SarifFormatter::new("uv.lock");
     let sarif_output = formatter.format(&read_model);
 
     assert!(sarif_output.is_ok());
