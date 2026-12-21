@@ -86,6 +86,16 @@ Members with license policy violations: none
    Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning.
 ```
 
-> **注意:** `--workspace` と `--output` は相互排他です。ワークスペースモードでは、各メンバーの SBOM は自動的にメンバー自身のディレクトリ内の `sbom.json`（Markdown の場合は `sbom.md`）に書き込まれます。
+> **注意:** ワークスペースモードでは、各メンバーの SBOM は自動的にメンバー自身のディレクトリ内の `sbom.json`（Markdown の場合は `sbom.md`）に書き込まれます。そのため `--output` は指定できません。
+
+次のフラグは `--workspace` と組み合わせられません。組み合わせた場合、uv-sbom は引数エラーを出し、ファイルを書き込む前に終了コード 2 で終了します。
+
+- `--output`
+- `--diff`
+- `--explain`
+- `--baseline`（`--baseline` を必須とする `--update-baseline` も同様）
+- `--dry-run`
+- `--suggest-fix`
+- `--verify-links`
 
 実行可能なデモ（2つのメンバーパッケージ `api` と `worker`）は [`examples/workspace/`](../../examples/workspace/) を参照してください。
