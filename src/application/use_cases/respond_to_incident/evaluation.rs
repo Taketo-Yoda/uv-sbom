@@ -77,6 +77,19 @@ pub(super) struct EvaluationCaches {
     simulation: HashMap<FixKey, SimulationAttempt>,
 }
 
+/// Inputs shared by every `evaluate_package` call within one `evaluate_scope`
+/// run; only the package itself varies per call. `caches` is borrowed mutably
+/// because evaluating a package fills it.
+struct EvaluationContext<'a> {
+    advisory: &'a Advisory,
+    graph: &'a DependencyGraph,
+    sources: &'a PackageSourceMap,
+    /// Directory in which dry-run resolutions run.
+    simulation_root: &'a Path,
+    caches: &'a mut EvaluationCaches,
+    msgs: &'a Messages,
+}
+
 impl<LR, PCR, AR, RR, USIM> RespondToIncidentUseCase<LR, PCR, AR, RR, USIM>
 where
     LR: LockfileReader,
@@ -97,7 +110,14 @@ where
         caches: &mut EvaluationCaches,
         msgs: &Messages,
     ) -> (Vec<IncidentFinding>, IncidentVerdict) {
-        let is_malicious = advisory.is_malicious();
+        let mut context = EvaluationContext {
+            advisory,
+            graph: &scope.graph,
+            sources,
+            simulation_root,
+            caches,
+            msgs,
+        };
         let mut seen: HashSet<(String, String)> = HashSet::new();
         let mut findings: Vec<IncidentFinding> = Vec::new();
         let mut verdicts: Vec<IncidentVerdict> = Vec::new();
@@ -105,18 +125,7 @@ where
             if !seen.insert((package.name().to_string(), package.version().to_string())) {
                 continue;
             }
-            let (finding, verdict) = self
-                .evaluate_package(
-                    package,
-                    advisory,
-                    &scope.graph,
-                    sources,
-                    simulation_root,
-                    caches,
-                    msgs,
-                    is_malicious,
-                )
-                .await;
+            let (finding, verdict) = self.evaluate_package(package, &mut context).await;
             findings.push(finding);
             verdicts.push(verdict);
         }
@@ -127,30 +136,23 @@ where
         (findings, AdvisoryRangeMatcher::overall(&verdicts))
     }
 
-    /// Evaluates one locked package against `advisory`: range match, dependency
+    /// Evaluates one locked package against `context.advisory`: range match, dependency
     /// position, release status of the fixed version, verdict, and next action.
-    #[allow(clippy::too_many_arguments)]
     async fn evaluate_package(
         &self,
         package: &Package,
-        advisory: &Advisory,
-        graph: &DependencyGraph,
-        sources: &PackageSourceMap,
-        simulation_root: &Path,
-        caches: &mut EvaluationCaches,
-        msgs: &Messages,
-        is_malicious: bool,
+        context: &mut EvaluationContext<'_>,
     ) -> (IncidentFinding, IncidentVerdict) {
         let name = package.name();
         let locked_version = package.version();
 
-        let matched = AdvisoryRangeMatcher::match_package(advisory, name, locked_version);
-        let (is_direct, paths) = dependency_position(graph, name);
+        let matched = AdvisoryRangeMatcher::match_package(context.advisory, name, locked_version);
+        let (is_direct, paths) = dependency_position(context.graph, name);
 
         // MAL advisories: no meaningful upgrade target — skip release lookup
         // and simulation; every affected finding gets AffectedNoFix + removal
         // guidance (#1265).
-        if is_malicious && matched.is_some() {
+        if context.advisory.is_malicious() && matched.is_some() {
             let verdict = IncidentVerdict::AffectedNoFix;
             let finding = IncidentFinding {
                 package_name: name.to_string(),
@@ -172,8 +174,14 @@ where
 
         let lookup = match fixed_version.as_deref() {
             Some(fixed) => Some(
-                self.cached_release_lookup(&mut caches.release, sources, name, fixed, msgs)
-                    .await,
+                self.cached_release_lookup(
+                    &mut context.caches.release,
+                    context.sources,
+                    name,
+                    fixed,
+                    context.msgs,
+                )
+                .await,
             ),
             None => None,
         };
@@ -184,7 +192,13 @@ where
             (IncidentVerdict::NotAffected, _) => NextAction::none(),
             (IncidentVerdict::AffectedFixReleased, Some(fixed)) => {
                 let outcome = self
-                    .cached_simulation(&mut caches.simulation, simulation_root, name, fixed, msgs)
+                    .cached_simulation(
+                        &mut context.caches.simulation,
+                        context.simulation_root,
+                        name,
+                        fixed,
+                        context.msgs,
+                    )
                     .await;
                 next_action(name, fixed, outcome, is_direct, &paths)
             }
