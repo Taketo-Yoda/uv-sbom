@@ -231,7 +231,7 @@ uv-sbom --check-abandoned --check-license --severity-threshold high
 出力
 - サマリーテーブル行：カウント > 0 の場合 `| Abandoned packages | N | ⚠️ |`、カウント == 0 の場合 `✅`
 - Abandoned Packages セクション：Package、Version、Last Release 日、Days Inactive、Type（Direct / Transitive）のテーブル
-- `--check-abandoned` を指定しない場合、セクションは省略され、サマリー行は `_Abandoned package check skipped._` と表示されます
+- `--check-abandoned` を指定しない場合、セクションは省略され、サマリーテーブルの下に `_Abandoned package check skipped._` と表示されます
 
 設定ファイルでの指定
 
@@ -280,7 +280,7 @@ uv-sbom --check-yanked --check-license --severity-threshold high
 出力
 - サマリーテーブル行：カウント > 0 の場合 `| Yanked packages | N | ⚠️ |`、カウント == 0 の場合 `✅`
 - Yanked Packages セクション：Package、Version、Type（Direct / Transitive）、Reason、Status のテーブル
-- `--check-yanked` が渡されない場合、セクションは完全に省略され、サマリー行は `_Yanked package check skipped._` を表示します
+- `--check-yanked` が渡されない場合、セクションは完全に省略され、サマリーテーブルの下に `_Yanked package check skipped._` と表示されます
 
 設定ファイルでの指定
 ```yaml
