@@ -250,24 +250,31 @@ pub fn validate_url_component(component: &str, component_type: &str) -> Result<(
     Ok(())
 }
 
-/// Environment variables that are safe to pass to child processes (uv, git).
+/// Environment variables that are safe to pass to any child process (uv, git).
 ///
 /// Only variables required for basic process execution are allowed.
-/// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, authentication
-/// tokens) are deliberately excluded.
+/// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, proxy settings,
+/// authentication tokens) are deliberately excluded.
+const SAFE_ENV_VARS: &[&str] = &["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT"];
+
+/// Additional environment variables passed only to `uv` subprocesses.
 ///
-/// `SSL_CERT_FILE` and `HTTPS_PROXY` are included so that subprocesses
-/// (e.g. `uv lock`) can reach package registries through TLS-terminating
-/// proxies (#1379). They carry no secrets — only a file path and a URL.
-const SAFE_ENV_VARS: &[&str] = &[
-    "PATH",
-    "HOME",
-    "TMPDIR",
-    "TEMP",
-    "TMP",
-    "SYSTEMROOT",
+/// `uv lock` must reach PyPI through TLS-terminating proxies (#1379).
+/// These variables carry the user's network configuration — a CA bundle
+/// path and proxy URLs — not application secrets. They are intentionally
+/// withheld from non-network subprocesses (e.g. `git show`) to limit the
+/// blast radius: `HTTPS_PROXY` / `https_proxy` may embed credentials
+/// (`https://user:pass@proxy/`) that should not appear in git's stderr.
+///
+/// **Trade-off (M-10)**: honouring `SSL_CERT_FILE` means the caller can
+/// replace the trust root. An attacker who controls the environment is
+/// already deep, but the risk is accepted rather than dismissed.
+const UV_EXTRA_ENV_VARS: &[&str] = &[
     "SSL_CERT_FILE",
     "HTTPS_PROXY",
+    "https_proxy",
+    "NO_PROXY",
+    "no_proxy",
 ];
 
 /// Applies environment sanitization to a [`std::process::Command`]:
@@ -289,6 +296,32 @@ pub fn sanitize_async_command_env(
 ) -> &mut tokio::process::Command {
     cmd.env_clear();
     for key in SAFE_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Like [`sanitize_command_env`], but also passes proxy/TLS variables
+/// needed by `uv` to reach package registries (#1379).
+pub fn sanitize_uv_command_env(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    sanitize_command_env(cmd);
+    for key in UV_EXTRA_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Like [`sanitize_async_command_env`], but also passes proxy/TLS
+/// variables needed by `uv` to reach package registries (#1379).
+pub fn sanitize_uv_async_command_env(
+    cmd: &mut tokio::process::Command,
+) -> &mut tokio::process::Command {
+    sanitize_async_command_env(cmd);
+    for key in UV_EXTRA_ENV_VARS {
         if let Ok(val) = std::env::var(key) {
             cmd.env(key, val);
         }
@@ -635,21 +668,44 @@ mod tests {
     }
 
     #[test]
-    fn test_sanitize_command_preserves_tls_env_vars() {
+    fn test_sanitize_command_does_not_pass_proxy_vars() {
         let mut cmd = std::process::Command::new("env");
         sanitize_command_env(&mut cmd);
 
-        let envs: Vec<(std::ffi::OsString, std::ffi::OsString)> = cmd
+        let keys: Vec<String> = cmd
             .get_envs()
-            .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v.to_owned())))
+            .filter_map(|(k, v)| v.map(|_| k.to_string_lossy().into_owned()))
             .collect();
-        let keys: Vec<&str> = envs.iter().filter_map(|(k, _)| k.to_str()).collect();
 
-        for var in ["SSL_CERT_FILE", "HTTPS_PROXY"] {
+        for var in UV_EXTRA_ENV_VARS {
+            assert!(
+                !keys.iter().any(|k| k == *var),
+                "{var} must NOT be passed by sanitize_command_env (use sanitize_uv_command_env)"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sanitize_uv_command_preserves_tls_and_proxy_vars() {
+        let mut cmd = std::process::Command::new("env");
+        sanitize_uv_command_env(&mut cmd);
+
+        let keys: Vec<String> = cmd
+            .get_envs()
+            .filter_map(|(k, v)| v.map(|_| k.to_string_lossy().into_owned()))
+            .collect();
+
+        for var in [
+            "SSL_CERT_FILE",
+            "HTTPS_PROXY",
+            "https_proxy",
+            "NO_PROXY",
+            "no_proxy",
+        ] {
             if std::env::var(var).is_ok() {
                 assert!(
-                    keys.contains(&var),
-                    "{var} should be preserved by sanitize_command_env"
+                    keys.iter().any(|k| k == var),
+                    "{var} should be preserved by sanitize_uv_command_env"
                 );
             }
         }
