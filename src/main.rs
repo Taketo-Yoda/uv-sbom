@@ -792,6 +792,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         msgs,
     );
 
+    // clap rejects --baseline with --workspace, so a value here can only come
+    // from the config file (#1353).
+    if merged.baseline_file.is_some() {
+        eprintln!("{}\n", msgs.warn_workspace_baseline_file_ignored);
+    }
+
     // --production-only expands to the union of every member's group names.
     let workspace_exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
@@ -849,7 +855,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
                 dependency_tree_depth: args.dependency_tree_depth,
             },
             // baseline: --baseline is conflicts_with = "workspace" (clap rejects
-            // it); the config `baseline_file` key is not supported here.
+            // it); the config `baseline_file` key is ignored with the warning above.
             None,
             locale,
         )?;

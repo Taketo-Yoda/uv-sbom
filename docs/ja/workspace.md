@@ -98,4 +98,6 @@ Members with license policy violations: none
 - `--suggest-fix`
 - `--verify-links`
 
+設定ファイルの `baseline_file` キーも、ワークスペースモードではサポートされていません。設定ファイルは単一プロジェクトでの実行と共用されることがあるため、uv-sbom はエラーにせず、stderr に警告を出力してこのキーを無視します。脆弱性ベースラインはどのメンバーにも適用されません。この警告は終了コードに影響しません。
+
 実行可能なデモ（2つのメンバーパッケージ `api` と `worker`）は [`examples/workspace/`](../../examples/workspace/) を参照してください。

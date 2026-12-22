@@ -98,4 +98,6 @@ The following flags cannot be combined with `--workspace`. uv-sbom rejects the c
 - `--suggest-fix`
 - `--verify-links`
 
+The `baseline_file` config key is not supported in workspace mode either. Because a config file can be shared with single-project runs, uv-sbom does not reject it: it prints a warning on stderr, ignores the key, and applies no vulnerability baseline to any member. The warning does not affect the exit code.
+
 See [`examples/workspace/`](../examples/workspace/) for a runnable demo with two member packages (`api` and `worker`).
