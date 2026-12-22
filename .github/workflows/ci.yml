@@ -91,6 +91,9 @@ jobs:
       - name: Run tests (release mode)
         run: cargo test --all --release
 
+      - name: Build (release)
+        run: cargo build --release
+
       - name: Smoke-test binary
         run: ./target/release/uv-sbom --version
         shell: bash
