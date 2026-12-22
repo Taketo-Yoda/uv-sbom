@@ -1067,6 +1067,12 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
         msgs,
     );
 
+    // clap rejects --baseline with --diff, so a value here can only come
+    // from the config file (#1366).
+    if merged.baseline_file.is_some() {
+        eprintln!("{}\n", msgs.warn_diff_baseline_file_ignored);
+    }
+
     let check_cve = merged.check_cve;
     let request = DiffRequest {
         source,

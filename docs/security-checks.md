@@ -146,7 +146,7 @@ When findings are suppressed, the Markdown vulnerability section includes a foot
 baseline_file: .uv-sbom-baseline.json
 ```
 
-**Mutual exclusion:** `--baseline` cannot be combined with `--no-check-cve` (baselines require vulnerability checking).
+**Mutual exclusion:** `--baseline` cannot be combined with `--no-check-cve` (baselines require vulnerability checking) or `--diff` (diff mode compares two lockfiles and does not apply baselines). When `baseline_file` is set in the config file and `--diff` is used, a warning is printed and the baseline is ignored.
 
 **CI workflow:**
 ```bash
