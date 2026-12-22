@@ -1,4 +1,6 @@
-use crate::adapters::outbound::formatters::{CycloneDxFormatter, MarkdownFormatter, SarifFormatter};
+use crate::adapters::outbound::formatters::{
+    CycloneDxFormatter, MarkdownFormatter, SarifFormatter,
+};
 use crate::application::dto::OutputFormat;
 use crate::application::ports::SbomFormatter;
 use crate::i18n::{Locale, Messages};
@@ -92,8 +94,12 @@ mod tests {
     fn test_create_with_verified_packages() {
         let mut verified = HashSet::new();
         verified.insert("requests".to_string());
-        let formatter =
-            FormatterFactory::create(OutputFormat::Markdown, Some(verified), Locale::En, "uv.lock");
+        let formatter = FormatterFactory::create(
+            OutputFormat::Markdown,
+            Some(verified),
+            Locale::En,
+            "uv.lock",
+        );
         assert!(std::mem::size_of_val(&formatter) > 0);
     }
 

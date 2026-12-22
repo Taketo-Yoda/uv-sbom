@@ -863,9 +863,16 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
         // verify_links (the `false`): --verify-links is conflicts_with =
         // "workspace"; clap rejects the combination at parse time.
-        let member_exit_code =
-            render_and_present(response, None, presenter_type, merged.format, false, locale, "uv.lock")
-                .await?;
+        let member_exit_code = render_and_present(
+            response,
+            None,
+            presenter_type,
+            merged.format,
+            false,
+            locale,
+            "uv.lock",
+        )
+        .await?;
         // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
         // already summed through `unevaluated_cve_count` below.
         any_has_issues |= member_exit_code == ExitCode::VulnerabilitiesDetected;
