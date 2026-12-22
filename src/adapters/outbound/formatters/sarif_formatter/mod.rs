@@ -19,8 +19,7 @@ const SARIF_SCHEMA_URI: &str =
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json";
 pub(super) const INFORMATION_URI: &str = "https://github.com/Taketo-Yoda/uv-sbom";
 
-/// The scanned file, relative to the repository root. An absolute path would
-/// expose the machine's layout and differ between machines.
+#[cfg(test)]
 pub(crate) const DEFAULT_LOCKFILE_URI: &str = "uv.lock";
 
 /// Formats findings as SARIF 2.1.0 JSON for code scanning platforms.
