@@ -1,5 +1,5 @@
 use crate::adapters::outbound::formatters::{
-    CycloneDxFormatter, MarkdownFormatter, SarifFormatter, DEFAULT_LOCKFILE_URI,
+    CycloneDxFormatter, MarkdownFormatter, SarifFormatter,
 };
 use crate::application::dto::OutputFormat;
 use crate::application::ports::SbomFormatter;
@@ -18,10 +18,13 @@ impl FormatterFactory {
     ///
     /// When `verified_packages` is Some, only packages in the set get PyPI hyperlinks
     /// in Markdown output. When None, all packages get hyperlinks (default behavior).
+    /// `lockfile_uri` sets the SARIF artifact location, relative to the repository
+    /// root (e.g. `"sub/project/uv.lock"`); ignored for non-SARIF formats.
     pub fn create(
         format: OutputFormat,
         verified_packages: Option<HashSet<String>>,
         locale: Locale,
+        lockfile_uri: &str,
     ) -> Box<dyn SbomFormatter> {
         match format {
             OutputFormat::Json => Box::new(CycloneDxFormatter::new()),
@@ -31,7 +34,7 @@ impl FormatterFactory {
                 }
                 None => Box::new(MarkdownFormatter::new(locale)),
             },
-            OutputFormat::Sarif => Box::new(SarifFormatter::new(DEFAULT_LOCKFILE_URI)),
+            OutputFormat::Sarif => Box::new(SarifFormatter::new(lockfile_uri)),
         }
     }
 
@@ -52,13 +55,14 @@ mod tests {
 
     #[test]
     fn test_create_json_formatter() {
-        let formatter = FormatterFactory::create(OutputFormat::Json, None, Locale::En);
+        let formatter = FormatterFactory::create(OutputFormat::Json, None, Locale::En, "uv.lock");
         assert!(std::mem::size_of_val(&formatter) > 0);
     }
 
     #[test]
     fn test_create_markdown_formatter() {
-        let formatter = FormatterFactory::create(OutputFormat::Markdown, None, Locale::En);
+        let formatter =
+            FormatterFactory::create(OutputFormat::Markdown, None, Locale::En, "uv.lock");
         assert!(std::mem::size_of_val(&formatter) > 0);
     }
 
@@ -90,14 +94,18 @@ mod tests {
     fn test_create_with_verified_packages() {
         let mut verified = HashSet::new();
         verified.insert("requests".to_string());
-        let formatter =
-            FormatterFactory::create(OutputFormat::Markdown, Some(verified), Locale::En);
+        let formatter = FormatterFactory::create(
+            OutputFormat::Markdown,
+            Some(verified),
+            Locale::En,
+            "uv.lock",
+        );
         assert!(std::mem::size_of_val(&formatter) > 0);
     }
 
     #[test]
     fn test_create_sarif_formatter() {
-        let formatter = FormatterFactory::create(OutputFormat::Sarif, None, Locale::En);
+        let formatter = FormatterFactory::create(OutputFormat::Sarif, None, Locale::En, "uv.lock");
         assert!(std::mem::size_of_val(&formatter) > 0);
     }
 
@@ -117,14 +125,17 @@ mod tests {
     fn test_create_json_ignores_verified_packages() {
         let mut verified = HashSet::new();
         verified.insert("requests".to_string());
-        let formatter = FormatterFactory::create(OutputFormat::Json, Some(verified), Locale::En);
+        let formatter =
+            FormatterFactory::create(OutputFormat::Json, Some(verified), Locale::En, "uv.lock");
         assert!(std::mem::size_of_val(&formatter) > 0);
     }
 
     #[test]
     fn test_lang_does_not_affect_json_formatter_creation() {
-        let formatter_en = FormatterFactory::create(OutputFormat::Json, None, Locale::En);
-        let formatter_ja = FormatterFactory::create(OutputFormat::Json, None, Locale::Ja);
+        let formatter_en =
+            FormatterFactory::create(OutputFormat::Json, None, Locale::En, "uv.lock");
+        let formatter_ja =
+            FormatterFactory::create(OutputFormat::Json, None, Locale::Ja, "uv.lock");
         assert!(std::mem::size_of_val(&formatter_en) > 0);
         assert!(std::mem::size_of_val(&formatter_ja) > 0);
     }

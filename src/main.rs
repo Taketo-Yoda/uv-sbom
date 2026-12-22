@@ -38,6 +38,7 @@ use cli::locale::detect_locale;
 use cli::runner::{
     display_banner, resolve_suggest_fix, validate_project_path, warn_if_format_defaulted,
 };
+use cli::sarif_location::resolve_lockfile_uri;
 use cli::workspace_summary::{
     render_uncovered_root_groups_warning, render_workspace_aggregate, EnabledChecks, MemberFindings,
 };
@@ -390,6 +391,7 @@ async fn render_and_present(
     format: OutputFormat,
     verify_links: bool,
     locale: Locale,
+    lockfile_uri: &str,
 ) -> Result<ExitCode> {
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
@@ -439,7 +441,7 @@ async fn render_and_present(
     };
 
     // Create formatter using factory with optional verified packages
-    let formatter = FormatterFactory::create(format, verified_packages, locale);
+    let formatter = FormatterFactory::create(format, verified_packages, locale, lockfile_uri);
     let formatted_output = formatter.format(&read_model)?;
 
     // Create presenter using factory
@@ -736,6 +738,7 @@ async fn run(args: Args) -> Result<ExitCode> {
 
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
+    let lockfile_uri = resolve_lockfile_uri(&project_path);
     let exit_code = render_and_present(
         response,
         project_component_info,
@@ -743,6 +746,7 @@ async fn run(args: Args) -> Result<ExitCode> {
         merged.format,
         verify_links,
         locale,
+        &lockfile_uri,
     )
     .await?;
     warn_if_unevaluated(unevaluated_count, msgs);
@@ -859,9 +863,16 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
         // verify_links (the `false`): --verify-links is conflicts_with =
         // "workspace"; clap rejects the combination at parse time.
-        let member_exit_code =
-            render_and_present(response, None, presenter_type, merged.format, false, locale)
-                .await?;
+        let member_exit_code = render_and_present(
+            response,
+            None,
+            presenter_type,
+            merged.format,
+            false,
+            locale,
+            "uv.lock",
+        )
+        .await?;
         // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
         // already summed through `unevaluated_cve_count` below.
         any_has_issues |= member_exit_code == ExitCode::VulnerabilitiesDetected;

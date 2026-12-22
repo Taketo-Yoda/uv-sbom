@@ -181,7 +181,7 @@ Each finding becomes one SARIF result. Its `ruleId` and `level` are listed below
 ### Locations and Fingerprints
 
 - Every result points to `uv.lock` as a whole. The results have no line numbers, so an alert opens the file rather than a line in it.
-- The location is the bare path `uv.lock`, which GitHub reads relative to the repository root. If the project is in a subdirectory (`--path sub/project`), the alert links to a `uv.lock` at the repository root instead. Issue [#1336](https://github.com/Taketo-Yoda/uv-sbom/issues/1336) tracks this.
+- The location is the scanned `uv.lock` path relative to the git repository root. For a project in a subdirectory (`--path sub/project`), the URI becomes `sub/project/uv.lock`, so GitHub links to the correct file. Outside a git repository, the location falls back to `uv.lock`.
 - `partialFingerprints` is built from the rule ID, the package name, and the package version. The same finding keeps the same fingerprint across runs, so GitHub updates an existing alert instead of opening a new one, and closes it when the package is upgraded.
 - Messages and rule descriptions are always in English, whatever `--lang` is set to, so the alert text does not change between runs.
 
