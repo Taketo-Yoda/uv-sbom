@@ -253,9 +253,22 @@ pub fn validate_url_component(component: &str, component_type: &str) -> Result<(
 /// Environment variables that are safe to pass to child processes (uv, git).
 ///
 /// Only variables required for basic process execution are allowed.
-/// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, proxy settings,
-/// authentication tokens) are deliberately excluded.
-const SAFE_ENV_VARS: &[&str] = &["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT"];
+/// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, authentication
+/// tokens) are deliberately excluded.
+///
+/// `SSL_CERT_FILE` and `HTTPS_PROXY` are included so that subprocesses
+/// (e.g. `uv lock`) can reach package registries through TLS-terminating
+/// proxies (#1379). They carry no secrets — only a file path and a URL.
+const SAFE_ENV_VARS: &[&str] = &[
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "SYSTEMROOT",
+    "SSL_CERT_FILE",
+    "HTTPS_PROXY",
+];
 
 /// Applies environment sanitization to a [`std::process::Command`]:
 /// clears all inherited variables and re-adds only the safe allowlist.
@@ -619,5 +632,26 @@ mod tests {
     #[test]
     fn test_redact_url_credentials_non_url_unchanged() {
         assert_eq!(redact_url_credentials("not a url"), "not a url");
+    }
+
+    #[test]
+    fn test_sanitize_command_preserves_tls_env_vars() {
+        let mut cmd = std::process::Command::new("env");
+        sanitize_command_env(&mut cmd);
+
+        let envs: Vec<(std::ffi::OsString, std::ffi::OsString)> = cmd
+            .get_envs()
+            .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v.to_owned())))
+            .collect();
+        let keys: Vec<&str> = envs.iter().filter_map(|(k, _)| k.to_str()).collect();
+
+        for var in ["SSL_CERT_FILE", "HTTPS_PROXY"] {
+            if std::env::var(var).is_ok() {
+                assert!(
+                    keys.contains(&var),
+                    "{var} should be preserved by sanitize_command_env"
+                );
+            }
+        }
     }
 }
