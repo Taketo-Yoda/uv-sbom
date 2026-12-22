@@ -273,59 +273,59 @@ fn print_error_chain(e: &anyhow::Error, msgs: &Messages) {
     eprint!("{}", render_error_chain(e, msgs));
 }
 
-/// CLI-only `SbomRequest` fields that intentionally have no config-file tier
-/// (see Issue #767 for `explain_package`; `--show-dependency-tree` /
-/// `--dependency-tree-depth` follow the same rationale — one-off diagnostic/
-/// visualization requests, not persistent policy settings). Grouped into a
-/// struct rather than passed as separate `build_sbom_request` parameters to
-/// keep that function's argument count from growing unbounded as more such
-/// flags are added.
-struct CliOnlyRequestOptions {
+/// Call-site context for `build_sbom_request`: every `SbomRequest` input that
+/// `build_sbom_request` does not read directly from `MergedConfig`.
+///
+/// `exclude_groups`, `suggest_fix`, `dry_run`, and `baseline` are resolved by
+/// the caller, since each varies between normal and workspace mode:
+/// `exclude_groups` requires I/O rooted at a different path per mode, workspace
+/// mode always sets `suggest_fix: false` and `baseline: None`, and only normal
+/// mode supports `--dry-run`.
+///
+/// `explain_package`, `show_dependency_tree`, and `dependency_tree_depth` come
+/// straight from the raw `Args` because they intentionally have no config-file
+/// tier (see Issue #767 for `explain_package`): they are one-off diagnostic/
+/// visualization requests, not persistent policy settings, so the CLI > config
+/// file > defaults merge that `MergedConfig` expresses doesn't apply to them.
+struct SbomRequestContext {
+    project_path: PathBuf,
+    exclude_groups: Vec<String>,
+    workspace_member: Option<String>,
+    suggest_fix: bool,
+    dry_run: bool,
     explain_package: Option<String>,
     show_dependency_tree: bool,
     dependency_tree_depth: Option<u32>,
+    baseline: Option<sbom_generation::domain::baseline::VulnerabilityBaseline>,
+    locale: Locale,
 }
 
 /// Builds an `SbomRequest` via the builder pattern, shared between normal mode
 /// (`run()`) and workspace mode (`run_workspace()`'s per-member loop).
 ///
-/// `exclude_groups`, `suggest_fix`, and `dry_run` are taken as explicit
-/// parameters rather than derived from `&Args`/`&MergedConfig` internally,
-/// since each varies between the two call sites: `exclude_groups` requires I/O
-/// rooted at a different path per mode, workspace mode always passes
-/// `suggest_fix(false)`, and only normal mode supports `--dry-run`.
+/// `merged` supplies the resolved policy settings; `context` supplies the
+/// values specific to the call site.
 ///
-/// `cli_only` groups fields sourced straight from the raw `Args`, not
-/// `MergedConfig`: `MergedConfig` only exists to express the CLI > config
-/// file > defaults merge, which doesn't apply to CLI-only values.
-#[allow(clippy::too_many_arguments)]
-fn build_sbom_request(
-    project_path: PathBuf,
-    merged: &MergedConfig,
-    exclude_groups: Vec<String>,
-    workspace_member: Option<String>,
-    suggest_fix: bool,
-    dry_run: bool,
-    cli_only: CliOnlyRequestOptions,
-    baseline: Option<sbom_generation::domain::baseline::VulnerabilityBaseline>,
-    locale: Locale,
-) -> Result<SbomRequest> {
+/// # Errors
+///
+/// Returns an error if the `SbomRequest` builder rejects the request.
+fn build_sbom_request(merged: &MergedConfig, context: SbomRequestContext) -> Result<SbomRequest> {
     let include_dependency_info = merged.format == OutputFormat::Markdown;
-    let dependency_tree_depth = cli_only
+    let dependency_tree_depth = context
         .dependency_tree_depth
         .unwrap_or(DEFAULT_DEPENDENCY_TREE_DEPTH) as usize;
     SbomRequest::builder()
-        .project_path(project_path)
+        .project_path(context.project_path)
         .include_dependency_info(include_dependency_info)
         .exclude_patterns(merged.exclude_patterns.clone())
-        .dry_run(dry_run)
+        .dry_run(context.dry_run)
         .check_cve(merged.check_cve)
         .severity_threshold_opt(merged.severity_threshold)
         .cvss_threshold_opt(merged.cvss_threshold)
         .ignore_cves(merged.ignore_cves.iter().map(CveIgnoreRule::from).collect())
         .check_license(merged.check_license)
         .license_policy(merged.license_policy.clone())
-        .suggest_fix(suggest_fix)
+        .suggest_fix(context.suggest_fix)
         .check_abandoned(merged.check_abandoned)
         .abandoned_threshold_days(merged.abandoned_threshold_days)
         .check_yanked(merged.check_yanked)
@@ -333,14 +333,14 @@ fn build_sbom_request(
         .fresh_release_days(merged.fresh_release_days)
         .check_non_pypi(merged.check_non_pypi)
         .check_exploitability(merged.check_exploitability)
-        .exclude_groups(exclude_groups)
-        .workspace_member(workspace_member)
+        .exclude_groups(context.exclude_groups)
+        .workspace_member(context.workspace_member)
         .target_python(merged.target_python.clone())
-        .explain_package(cli_only.explain_package)
-        .show_dependency_tree(cli_only.show_dependency_tree)
+        .explain_package(context.explain_package)
+        .show_dependency_tree(context.show_dependency_tree)
         .dependency_tree_depth(dependency_tree_depth)
-        .baseline(baseline)
-        .locale(locale)
+        .baseline(context.baseline)
+        .locale(context.locale)
         .build()
 }
 
@@ -679,19 +679,19 @@ async fn run(args: Args) -> Result<ExitCode> {
 
     // Create request using shared builder helper
     let request = build_sbom_request(
-        project_path.clone(),
         &merged,
-        exclude_groups,
-        None,
-        suggest_fix,
-        args.dry_run,
-        CliOnlyRequestOptions {
+        SbomRequestContext {
+            project_path: project_path.clone(),
+            exclude_groups,
+            workspace_member: None,
+            suggest_fix,
+            dry_run: args.dry_run,
             explain_package: args.explain.clone(),
             show_dependency_tree: args.show_dependency_tree,
             dependency_tree_depth: args.dependency_tree_depth,
+            baseline,
+            locale,
         },
-        baseline,
-        locale,
     )?;
 
     // Re-bind locale from the validated request to ensure consistency
@@ -836,28 +836,28 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         let use_case = build_use_case(lockfile_reader, locale, &merged)?;
 
         let request = build_sbom_request(
-            member.absolute_path.clone(),
             &merged,
-            workspace_exclude_groups.clone(),
-            Some(member.name.clone()),
-            // suggest_fix: --suggest-fix is conflicts_with = "workspace" (clap
-            // rejects it), and the config `suggest_fix` key is CLI-only (ignored
-            // with a warning by config_resolver), so this is always false here.
-            false,
-            // dry_run: --dry-run is conflicts_with = "workspace"; clap rejects
-            // the combination at parse time.
-            false,
-            CliOnlyRequestOptions {
+            SbomRequestContext {
+                project_path: member.absolute_path.clone(),
+                exclude_groups: workspace_exclude_groups.clone(),
+                workspace_member: Some(member.name.clone()),
+                // --suggest-fix is conflicts_with = "workspace" (clap rejects
+                // it), and the config `suggest_fix` key is CLI-only (ignored
+                // with a warning by config_resolver), so this is always false here.
+                suggest_fix: false,
+                // --dry-run is conflicts_with = "workspace"; clap rejects the
+                // combination at parse time.
+                dry_run: false,
                 // --explain is conflicts_with = "workspace"; clap rejects the
                 // combination at parse time, so this is provably always None here.
                 explain_package: None,
                 show_dependency_tree: args.show_dependency_tree,
                 dependency_tree_depth: args.dependency_tree_depth,
+                // --baseline is conflicts_with = "workspace" (clap rejects it);
+                // the config `baseline_file` key is ignored with the warning above.
+                baseline: None,
+                locale,
             },
-            // baseline: --baseline is conflicts_with = "workspace" (clap rejects
-            // it); the config `baseline_file` key is ignored with the warning above.
-            None,
-            locale,
         )?;
 
         let response = use_case.execute(request).await?;
