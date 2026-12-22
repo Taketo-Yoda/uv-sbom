@@ -234,6 +234,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     workspace_aggregate_none: "なし",
     warn_workspace_root_groups_uncovered: "⚠️  警告: どのメンバーの SBOM にも含まれないワークスペースルートの依存グループ: {}",
     warn_workspace_root_groups_uncovered_hint: "   これらのグループからのみ到達するパッケージは、どの SBOM にも含まれません。この警告を抑止するには、これらのグループを --exclude-groups に追加してください。",
+    warn_workspace_baseline_file_ignored: "⚠️  警告: 設定項目 'baseline_file' は --workspace モードではサポートされていないため、無視されます。脆弱性ベースラインは適用されません。",
 
     // Executive summary section
     section_summary: "## サマリー",
@@ -684,6 +685,10 @@ mod tests {
         assert_eq!(
             msgs.warn_workspace_root_groups_uncovered_hint,
             "   これらのグループからのみ到達するパッケージは、どの SBOM にも含まれません。この警告を抑止するには、これらのグループを --exclude-groups に追加してください。"
+        );
+        assert_eq!(
+            msgs.warn_workspace_baseline_file_ignored,
+            "⚠️  警告: 設定項目 'baseline_file' は --workspace モードではサポートされていないため、無視されます。脆弱性ベースラインは適用されません。"
         );
     }
 

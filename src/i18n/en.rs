@@ -231,6 +231,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     workspace_aggregate_none: "none",
     warn_workspace_root_groups_uncovered: "⚠️  Warning: Workspace root dependency group(s) not covered by any member SBOM: {}",
     warn_workspace_root_groups_uncovered_hint: "   Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning.",
+    warn_workspace_baseline_file_ignored: "⚠️  Warning: The config key 'baseline_file' is not supported in --workspace mode and is ignored. No vulnerability baseline is applied.",
 
     // Executive summary section
     section_summary: "## Summary",
@@ -681,6 +682,10 @@ mod tests {
         assert_eq!(
             msgs.warn_workspace_root_groups_uncovered_hint,
             "   Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning."
+        );
+        assert_eq!(
+            msgs.warn_workspace_baseline_file_ignored,
+            "⚠️  Warning: The config key 'baseline_file' is not supported in --workspace mode and is ignored. No vulnerability baseline is applied."
         );
     }
 

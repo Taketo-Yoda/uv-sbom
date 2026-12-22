@@ -280,6 +280,7 @@ pub struct Messages {
     pub workspace_aggregate_none: &'static str,
     pub warn_workspace_root_groups_uncovered: &'static str,
     pub warn_workspace_root_groups_uncovered_hint: &'static str,
+    pub warn_workspace_baseline_file_ignored: &'static str,
 
     // Executive summary section
     pub section_summary: &'static str,
@@ -802,6 +803,7 @@ mod tests {
             workspace_aggregate_none,
             warn_workspace_root_groups_uncovered,
             warn_workspace_root_groups_uncovered_hint,
+            warn_workspace_baseline_file_ignored,
             section_summary,
             col_item,
             col_count,

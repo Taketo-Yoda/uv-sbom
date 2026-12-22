@@ -765,4 +765,64 @@ source = { registry = "https://pypi.org/simple" }
 
         assert!(!stderr.contains(ROOT_GROUPS_WARNING_EN), "{stderr}");
     }
+
+    // --- Ignored config `baseline_file` warning (#1353) ---
+
+    const BASELINE_FILE_WARNING_EN: &str =
+        "The config key 'baseline_file' is not supported in --workspace mode and is ignored";
+    const BASELINE_FILE_WARNING_JA: &str =
+        "設定項目 'baseline_file' は --workspace モードではサポートされていないため、無視されます";
+
+    /// A two-member workspace whose config sets `baseline_file`. The file does not
+    /// exist on purpose: the path must never be loaded.
+    fn workspace_with_config_baseline_file() -> TempDir {
+        let temp = setup_workspace_temp();
+        fs::write(
+            temp.path().join("uv-sbom.config.yml"),
+            "baseline_file: missing-baseline.json\n",
+        )
+        .unwrap();
+        temp
+    }
+
+    /// The warning is printed once for the run, on stderr only, and every member
+    /// SBOM is still written
+    #[test]
+    fn test_workspace_warns_when_config_baseline_file_is_ignored() {
+        let temp = workspace_with_config_baseline_file();
+
+        let (stdout, stderr) = run_workspace(&temp, &[]);
+
+        assert_eq!(
+            stderr.matches(BASELINE_FILE_WARNING_EN).count(),
+            1,
+            "{stderr}"
+        );
+        assert!(!stdout.contains(BASELINE_FILE_WARNING_EN));
+        for member in ["api", "worker"] {
+            let sbom = temp.path().join(format!("packages/{member}/sbom.json"));
+            assert!(sbom.exists(), "{member}");
+        }
+    }
+
+    /// The warning is localized with --lang ja
+    #[test]
+    fn test_workspace_baseline_file_warning_ja() {
+        let temp = workspace_with_config_baseline_file();
+
+        let (_stdout, stderr) = run_workspace(&temp, &["--lang", "ja"]);
+
+        assert!(stderr.contains(BASELINE_FILE_WARNING_JA), "{stderr}");
+        assert!(!stderr.contains(BASELINE_FILE_WARNING_EN));
+    }
+
+    /// Without the config key, nothing mentions `baseline_file`
+    #[test]
+    fn test_workspace_no_baseline_file_warning_without_config_key() {
+        let temp = setup_workspace_temp();
+
+        let (_stdout, stderr) = run_workspace(&temp, &[]);
+
+        assert!(!stderr.contains("baseline_file"), "{stderr}");
+    }
 }
