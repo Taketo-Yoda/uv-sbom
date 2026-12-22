@@ -92,6 +92,7 @@ Members with license policy violations: none
 
 - `--output`
 - `--diff`
+- `--init`
 - `--explain`
 - `--baseline`（`--baseline` を必須とする `--update-baseline` も同様）
 - `--dry-run`

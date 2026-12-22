@@ -92,6 +92,7 @@ The following flags cannot be combined with `--workspace`. uv-sbom rejects the c
 
 - `--output`
 - `--diff`
+- `--init`
 - `--explain`
 - `--baseline` (and `--update-baseline`, which requires `--baseline`)
 - `--dry-run`

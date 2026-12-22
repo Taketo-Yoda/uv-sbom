@@ -100,7 +100,7 @@ pub struct Args {
     #[arg(long, value_delimiter = ',', requires = "check_license")]
     pub license_deny: Vec<String>,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "workspace")]
     pub init: bool,
 
     #[arg(long, conflicts_with = "output")]
@@ -473,9 +473,10 @@ mod tests {
         use clap::error::ErrorKind;
 
         // Workspace mode never honored these flags; clap rejects them so they
-        // are not silently ignored (#1329).
+        // are not silently ignored (#1329, #1354).
         for flags in [
             &["--dry-run"][..],
+            &["--init"][..],
             &["--baseline", "baseline.json"][..],
             &["--suggest-fix"][..],
             &["--verify-links"][..],
@@ -539,6 +540,28 @@ mod tests {
         .unwrap();
         assert!(args.dry_run && args.suggest_fix && args.verify_links);
         assert_eq!(args.baseline.as_deref(), Some("baseline.json"));
+    }
+
+    #[test]
+    fn test_init_parses_without_workspace() {
+        let args = Args::try_parse_from(["uv-sbom", "--init"]).unwrap();
+        assert!(args.init);
+        assert!(!args.workspace);
+    }
+
+    #[test]
+    fn test_init_incident_workspace_rejected() {
+        let result = Args::try_parse_from([
+            "uv-sbom",
+            "--init",
+            "--incident",
+            "GHSA-xxxx-xxxx-xxxx",
+            "--workspace",
+        ]);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            clap::error::ErrorKind::ArgumentConflict
+        );
     }
 
     #[test]
