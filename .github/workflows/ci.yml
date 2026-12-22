@@ -47,8 +47,7 @@ jobs:
         # pushes run ubuntu only (#1321): macOS concurrency is capped at 5 and a
         # PR update used to occupy 4 macOS slots (push + pull_request runs).
         # github.ref is refs/pull/N/merge for pull_request, so the event_name
-        # check is required. Keep this expression identical in the test and
-        # build jobs (strategy cannot read workflow-level env).
+        # check is required (strategy cannot read workflow-level env).
         os: ${{ fromJSON((github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
         rust: [stable]
 
@@ -92,6 +91,10 @@ jobs:
       - name: Run tests (release mode)
         run: cargo test --all --release
 
+      - name: Smoke-test binary
+        run: ./target/release/uv-sbom --version
+        shell: bash
+
   clippy:
     name: Clippy
     runs-on: ubuntu-latest
@@ -130,30 +133,3 @@ jobs:
 
       - name: Run cargo audit
         run: cargo audit
-
-  build:
-    name: Build
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        # Full 3-OS matrix only for PRs and pushes to main/develop; topic-branch
-        # pushes run ubuntu only (#1321): macOS concurrency is capped at 5 and a
-        # PR update used to occupy 4 macOS slots (push + pull_request runs).
-        # github.ref is refs/pull/N/merge for pull_request, so the event_name
-        # check is required. Keep this expression identical in the test and
-        # build jobs (strategy cannot read workflow-level env).
-        os: ${{ fromJSON((github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
-
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Build
-        run: cargo build --release
-
-      - name: Test binary
-        run: |
-          ./target/release/uv-sbom --version
-        shell: bash
