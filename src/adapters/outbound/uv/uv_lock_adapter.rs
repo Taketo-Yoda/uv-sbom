@@ -16,7 +16,7 @@ use crate::sbom_generation::domain::{
     SimulationResult, TargetedSimulationOutcome, UvLockSimulator,
 };
 use crate::shared::security::{
-    read_file_with_security, sanitize_async_command_env, validate_package_name, MAX_FILE_SIZE,
+    read_file_with_security, sanitize_uv_async_command_env, validate_package_name, MAX_FILE_SIZE,
 };
 
 /// Program name used to invoke the `uv` CLI (resolved via PATH).
@@ -70,7 +70,7 @@ impl UvLockAdapter {
     async fn uv_available(program: &OsStr) -> bool {
         let mut cmd = tokio::process::Command::new(program);
         cmd.arg("--version");
-        sanitize_async_command_env(&mut cmd);
+        sanitize_uv_async_command_env(&mut cmd);
         cmd.output()
             .await
             .map(|o| o.status.success())
@@ -201,7 +201,7 @@ impl UvLockAdapter {
     async fn run_uv_lock(program: &OsStr, dir: &Path) -> Result<Output> {
         let mut cmd = tokio::process::Command::new(program);
         cmd.arg("lock").current_dir(dir);
-        sanitize_async_command_env(&mut cmd);
+        sanitize_uv_async_command_env(&mut cmd);
         timeout(Duration::from_secs(60), cmd.output())
             .await
             .map_err(|_| anyhow!("uv lock command timed out after 60 seconds"))?
@@ -215,7 +215,7 @@ impl UvLockAdapter {
         let mut cmd = tokio::process::Command::new(program);
         cmd.args(["lock", "--upgrade-package", upgrade_arg])
             .current_dir(dir);
-        sanitize_async_command_env(&mut cmd);
+        sanitize_uv_async_command_env(&mut cmd);
         timeout(Duration::from_secs(60), cmd.output())
             .await
             .map_err(|_| anyhow!("uv lock command timed out after 60 seconds"))?
