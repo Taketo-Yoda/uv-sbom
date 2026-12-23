@@ -2,7 +2,7 @@ use owo_colors::OwoColorize;
 
 use crate::application::dto::OutputFormat;
 use crate::i18n::Messages;
-use crate::shared::security::sanitize_command_env;
+use crate::shared::security::sanitize_uv_command_env;
 use crate::shared::Result;
 
 pub fn display_banner() {
@@ -34,7 +34,7 @@ pub fn resolve_suggest_fix(
     }
     let mut cmd = std::process::Command::new("uv");
     cmd.arg("--version");
-    sanitize_command_env(&mut cmd);
+    sanitize_uv_command_env(&mut cmd);
     let uv_available = cmd.output().map(|o| o.status.success()).unwrap_or(false);
     if !uv_available {
         eprintln!("{}", msgs.warn_suggest_fix_requires_uv);
