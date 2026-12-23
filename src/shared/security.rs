@@ -628,11 +628,11 @@ mod tests {
 
     #[test]
     fn test_validate_path_containment_rejects_symlink_escape() {
-        let dir = TempDir::new().unwrap();
-        let target = TempDir::new().unwrap();
-        let link = dir.path().join("escape");
         #[cfg(unix)]
         {
+            let dir = TempDir::new().unwrap();
+            let target = TempDir::new().unwrap();
+            let link = dir.path().join("escape");
             std::os::unix::fs::symlink(target.path(), &link).unwrap();
             assert!(validate_path_containment(dir.path(), &link).is_err());
         }
