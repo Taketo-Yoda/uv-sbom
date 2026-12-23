@@ -19,6 +19,7 @@
 
 pub mod adapters;
 pub mod application;
+pub mod cli;
 pub mod config;
 pub mod i18n;
 pub mod ports;

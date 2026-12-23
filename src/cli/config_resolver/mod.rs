@@ -4,10 +4,11 @@ mod list_merge;
 mod loader;
 
 use crate::application::dto::OutputFormat;
+use crate::config::{ConfigFile, IgnoreCve};
 use crate::sbom_generation::domain::license_policy::LicensePolicy;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::shared::Result;
-pub(crate) use field_resolvers::resolve_lang;
+pub use field_resolvers::resolve_lang;
 use field_resolvers::{
     resolve_abandoned_threshold_days, resolve_baseline_file, resolve_check_cve,
     resolve_cvss_threshold, resolve_exclude_groups, resolve_flag, resolve_format,
@@ -16,7 +17,6 @@ use field_resolvers::{
 };
 use license_policy_resolver::resolve_license_policy;
 use list_merge::{merge_ignore_cves, merge_string_lists};
-use uv_sbom::config::{ConfigFile, IgnoreCve};
 
 use super::Args;
 
@@ -373,10 +373,10 @@ mod tests {
         let result = merge_config(&args, &config);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        let config_err = err.downcast_ref::<crate::config::ConfigError>().unwrap();
         assert!(matches!(
             config_err,
-            uv_sbom::config::ConfigError::InvalidFormat { value } if value == "xml"
+            crate::config::ConfigError::InvalidFormat { value } if value == "xml"
         ));
     }
 
@@ -390,10 +390,10 @@ mod tests {
         let result = merge_config(&args, &config);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        let config_err = err.downcast_ref::<crate::config::ConfigError>().unwrap();
         assert!(matches!(
             config_err,
-            uv_sbom::config::ConfigError::InvalidSeverityThreshold { value } if value == "HIHG"
+            crate::config::ConfigError::InvalidSeverityThreshold { value } if value == "HIHG"
         ));
     }
 
@@ -407,10 +407,10 @@ mod tests {
         let result = merge_config(&args, &config);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        let config_err = err.downcast_ref::<crate::config::ConfigError>().unwrap();
         assert!(matches!(
             config_err,
-            uv_sbom::config::ConfigError::InvalidLang { value } if value == "fr"
+            crate::config::ConfigError::InvalidLang { value } if value == "fr"
         ));
     }
 
@@ -478,7 +478,7 @@ mod tests {
         let args = Args::parse_from(["uv-sbom"]);
         let config = Some(ConfigFile {
             check_license: Some(true),
-            license_policy: Some(uv_sbom::config::LicensePolicyConfig {
+            license_policy: Some(crate::config::LicensePolicyConfig {
                 allow: Some(vec!["MIT".to_string()]),
                 deny: Some(vec!["GPL-3.0".to_string()]),
                 unknown: Some("deny".to_string()),
@@ -500,7 +500,7 @@ mod tests {
         let args = Args::parse_from(["uv-sbom"]);
         let config = Some(ConfigFile {
             check_license: Some(true),
-            license_policy: Some(uv_sbom::config::LicensePolicyConfig {
+            license_policy: Some(crate::config::LicensePolicyConfig {
                 allow: None,
                 deny: None,
                 unknown: Some("allow".to_string()),
@@ -524,7 +524,7 @@ mod tests {
         ]);
         let config = Some(ConfigFile {
             check_license: Some(true),
-            license_policy: Some(uv_sbom::config::LicensePolicyConfig {
+            license_policy: Some(crate::config::LicensePolicyConfig {
                 allow: Some(vec!["MIT".to_string()]),
                 deny: Some(vec!["GPL-3.0".to_string()]),
                 unknown: Some("deny".to_string()),

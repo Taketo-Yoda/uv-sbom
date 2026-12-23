@@ -1,10 +1,10 @@
 use crate::application::dto::OutputFormat;
+use crate::config::ConfigError;
 use crate::i18n::Locale;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::shared::Result;
 use pep440_rs::Version;
 use std::str::FromStr;
-use uv_sbom::config::ConfigError;
 
 /// Resolve `target_python` from CLI (highest priority) or config file, then validate
 /// that the resolved value parses as a PEP 440 version. This is the single point where
@@ -179,7 +179,7 @@ pub(super) fn validate_config_lang(
 /// explicitly chose a locale. Config values are validated by
 /// `validate_config_lang` before this function is called; the safety-net
 /// fallback is kept for defence-in-depth.
-pub(crate) fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
+pub fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
     cli.or_else(|| config.and_then(Locale::from_str))
         .unwrap_or(Locale::En)
 }

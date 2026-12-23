@@ -1,7 +1,7 @@
 use crate::cli::Args;
+use crate::config::{self, ConfigFile};
 use crate::i18n::{Locale, Messages};
 use crate::shared::Result;
-use uv_sbom::config::{self, ConfigFile};
 
 /// Load a config file from an explicit path or via auto-discovery.
 ///

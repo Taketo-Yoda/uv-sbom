@@ -8,9 +8,9 @@
 
 use crate::application::use_cases::IncidentError;
 use crate::cli::incident::IncidentTargetError;
+use crate::config::ConfigError;
 use crate::i18n::Messages;
 use crate::sbom_generation::domain::incident_target::ManualSpecError;
-use uv_sbom::config::ConfigError;
 
 /// Renders a single [`ConfigError`] in `msgs`'s locale.
 pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {

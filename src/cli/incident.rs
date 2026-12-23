@@ -87,6 +87,7 @@ pub fn incident_exit_code(verdict: IncidentVerdictView) -> ExitCode {
 /// file's `format`, which exists for SBOM output.
 /// Returns `Err(())` when the caller passed `--format sarif`, which is not
 /// supported in incident mode.
+#[allow(clippy::result_unit_err)]
 pub fn resolve_incident_format(cli: Option<OutputFormat>) -> Result<OutputFormat, ()> {
     match cli {
         Some(OutputFormat::Sarif) => Err(()),
