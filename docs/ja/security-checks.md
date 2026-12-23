@@ -155,7 +155,7 @@ baseline_file: .uv-sbom-baseline.json
 
 相互排他
 
-`--baseline` は `--no-check-cve` と併用できません。ベースラインの照合には脆弱性チェックが必要です。
+`--baseline` は `--no-check-cve`（ベースラインの照合には脆弱性チェックが必要）および `--diff`（diff モードは二つの lockfile を比較し、ベースラインは適用されません）と併用できません。設定ファイルで `baseline_file` を設定した状態で `--diff` を使用した場合、警告が表示されベースラインは無視されます。
 
 CI ワークフロー
 

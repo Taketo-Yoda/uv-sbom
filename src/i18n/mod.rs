@@ -281,6 +281,7 @@ pub struct Messages {
     pub warn_workspace_root_groups_uncovered: &'static str,
     pub warn_workspace_root_groups_uncovered_hint: &'static str,
     pub warn_workspace_baseline_file_ignored: &'static str,
+    pub warn_diff_baseline_file_ignored: &'static str,
 
     // Executive summary section
     pub section_summary: &'static str,
@@ -804,6 +805,7 @@ mod tests {
             warn_workspace_root_groups_uncovered,
             warn_workspace_root_groups_uncovered_hint,
             warn_workspace_baseline_file_ignored,
+            warn_diff_baseline_file_ignored,
             section_summary,
             col_item,
             col_count,

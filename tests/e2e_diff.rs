@@ -169,4 +169,103 @@ mod diff_tests {
             .assert()
             .code(3);
     }
+
+    // --- Ignored config `baseline_file` warning (#1366) ---
+
+    const BASELINE_FILE_WARNING_EN: &str =
+        "The config key 'baseline_file' is not supported in --diff mode and is ignored";
+    const BASELINE_FILE_WARNING_JA: &str =
+        "設定項目 'baseline_file' は --diff モードではサポートされていないため、無視されます";
+
+    #[test]
+    fn test_diff_warns_when_config_baseline_file_is_ignored() {
+        let (temp, before_lock) = setup_diff_temp();
+        fs::write(
+            temp.path().join("uv-sbom.config.yml"),
+            "baseline_file: missing-baseline.json\n",
+        )
+        .unwrap();
+
+        let output = cargo_bin_cmd!("uv-sbom")
+            .args([
+                "--diff",
+                before_lock.to_str().unwrap(),
+                "--path",
+                temp.path().to_str().unwrap(),
+                "--no-check-cve",
+            ])
+            .output()
+            .unwrap();
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            stderr.matches(BASELINE_FILE_WARNING_EN).count(),
+            1,
+            "{stderr}"
+        );
+        assert!(output.status.success());
+    }
+
+    #[test]
+    fn test_diff_baseline_file_warning_ja() {
+        let (temp, before_lock) = setup_diff_temp();
+        fs::write(
+            temp.path().join("uv-sbom.config.yml"),
+            "baseline_file: missing-baseline.json\n",
+        )
+        .unwrap();
+
+        let output = cargo_bin_cmd!("uv-sbom")
+            .args([
+                "--diff",
+                before_lock.to_str().unwrap(),
+                "--path",
+                temp.path().to_str().unwrap(),
+                "--no-check-cve",
+                "--lang",
+                "ja",
+            ])
+            .output()
+            .unwrap();
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(BASELINE_FILE_WARNING_JA), "{stderr}");
+        assert!(!stderr.contains(BASELINE_FILE_WARNING_EN), "{stderr}");
+    }
+
+    #[test]
+    fn test_diff_no_baseline_file_warning_without_config_key() {
+        let (temp, before_lock) = setup_diff_temp();
+
+        let output = cargo_bin_cmd!("uv-sbom")
+            .args([
+                "--diff",
+                before_lock.to_str().unwrap(),
+                "--path",
+                temp.path().to_str().unwrap(),
+                "--no-check-cve",
+            ])
+            .output()
+            .unwrap();
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("baseline_file"), "{stderr}");
+    }
+
+    #[test]
+    fn test_diff_conflicts_with_baseline_flag() {
+        let (temp, before_lock) = setup_diff_temp();
+
+        cargo_bin_cmd!("uv-sbom")
+            .args([
+                "--diff",
+                before_lock.to_str().unwrap(),
+                "--baseline",
+                "baseline.json",
+                "--path",
+                temp.path().to_str().unwrap(),
+            ])
+            .assert()
+            .code(2);
+    }
 }

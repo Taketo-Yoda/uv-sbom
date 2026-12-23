@@ -126,7 +126,7 @@ pub struct Args {
     #[arg(long, value_name = "PACKAGE_NAME", conflicts_with = "workspace")]
     pub explain: Option<String>,
 
-    #[arg(long, value_name = "PATH", conflicts_with_all = ["no_check_cve", "workspace"])]
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["no_check_cve", "workspace", "diff"])]
     pub baseline: Option<String>,
 
     #[arg(long, requires = "baseline")]
@@ -494,6 +494,32 @@ mod tests {
                 "{flags:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_diff_conflicts_with_baseline() {
+        use clap::error::ErrorKind;
+
+        let result =
+            Args::try_parse_from(["uv-sbom", "--diff", "HEAD", "--baseline", "baseline.json"]);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn test_diff_conflicts_with_update_baseline() {
+        use clap::error::ErrorKind;
+
+        let result = Args::try_parse_from([
+            "uv-sbom",
+            "--diff",
+            "HEAD",
+            "--baseline",
+            "baseline.json",
+            "--update-baseline",
+        ]);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::ArgumentConflict);
     }
 
     #[test]
