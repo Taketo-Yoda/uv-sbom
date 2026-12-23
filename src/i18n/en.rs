@@ -116,6 +116,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     warn_check_license_no_effect: "⚠️  Warning: --check-license has no effect with JSON format.",
     warn_check_license_json_detail: "   License compliance data is not included in JSON output.",
     warn_check_license_json_hint: "   Use --format markdown to see license compliance report.",
+    warn_check_license_no_policy: "⚠️  Warning: --check-license is enabled but no license allow/deny list is configured, so no license is flagged by name. Use --license-allow / --license-deny or license_policy in the config file.",
     warn_verify_links_no_effect: "⚠️  Warning: --verify-links has no effect with JSON format.",
     warn_verify_links_json_detail: "   PyPI link verification only applies to Markdown output.",
     warn_verify_links_json_hint: "   Use --format markdown to use link verification.",

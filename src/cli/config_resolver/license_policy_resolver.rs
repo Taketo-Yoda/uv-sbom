@@ -19,8 +19,10 @@ fn resolve_unknown_license_handling(config: Option<&str>) -> UnknownLicenseHandl
 /// (`config.check_license = true`) must also pick up the CLI-supplied lists.
 ///
 /// If `check_license` is enabled and CLI allow/deny lists are non-empty, they
-/// override the config policy entirely. Otherwise, the config policy is used if
-/// present, falling back to an empty policy (default `Warn` unknown-handling).
+/// replace the config policy's `allow`/`deny` lists. The config's `unknown`
+/// handling is kept in every branch (#1279): CLI lists never reset it, since there
+/// is no CLI flag for it. Otherwise, the config policy is used if present, falling
+/// back to an empty policy. Without a config `unknown`, it defaults to `Warn`.
 pub(super) fn resolve_license_policy(
     check_license: bool,
     cli_allow: &[String],
@@ -30,27 +32,19 @@ pub(super) fn resolve_license_policy(
     if !check_license {
         return None;
     }
+    let unknown = resolve_unknown_license_handling(config.and_then(|c| c.unknown.as_deref()));
     if !cli_allow.is_empty() || !cli_deny.is_empty() {
-        // CLI provides policy — override config entirely
-        return Some(LicensePolicy::new(
-            cli_allow,
-            cli_deny,
-            UnknownLicenseHandling::default(),
-        ));
+        // CLI lists replace the config lists; the config's unknown handling is kept.
+        return Some(LicensePolicy::new(cli_allow, cli_deny, unknown));
     }
     if let Some(lp_config) = config {
         // Use config policy
-        let unknown = resolve_unknown_license_handling(lp_config.unknown.as_deref());
         let allow = lp_config.allow.clone().unwrap_or_default();
         let deny = lp_config.deny.clone().unwrap_or_default();
         return Some(LicensePolicy::new(&allow, &deny, unknown));
     }
-    // check_license enabled but no policy specified
-    Some(LicensePolicy::new(
-        &[],
-        &[],
-        UnknownLicenseHandling::default(),
-    ))
+    // check_license enabled but no policy specified (no config, so `unknown` is Warn)
+    Some(LicensePolicy::new(&[], &[], unknown))
 }
 
 #[cfg(test)]
@@ -153,9 +147,9 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_license_policy_cli_lists_override_config_entirely() {
-        // CLI lists take precedence even when a config policy is also present,
-        // and the CLI-only construction always uses default (Warn) unknown handling.
+    fn test_resolve_license_policy_cli_lists_override_config_lists_but_keep_unknown() {
+        // CLI lists take precedence over the config lists, but the config's
+        // unknown handling is preserved (#1279; previously reset to Warn).
         let cli_allow = vec!["Apache-2.0".to_string()];
         let cli_deny = vec!["GPL-3.0".to_string()];
         let config = config::LicensePolicyConfig {
@@ -169,7 +163,39 @@ mod tests {
         assert_eq!(policy.allow[0].as_str(), "Apache-2.0");
         assert_eq!(policy.deny.len(), 1);
         assert_eq!(policy.deny[0].as_str(), "GPL-3.0");
-        assert_eq!(policy.unknown, UnknownLicenseHandling::Warn);
+        assert_eq!(policy.unknown, UnknownLicenseHandling::Deny);
+    }
+
+    #[test]
+    fn test_resolve_license_policy_cli_deny_keeps_config_unknown_deny() {
+        // Regression for #1279: config sets only `unknown: deny`, CLI adds a deny list.
+        let cli_deny = vec!["GPL*".to_string()];
+        let config = config::LicensePolicyConfig {
+            allow: None,
+            deny: None,
+            unknown: Some("deny".to_string()),
+        };
+        let result = resolve_license_policy(true, &[], &cli_deny, Some(&config));
+        let policy = result.expect("policy should be Some");
+        assert!(policy.allow.is_empty());
+        assert_eq!(policy.deny.len(), 1);
+        assert_eq!(policy.deny[0].as_str(), "GPL*");
+        assert_eq!(policy.unknown, UnknownLicenseHandling::Deny);
+    }
+
+    #[test]
+    fn test_resolve_license_policy_cli_allow_keeps_config_unknown_allow() {
+        let cli_allow = vec!["MIT".to_string()];
+        let config = config::LicensePolicyConfig {
+            allow: Some(vec!["Apache-2.0".to_string()]),
+            deny: None,
+            unknown: Some("allow".to_string()),
+        };
+        let result = resolve_license_policy(true, &cli_allow, &[], Some(&config));
+        let policy = result.expect("policy should be Some");
+        assert_eq!(policy.allow.len(), 1);
+        assert_eq!(policy.allow[0].as_str(), "MIT");
+        assert_eq!(policy.unknown, UnknownLicenseHandling::Allow);
     }
 
     #[test]

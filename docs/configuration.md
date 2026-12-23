@@ -135,7 +135,8 @@ license_policy:
 - **`exclude_packages`** are **merged** from both CLI and config file, then deduplicated
 - **`ignore_cves`** are **merged** from both CLI (`--ignore-cve`) and config file, deduplicated by ID (CLI entry takes precedence for duplicates)
 - **`check_license`** is enabled if set via CLI flag OR config file (logical OR, same as `check_cve`)
-- **`--license-allow`** and **`--license-deny`** CLI options **override** config file `license_policy.allow` / `license_policy.deny` entirely (not merged)
+- **`--license-allow`** and **`--license-deny`** CLI options **override** config file `license_policy.allow` / `license_policy.deny` entirely (not merged). Config file `license_policy.unknown` still applies when CLI lists are given (default: `warn`)
+- **`--check-license`** with no allow/deny list (from the CLI or the config file) prints a warning on stderr, because no license is flagged by name. The warning is not printed when `license_policy.unknown` is `deny`, or with JSON output
 - **`check_abandoned`** is opt-in (default: false). Enable via CLI flag `--check-abandoned` or config file `check_abandoned: true`. The `abandoned_threshold_days` value follows CLI > config file > default (730) resolution order.
 - **`check_yanked`** is opt-in (default: false). Enable via CLI flag `--check-yanked` or config file `check_yanked: true`.
 - **`check_fresh_releases`** is opt-in (default: false). Enable via CLI flag `--check-fresh-releases` or config file `check_fresh_releases: true`. The `fresh_release_days` value follows CLI > config file > default (7) resolution order.

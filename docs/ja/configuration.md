@@ -139,7 +139,8 @@ license_policy:
 - `exclude_packages` は CLI と設定ファイルの両方からマージされ、重複排除される。
 - `ignore_cves` は CLI（`--ignore-cve`）と設定ファイルの両方からマージされ、ID で重複排除（重複時は CLI エントリが優先）。
 - `check_license` は CLI フラグまたは設定ファイルで設定されている場合に有効化（論理 OR、`check_cve` と同様）。
-- `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。
+- `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。CLI でリストを指定した場合も、設定ファイルの `license_policy.unknown` は引き続き適用される（デフォルト：`warn`）。
+- 許可/拒否リストが（CLI にも設定ファイルにも）ない状態で `--check-license` を指定すると、ライセンス名による検出が行われないため、標準エラー出力に警告が表示される。`license_policy.unknown` が `deny` の場合と JSON 出力の場合は警告を表示しない。
 - `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う。
 - `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化。
 - `check_fresh_releases` はオプトイン（デフォルト：false）。CLI フラグ `--check-fresh-releases` または設定ファイル `check_fresh_releases: true` で有効化。`fresh_release_days` の値は CLI > 設定ファイル > デフォルト（7）の解決順序に従う。
