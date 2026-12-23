@@ -81,16 +81,27 @@ pub fn incident_exit_code(verdict: IncidentVerdictView) -> ExitCode {
     }
 }
 
+/// Why `resolve_incident_format` rejected the requested output format.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum IncidentFormatError {
+    /// `--format sarif` is not supported in incident mode.
+    #[error("SARIF output is not supported in incident mode")]
+    SarifUnsupported,
+}
+
 /// Resolves the incident output format: the CLI value, else Markdown.
 ///
 /// Takes no config parameter on purpose: incident mode never reads the config
 /// file's `format`, which exists for SBOM output.
-/// Returns `Err(())` when the caller passed `--format sarif`, which is not
-/// supported in incident mode.
-#[allow(clippy::result_unit_err)]
-pub fn resolve_incident_format(cli: Option<OutputFormat>) -> Result<OutputFormat, ()> {
+///
+/// # Errors
+/// Returns `Err(IncidentFormatError::SarifUnsupported)` when the caller passed
+/// `--format sarif`, which is not supported in incident mode.
+pub fn resolve_incident_format(
+    cli: Option<OutputFormat>,
+) -> Result<OutputFormat, IncidentFormatError> {
     match cli {
-        Some(OutputFormat::Sarif) => Err(()),
+        Some(OutputFormat::Sarif) => Err(IncidentFormatError::SarifUnsupported),
         Some(f) => Ok(f),
         None => Ok(OutputFormat::Markdown),
     }
@@ -237,6 +248,9 @@ mod tests {
 
     #[test]
     fn test_resolve_incident_format_rejects_sarif() {
-        assert_eq!(resolve_incident_format(Some(OutputFormat::Sarif)), Err(()));
+        assert_eq!(
+            resolve_incident_format(Some(OutputFormat::Sarif)),
+            Err(IncidentFormatError::SarifUnsupported)
+        );
     }
 }

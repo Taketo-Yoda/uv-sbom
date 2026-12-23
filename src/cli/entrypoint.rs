@@ -28,7 +28,9 @@ use crate::cli::config_resolver::{load_config, merge_config, resolve_lang, Merge
 use crate::cli::error_display::{render_config_error, render_error_chain};
 use crate::cli::exclude_groups::resolve_exclude_groups;
 use crate::cli::exit_code::scan_exit_code;
-use crate::cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
+use crate::cli::incident::{
+    incident_exit_code, parse_incident_target, resolve_incident_format, IncidentFormatError,
+};
 use crate::cli::locale::detect_locale;
 use crate::cli::runner::{
     display_banner, resolve_suggest_fix, validate_project_path, warn_if_format_defaulted,
@@ -939,7 +941,7 @@ async fn run_workspace_incident(
 
     let incident_format = match resolve_incident_format(args.format) {
         Ok(f) => f,
-        Err(()) => {
+        Err(IncidentFormatError::SarifUnsupported) => {
             eprintln!("{}", msgs.error_sarif_unsupported_incident);
             process::exit(ExitCode::InvalidArguments.as_i32());
         }
@@ -1104,7 +1106,7 @@ async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerd
 
     let incident_format = match resolve_incident_format(args.format) {
         Ok(f) => f,
-        Err(()) => {
+        Err(IncidentFormatError::SarifUnsupported) => {
             eprintln!("{}", msgs.error_sarif_unsupported_incident);
             process::exit(ExitCode::InvalidArguments.as_i32());
         }
