@@ -116,6 +116,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     warn_check_license_no_effect: "⚠️  警告: JSON形式では --check-license は効果がありません。",
     warn_check_license_json_detail: "   ライセンスコンプライアンス情報はJSON出力には含まれません。",
     warn_check_license_json_hint: "   ライセンスコンプライアンスレポートを表示するには --format markdown を使用してください。",
+    warn_check_license_no_policy: "⚠️  警告: --check-license が有効ですが、ライセンスの許可/拒否リストが設定されていないため、ライセンス名による検出は行われません。--license-allow / --license-deny または設定ファイルの license_policy を使用してください。",
     warn_verify_links_no_effect: "⚠️  警告: JSON形式では --verify-links は効果がありません。",
     warn_verify_links_json_detail: "   PyPIリンク検証はMarkdown出力にのみ適用されます。",
     warn_verify_links_json_hint: "   リンク検証を使用するには --format markdown を使用してください。",

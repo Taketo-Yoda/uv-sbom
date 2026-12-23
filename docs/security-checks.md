@@ -165,7 +165,7 @@ Use the `--check-license` option to check packages against a configurable licens
 # Enable license compliance check (using config file policy)
 uv-sbom --check-license --format markdown
 
-# With inline policy (overrides config file)
+# With inline policy (overrides config file allow/deny lists; `unknown` still applies)
 uv-sbom --check-license --license-allow "MIT,Apache-2.0,BSD-*" --license-deny "GPL-3.0,AGPL-*"
 
 # Combined with vulnerability check

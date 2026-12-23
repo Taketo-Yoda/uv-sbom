@@ -513,9 +513,9 @@ mod tests {
     }
 
     #[test]
-    fn test_merge_config_check_license_cli_lists_override_config_policy_entirely() {
-        // CLI --license-allow/--license-deny provided → CLI overrides config policy entirely,
-        // even though config also has check_license=true and its own policy.
+    fn test_merge_config_check_license_cli_lists_override_config_lists_keep_unknown() {
+        // CLI --license-allow/--license-deny provided → CLI lists replace the config
+        // lists, but the config's unknown handling is kept (#1279).
         let args = Args::parse_from([
             "uv-sbom",
             "--check-license",
@@ -536,8 +536,8 @@ mod tests {
         assert_eq!(policy.allow.len(), 1);
         assert_eq!(policy.allow[0].as_str(), "Apache-2.0");
         assert!(policy.deny.is_empty());
-        // CLI-only construction always uses default (Warn) unknown handling
-        assert_eq!(policy.unknown, UnknownLicenseHandling::Warn);
+        // Config `unknown: deny` survives the CLI list override (#1279)
+        assert_eq!(policy.unknown, UnknownLicenseHandling::Deny);
     }
 
     #[test]

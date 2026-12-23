@@ -175,7 +175,7 @@ uv-sbom --baseline .uv-sbom-baseline.json --update-baseline
 # ライセンスコンプライアンスチェックを有効化（設定ファイルのポリシーを使用）
 uv-sbom --check-license --format markdown
 
-# インラインポリシーを使用（設定ファイルを上書き）
+# インラインポリシーを使用（設定ファイルの許可/拒否リストを上書き。`unknown` は引き続き適用）
 uv-sbom --check-license --license-allow "MIT,Apache-2.0,BSD-*" --license-deny "GPL-3.0,AGPL-*"
 
 # 脆弱性チェックと組み合わせ

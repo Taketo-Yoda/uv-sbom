@@ -202,3 +202,90 @@ check_license: true
         stderr
     );
 }
+
+// ============================================================
+// Empty license policy warning (#1279)
+// ============================================================
+
+const NO_POLICY_WARNING: &str = "no license allow/deny list is configured";
+
+#[test]
+fn test_check_license_without_policy_warns() {
+    let dir = create_test_project();
+    let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+        "--path",
+        dir.path().to_str().unwrap(),
+        "--check-license",
+        "--format",
+        "markdown",
+        "--no-check-cve",
+    ]);
+    assert!(
+        stderr.contains(NO_POLICY_WARNING),
+        "Should warn that no license policy is configured: {}",
+        stderr
+    );
+}
+
+#[test]
+fn test_check_license_with_cli_deny_list_no_policy_warning() {
+    let dir = create_test_project();
+    let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+        "--path",
+        dir.path().to_str().unwrap(),
+        "--check-license",
+        "--license-deny",
+        "GPL*",
+        "--format",
+        "markdown",
+        "--no-check-cve",
+    ]);
+    assert!(
+        !stderr.contains(NO_POLICY_WARNING),
+        "Should not warn when a CLI deny list is given: {}",
+        stderr
+    );
+}
+
+#[test]
+fn test_check_license_with_config_unknown_deny_no_policy_warning() {
+    // `unknown: deny` still flags packages with no license, so the check is not a no-op.
+    let dir = create_test_project();
+    let config = r#"
+license_policy:
+  unknown: deny
+"#;
+    fs::write(dir.path().join("uv-sbom.config.yml"), config).unwrap();
+    let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+        "--path",
+        dir.path().to_str().unwrap(),
+        "--check-license",
+        "--format",
+        "markdown",
+        "--no-check-cve",
+    ]);
+    assert!(
+        !stderr.contains(NO_POLICY_WARNING),
+        "Should not warn when config sets unknown: deny: {}",
+        stderr
+    );
+}
+
+#[test]
+fn test_check_license_json_format_no_policy_warning() {
+    // JSON output already gets the "has no effect" warning; no second warning.
+    let dir = create_test_project();
+    let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+        "--path",
+        dir.path().to_str().unwrap(),
+        "--check-license",
+        "--format",
+        "json",
+        "--no-check-cve",
+    ]);
+    assert!(
+        !stderr.contains(NO_POLICY_WARNING),
+        "Should not add the no-policy warning for JSON output: {}",
+        stderr
+    );
+}
