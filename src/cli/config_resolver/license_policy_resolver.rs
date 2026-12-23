@@ -1,5 +1,5 @@
+use crate::config;
 use crate::sbom_generation::domain::license_policy::{LicensePolicy, UnknownLicenseHandling};
-use uv_sbom::config;
 
 /// Resolve the `unknown` license handling from its config string representation.
 /// Unrecognized or unspecified values default to `Warn`. Config-file values are

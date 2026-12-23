@@ -1,60 +1,53 @@
-mod adapters;
-mod application;
-mod cli;
-mod i18n;
-mod ports;
-mod sbom_generation;
-mod shared;
+use std::path::{Path, PathBuf};
+use std::process;
 
-use adapters::outbound::console::StderrProgressReporter;
-use adapters::outbound::factories::{FormatterFactory, PresenterFactory, PresenterType};
-use adapters::outbound::filesystem::{
+use uv_sbom::adapters::outbound::console::StderrProgressReporter;
+use uv_sbom::adapters::outbound::factories::{FormatterFactory, PresenterFactory, PresenterType};
+use uv_sbom::adapters::outbound::filesystem::{
     determine_diff_source, BaselineFileRepository, FileSystemReader, GitLockfileReader,
 };
-use adapters::outbound::formatters::{
+use uv_sbom::adapters::outbound::formatters::{
     DiffJsonFormatter, DiffMarkdownFormatter, IncidentJsonFormatter, IncidentMarkdownFormatter,
 };
-use adapters::outbound::network::{
+use uv_sbom::adapters::outbound::network::{
     CachingPyPiLicenseRepository, EpssKevClient, OsvClient, PyPiCompatibilityClient,
     PyPiLicenseRepository, PyPiMaintenanceRepository, PyPiReleaseClient,
 };
-use adapters::outbound::uv::{UvLockAdapter, UvWorkspaceReader};
-use application::dto::CheckResults;
-use application::dto::{
+use uv_sbom::adapters::outbound::uv::{UvLockAdapter, UvWorkspaceReader};
+use uv_sbom::application::dto::CheckResults;
+use uv_sbom::application::dto::{
     DiffRequest, IncidentRequest, OutputFormat, SbomRequest, SbomResponse, WorkspaceIncidentRequest,
 };
-use application::read_models::incident_report::IncidentVerdictView;
-use application::read_models::SbomReadModelBuilder;
-use application::use_cases::{
+use uv_sbom::application::read_models::incident_report::IncidentVerdictView;
+use uv_sbom::application::read_models::SbomReadModelBuilder;
+use uv_sbom::application::use_cases::{
     GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
     RespondToIncidentUseCase,
 };
-use cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
-use cli::error_display::{render_config_error, render_error_chain};
-use cli::exclude_groups::resolve_exclude_groups;
-use cli::exit_code::scan_exit_code;
-use cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
-use cli::locale::detect_locale;
-use cli::runner::{
+use uv_sbom::cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
+use uv_sbom::cli::error_display::{render_config_error, render_error_chain};
+use uv_sbom::cli::exclude_groups::resolve_exclude_groups;
+use uv_sbom::cli::exit_code::scan_exit_code;
+use uv_sbom::cli::incident::{incident_exit_code, parse_incident_target, resolve_incident_format};
+use uv_sbom::cli::locale::detect_locale;
+use uv_sbom::cli::runner::{
     display_banner, resolve_suggest_fix, validate_project_path, warn_if_format_defaulted,
 };
-use cli::sarif_location::resolve_lockfile_uri;
-use cli::workspace_summary::{
+use uv_sbom::cli::sarif_location::resolve_lockfile_uri;
+use uv_sbom::cli::workspace_summary::{
     render_uncovered_root_groups_warning, render_workspace_aggregate, EnabledChecks, MemberFindings,
 };
-use cli::{try_parse_args_from, Args, DEFAULT_DEPENDENCY_TREE_DEPTH};
-use i18n::{Locale, Messages};
-use ports::outbound::{
+use uv_sbom::cli::{try_parse_args_from, Args, DEFAULT_DEPENDENCY_TREE_DEPTH};
+use uv_sbom::config;
+use uv_sbom::i18n::{Locale, Messages};
+use uv_sbom::ports::outbound::{
     BaselineRepository, DiffSource, GroupRoots, LockfileParseResult, LockfileReader,
     PackageSourceMap, ProjectConfigReader, WorkspaceMember, WorkspaceReader,
 };
-use sbom_generation::domain::incident_target::IncidentTarget;
-use sbom_generation::domain::CveIgnoreRule;
-use shared::error::ExitCode;
-use shared::Result;
-use std::path::{Path, PathBuf};
-use std::process;
-use uv_sbom::config;
+use uv_sbom::sbom_generation::domain::incident_target::IncidentTarget;
+use uv_sbom::sbom_generation::domain::CveIgnoreRule;
+use uv_sbom::shared::error::ExitCode;
+use uv_sbom::shared::Result;
 
 /// A LockfileReader adapter that redirects every read to the workspace-root
 /// uv.lock, for workspace mode.
@@ -296,7 +289,7 @@ struct SbomRequestContext {
     explain_package: Option<String>,
     show_dependency_tree: bool,
     dependency_tree_depth: Option<u32>,
-    baseline: Option<sbom_generation::domain::baseline::VulnerabilityBaseline>,
+    baseline: Option<uv_sbom::sbom_generation::domain::baseline::VulnerabilityBaseline>,
     locale: Locale,
 }
 
@@ -705,7 +698,7 @@ async fn run(args: Args) -> Result<ExitCode> {
         if let (Some(ref baseline_path), Some(ref vuln_result)) =
             (&merged.baseline_file, &response.vulnerability_check_result)
         {
-            use sbom_generation::domain::baseline::VulnerabilityBaseline;
+            use uv_sbom::sbom_generation::domain::baseline::VulnerabilityBaseline;
             let mut all_vulns = vuln_result.above_threshold.clone();
             all_vulns.extend(vuln_result.below_threshold.clone());
             let new_baseline = VulnerabilityBaseline::from_report(&all_vulns);
@@ -821,8 +814,11 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     let mut any_has_issues = false;
 
     for member in &members {
-        if shared::security::validate_path_containment(&workspace_root, &member.absolute_path)
-            .is_err()
+        if uv_sbom::shared::security::validate_path_containment(
+            &workspace_root,
+            &member.absolute_path,
+        )
+        .is_err()
         {
             continue;
         }
