@@ -1,4 +1,5 @@
 pub mod config_resolver;
+pub mod entrypoint;
 pub mod error_display;
 pub mod exclude_groups;
 pub mod exit_code;
