@@ -1,6 +1,7 @@
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::OutputPresenter;
 use crate::shared::error::SbomError;
+use crate::shared::security::validate_parent_not_symlinked;
 use crate::shared::Result;
 use std::fs;
 use std::io::{self, Write};
@@ -52,21 +53,7 @@ impl FileSystemWriter {
             }
         }
 
-        // Validate parent directory chain for symlinks
-        if let Some(parent) = self.output_path.parent() {
-            if parent.exists() {
-                match parent.canonicalize() {
-                    Ok(_canonical) => {}
-                    Err(e) => {
-                        return Err(SbomError::FileWriteError {
-                            path: self.output_path.clone(),
-                            details: format!("Failed to validate parent directory: {}", e),
-                        }
-                        .into());
-                    }
-                }
-            }
-        }
+        validate_parent_not_symlinked(&self.output_path)?;
 
         Ok(())
     }
@@ -180,6 +167,24 @@ mod tests {
         std::os::unix::fs::symlink("/nonexistent/target", &link_path).unwrap();
 
         let writer = FileSystemWriter::new(link_path, Locale::En);
+        let result = writer.present("test content");
+
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_file_writer_symlinked_parent_rejected() {
+        let temp_dir = TempDir::new().unwrap();
+        let real_dir = temp_dir.path().join("real_dir");
+        std::fs::create_dir(&real_dir).unwrap();
+        let link_dir = temp_dir.path().join("link_dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+
+        let output_path = link_dir.join("output.json");
+        let writer = FileSystemWriter::new(output_path, Locale::En);
         let result = writer.present("test content");
 
         assert!(result.is_err());

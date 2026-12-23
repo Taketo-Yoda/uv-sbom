@@ -2,7 +2,7 @@ use crate::shared::error::SbomError;
 use crate::shared::Result;
 use std::fs::{self, File, Metadata};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Maximum file size for security (100 MB)
 /// This prevents DoS attacks via excessively large files
@@ -388,6 +388,39 @@ pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Validates that no component in `path`'s parent directory chain is a symlink.
+///
+/// Walks each component of the parent path and checks `symlink_metadata` for
+/// symlinks. If any component is a symlink, the write is rejected with
+/// `SbomError::SecurityError`.
+///
+/// When the parent does not exist, returns `Ok(())` silently — callers are
+/// expected to validate parent existence separately (e.g. `validate_parent_directory`).
+pub fn validate_parent_not_symlinked(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        if parent.exists() {
+            let mut accumulated = PathBuf::new();
+            for component in parent.components() {
+                accumulated.push(component);
+                if let Ok(meta) = fs::symlink_metadata(&accumulated) {
+                    if meta.is_symlink() {
+                        return Err(SbomError::SecurityError {
+                            path: path.to_path_buf(),
+                            reason: format!(
+                                "Parent path component is a symbolic link: {}",
+                                accumulated.display()
+                            ),
+                            hint: "For security reasons, output paths through symlinked directories are not allowed. Use a direct path instead.".to_string(),
+                        }
+                        .into());
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Strips userinfo (credentials) from a URL string.
 ///
 /// Turns `https://user:pass@host/path` into `https://host/path`.
@@ -709,5 +742,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_validate_parent_not_symlinked_accepts_normal_path() {
+        let dir = TempDir::new().unwrap();
+        let file_path = dir.path().join("output.json");
+        assert!(validate_parent_not_symlinked(&file_path).is_ok());
+    }
+
+    #[test]
+    fn test_validate_parent_not_symlinked_nonexistent_parent_ok() {
+        let path = PathBuf::from("/nonexistent/directory/output.json");
+        assert!(validate_parent_not_symlinked(&path).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_rejects_symlinked_parent() {
+        let dir = TempDir::new().unwrap();
+        let real_dir = dir.path().join("real_dir");
+        fs::create_dir(&real_dir).unwrap();
+        let link_dir = dir.path().join("link_dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+
+        let file_path = link_dir.join("output.json");
+        let result = validate_parent_not_symlinked(&file_path);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_rejects_nested_symlink() {
+        let dir = TempDir::new().unwrap();
+        let real_dir = dir.path().join("real_dir");
+        fs::create_dir(&real_dir).unwrap();
+        let link_dir = dir.path().join("link_dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+
+        let nested_dir = link_dir.join("sub");
+        fs::create_dir(&nested_dir).unwrap();
+
+        let file_path = nested_dir.join("output.json");
+        let result = validate_parent_not_symlinked(&file_path);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
     }
 }
