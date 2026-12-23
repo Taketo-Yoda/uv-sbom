@@ -247,6 +247,9 @@ fn print_startup_warnings(
 }
 
 /// Prints an error and its full `source()` chain to stderr, localized via `msgs`.
+///
+/// Extracted from `render_error_chain` (which produces the string) so callers
+/// decide between `eprint!` (here) and other output paths.
 fn print_error_chain(e: &anyhow::Error, msgs: &Messages) {
     eprint!("{}", render_error_chain(e, msgs));
 }
@@ -441,9 +444,14 @@ fn warn_if_unevaluated(unevaluated_count: usize, msgs: &Messages) {
 /// Parses arguments, dispatches to the appropriate mode (workspace, diff,
 /// incident, or normal), and returns the process exit code.
 pub async fn run_cli() -> ExitCode {
+    // Parse first: clap handles --help, --version, and argument errors itself,
+    // printing directly to stdout/stderr; `try_parse_args_from` translates
+    // `clap::Error` into our `ExitCode`.
     let args = match try_parse_args_from(detect_locale(), std::env::args_os()) {
         Ok(args) => args,
         Err(e) => {
+            // Clap prints help/version to stdout (use_stderr() == false → success)
+            // and argument errors to stderr (use_stderr() == true → error exit).
             let _ = e.print();
             return if e.use_stderr() {
                 ExitCode::InvalidArguments
@@ -453,9 +461,15 @@ pub async fn run_cli() -> ExitCode {
         }
     };
 
+    // Early locale: before the config file is loaded, use the CLI value or the
+    // default (en). The resolved locale (CLI > config > default) is computed
+    // inside each run_* function after the config file is loaded.
     let early_locale = args.lang.unwrap_or(Locale::En);
     let msgs = Messages::for_locale(early_locale);
 
+    // Classify and validate --incident here rather than in a clap value parser,
+    // so a malformed value is reported in the --lang locale (#963). Runs before
+    // any file or network access; a rejected value is an argument error.
     let incident_target = match args.incident.as_deref().map(parse_incident_target) {
         None => None,
         Some(Ok(target)) => Some(target),
@@ -465,6 +479,7 @@ pub async fn run_cli() -> ExitCode {
         }
     };
 
+    // Handle --workspace mode before normal flow
     if args.workspace {
         let workspace_root = PathBuf::from(args.path.as_deref().unwrap_or("."));
         if let Some(target) = incident_target {
@@ -485,6 +500,7 @@ pub async fn run_cli() -> ExitCode {
         }
     }
 
+    // Handle --init before normal flow
     if args.init {
         let dir = args.path.as_deref().unwrap_or(".");
         let dir_path = std::path::Path::new(dir);
@@ -508,6 +524,7 @@ pub async fn run_cli() -> ExitCode {
         }
     }
 
+    // Handle --diff before normal flow
     if let Some(ref diff_arg) = args.diff {
         let source = determine_diff_source(diff_arg);
         match run_diff(args, source).await {
@@ -519,6 +536,7 @@ pub async fn run_cli() -> ExitCode {
         }
     }
 
+    // Handle --incident before normal flow
     if let Some(target) = incident_target {
         match run_incident(args, target).await {
             Ok(verdict) => return incident_exit_code(verdict),
@@ -529,6 +547,7 @@ pub async fn run_cli() -> ExitCode {
         }
     }
 
+    // Run the main application logic
     match run(args).await {
         Ok(exit_code) => exit_code,
         Err(e) => {
@@ -539,21 +558,29 @@ pub async fn run_cli() -> ExitCode {
 }
 
 /// Runs the main application logic.
+///
+/// Returns the exit code decided by the findings (see `scan_exit_code`), or
+/// `Err` for application errors.
 async fn run(args: Args) -> Result<ExitCode> {
+    // Display startup banner
     display_banner();
 
     let early_locale = args.lang.unwrap_or(Locale::En);
 
+    // Validate project directory
     let project_dir = args.path.as_deref().unwrap_or(".");
     let project_path = PathBuf::from(project_dir);
 
     validate_project_path(&project_path)?;
 
+    // Load config file (explicit path or auto-discovery)
     let config = load_config(&args, &project_path, early_locale)?;
 
+    // Resolved locale: CLI > config file > default (en)
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
 
+    // Merge CLI and config values
     let merged = merge_config(&args, &config)?;
 
     warn_if_format_defaulted(
@@ -562,12 +589,18 @@ async fn run(args: Args) -> Result<ExitCode> {
         msgs,
     );
 
+    // Print startup warnings using the resolved format and check_license, so a
+    // `format: markdown` (#822) or `check_license: true` (#828) set only via config
+    // file (no corresponding CLI flag) is still correctly reflected.
     print_startup_warnings(merged.check_license, args.verify_links, merged.format, msgs);
 
+    // Create use case with injected dependencies
     let use_case = build_use_case(FileSystemReader::new(), locale, &merged)?;
 
+    // Pre-flight check for --suggest-fix
     let suggest_fix = resolve_suggest_fix(merged.suggest_fix, &project_path, msgs);
 
+    // Resolve exclude_groups: --production-only expands to all group names in the lockfile.
     let exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
         args.production_only,
@@ -576,6 +609,7 @@ async fn run(args: Args) -> Result<ExitCode> {
         None,
     )?;
 
+    // Load vulnerability baseline if --baseline is set
     let baseline_repo = BaselineFileRepository;
     let baseline = if let Some(ref baseline_path) = merged.baseline_file {
         match baseline_repo.load(Path::new(baseline_path))? {
@@ -600,6 +634,7 @@ async fn run(args: Args) -> Result<ExitCode> {
 
     let update_baseline = args.update_baseline;
 
+    // Create request using shared builder helper
     let request = build_sbom_request(
         &merged,
         SbomRequestContext {
@@ -616,10 +651,13 @@ async fn run(args: Args) -> Result<ExitCode> {
         },
     )?;
 
+    // Re-bind locale from the validated request to ensure consistency
     let locale = request.locale;
 
+    // Execute use case
     let response = use_case.execute(request).await?;
 
+    // Update baseline file if --update-baseline is set
     if update_baseline {
         if let (Some(ref baseline_path), Some(ref vuln_result)) =
             (&merged.baseline_file, &response.vulnerability_check_result)
@@ -637,15 +675,18 @@ async fn run(args: Args) -> Result<ExitCode> {
         }
     }
 
+    // Skip output generation for dry-run mode
     if args.dry_run {
         return Ok(ExitCode::Success);
     }
 
+    // Display progress message
     eprintln!(
         "{}",
         FormatterFactory::progress_message(merged.format, locale)
     );
 
+    // Determine project component for CycloneDX metadata before response is moved
     let project_component_info = resolve_project_component(&response, &project_path);
 
     let presenter_type = presenter_type_for(args.output);
@@ -671,6 +712,17 @@ async fn run(args: Args) -> Result<ExitCode> {
 }
 
 /// Runs workspace mode: generates one SBOM per workspace member.
+///
+/// Reads `[manifest].members` from `workspace_root/uv.lock`, then for each
+/// member runs `GenerateSbomUseCase` scoped to that member and writes the
+/// output to `{member_path}/sbom.{ext}`. Prints a summary table when done,
+/// then a warning naming the virtual root's dependency groups that no member
+/// SBOM covers, if any (#1009).
+///
+/// Returns the exit code only after every member SBOM, the summary table, the
+/// aggregate summary and the root-groups warning are written: 1 if any member
+/// has a confirmed issue that would exit 1 in single-project mode (#1277),
+/// otherwise 3 if any vulnerability could not be evaluated (#1278), otherwise 0.
 async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> {
     display_banner();
 
@@ -702,6 +754,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         eprintln!("{}\n", msgs.warn_workspace_baseline_file_ignored);
     }
 
+    // --production-only expands to the union of every member's group names.
     let workspace_exclude_groups = resolve_exclude_groups(
         &FileSystemReader::new(),
         args.production_only,
@@ -709,6 +762,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         &workspace_root,
         Some(&members),
     )?;
+    // Read before any member output is written, so a failure leaves no partial run.
     let root_groups =
         FileSystemReader::new().read_and_parse_virtual_root_group_roots(&workspace_root)?;
 
@@ -746,11 +800,20 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
                 project_path: member.absolute_path.clone(),
                 exclude_groups: workspace_exclude_groups.clone(),
                 workspace_member: Some(member.name.clone()),
+                // --suggest-fix is conflicts_with = "workspace" (clap rejects
+                // it), and the config `suggest_fix` key is CLI-only (ignored
+                // with a warning by config_resolver), so this is always false here.
                 suggest_fix: false,
+                // --dry-run is conflicts_with = "workspace"; clap rejects the
+                // combination at parse time.
                 dry_run: false,
+                // --explain is conflicts_with = "workspace"; clap rejects the
+                // combination at parse time, so this is provably always None here.
                 explain_package: None,
                 show_dependency_tree: args.show_dependency_tree,
                 dependency_tree_depth: args.dependency_tree_depth,
+                // --baseline is conflicts_with = "workspace" (clap rejects it);
+                // the config `baseline_file` key is ignored with the warning above.
                 baseline: None,
                 locale,
             },
@@ -763,6 +826,8 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         let output_path = member.absolute_path.join(format!("sbom.{}", format_ext));
         let presenter_type = PresenterType::File(output_path.clone());
 
+        // verify_links (the `false`): --verify-links is conflicts_with =
+        // "workspace"; clap rejects the combination at parse time.
         let member_exit_code = render_and_present(
             response,
             None,
@@ -773,11 +838,14 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
             "uv.lock",
         )
         .await?;
+        // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
+        // already summed through `unevaluated_cve_count` below.
         any_has_issues |= member_exit_code == ExitCode::VulnerabilitiesDetected;
 
         summary.push((member.name.clone(), output_path));
     }
 
+    // Print summary table
     eprintln!("\n{}", msgs.workspace_summary_header);
     eprintln!("{}", "─".repeat(60));
     eprintln!(
@@ -799,6 +867,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         }
     }
 
+    // No member SBOM follows the virtual root's own groups (#1009).
     if let Some(warning) =
         render_uncovered_root_groups_warning(&root_groups, &workspace_exclude_groups, msgs)
     {
@@ -816,6 +885,10 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
 /// Validates the workspace root, reads `[manifest].members` from its uv.lock,
 /// and prints how many members were found.
+///
+/// # Errors
+/// Returns an error when the path is invalid, the lockfile cannot be read,
+/// or the workspace has no members.
 fn load_workspace_members(workspace_root: &Path, msgs: &Messages) -> Result<Vec<WorkspaceMember>> {
     validate_project_path(workspace_root)?;
 
@@ -834,7 +907,19 @@ fn load_workspace_members(workspace_root: &Path, msgs: &Messages) -> Result<Vec<
     Ok(members)
 }
 
-/// Runs --incident together with --workspace (#969).
+/// Runs --incident together with --workspace (#969): evaluates one advisory
+/// (or manual range spec, #963) against every workspace member and prints one combined report to stdout.
+///
+/// Returns the workspace's overall verdict (the most actionable member
+/// verdict), which `run_cli` maps to the exit code. No per-member `sbom.*` file
+/// is written. `--output` cannot reach here: `--workspace` conflicts with it.
+/// Config handling is the same as `run_incident`, rooted at the workspace.
+/// Prints the uncovered virtual-root `[dependency-groups]` warning (#1009) on
+/// stderr before the report, only when the run succeeds (#1010).
+///
+/// # Errors
+/// The same as `run_incident`, plus an error when the workspace has no
+/// members or a member is missing from the lockfile.
 async fn run_workspace_incident(
     args: Args,
     workspace_root: PathBuf,
@@ -867,8 +952,10 @@ async fn run_workspace_incident(
         &workspace_root,
         Some(&members),
     )?;
+    // Read before any network request, so a failure leaves no partial run (#1009).
     let root_groups =
         FileSystemReader::new().read_and_parse_virtual_root_group_roots(&workspace_root)?;
+    // Rendered now because `exclude_groups` moves into the request below.
     let root_groups_warning =
         render_uncovered_root_groups_warning(&root_groups, &exclude_groups, msgs);
 
@@ -896,6 +983,8 @@ async fn run_workspace_incident(
         OutputFormat::Sarif => unreachable!("SARIF rejected above"),
     };
 
+    // No member scope follows the virtual root's own groups (#1009); stderr
+    // only, so a piped report stays clean (#1010).
     if let Some(warning) = root_groups_warning {
         eprintln!("\n{}", warning);
     }
@@ -907,6 +996,9 @@ async fn run_workspace_incident(
 }
 
 /// Runs --diff mode: compares the current uv.lock against a base source.
+///
+/// Returns the exit code decided by the newly introduced vulnerabilities (see
+/// `scan_exit_code`); without CVE checking it is always success.
 async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     display_banner();
 
@@ -981,7 +1073,21 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     ))
 }
 
-/// Runs --incident mode: evaluates one advisory against the project.
+/// Runs --incident mode: evaluates one advisory against the project, or a
+/// manual range spec without querying OSV (#963).
+///
+/// Returns the report's overall verdict, which `run_cli` maps to the exit code.
+///
+/// The config file is still loaded and merged, so an invalid config fails
+/// here as in every mode, and its `exclude_packages` / `exclude_groups` scope
+/// the report. Its `format` and check-related keys are never read: the format
+/// is the CLI value or Markdown.
+///
+/// # Errors
+/// Returns `IncidentError::AdvisoryNotFound` (localized by `render_error_chain`)
+/// when the advisory ID is unknown to OSV, and an error when the project path
+/// or config file is invalid, the lockfile cannot be read, a network request
+/// fails, or the report cannot be written.
 async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerdictView> {
     display_banner();
 
