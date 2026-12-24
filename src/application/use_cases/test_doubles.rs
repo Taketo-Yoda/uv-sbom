@@ -216,15 +216,28 @@ impl PythonCompatibilityRepository for MockPythonCompatibilityRepository {
 /// Configurable in-memory mock implementing `VulnerabilityRepository`.
 ///
 /// Use `MockVulnerabilityRepository::new()` for the empty variant returning `Ok(vec![])`.
-/// Use `MockVulnerabilityRepository { vulnerabilities: ... }` for tests that need pre-loaded data.
+/// Use `MockVulnerabilityRepository { vulnerabilities: ..., ..Default::default() }` for tests
+/// that need pre-loaded data.
+///
+/// Records the name of every package it is asked about in `queried` (shared
+/// across clones via `Arc`), so tests can assert which packages would have been
+/// sent to OSV.
 #[derive(Clone, Default)]
 pub(crate) struct MockVulnerabilityRepository {
     pub vulnerabilities: Vec<PackageVulnerabilities>,
+    pub queried: Arc<Mutex<Vec<String>>>,
 }
 
 impl MockVulnerabilityRepository {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn record(&self, packages: &[Package]) {
+        self.queried
+            .lock()
+            .unwrap()
+            .extend(packages.iter().map(|p| p.name().to_string()));
     }
 }
 
@@ -232,16 +245,18 @@ impl MockVulnerabilityRepository {
 impl VulnerabilityRepository for MockVulnerabilityRepository {
     async fn fetch_vulnerabilities(
         &self,
-        _packages: Vec<Package>,
+        packages: Vec<Package>,
     ) -> Result<Vec<PackageVulnerabilities>> {
+        self.record(&packages);
         Ok(self.vulnerabilities.clone())
     }
 
     async fn fetch_vulnerabilities_with_progress(
         &self,
-        _packages: Vec<Package>,
+        packages: Vec<Package>,
         _progress_callback: ProgressCallback<'static>,
     ) -> Result<Vec<PackageVulnerabilities>> {
+        self.record(&packages);
         Ok(self.vulnerabilities.clone())
     }
 }

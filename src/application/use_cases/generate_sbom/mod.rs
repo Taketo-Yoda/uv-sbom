@@ -420,6 +420,14 @@ mod tests {
                 self
             }
 
+            pub(crate) fn with_vuln_repo_instance(
+                mut self,
+                repo: MockVulnerabilityRepository,
+            ) -> Self {
+                self.vuln = Some(repo);
+                self
+            }
+
             pub(crate) fn with_maintenance_repo(mut self, repo: MockMaintenanceRepository) -> Self {
                 self.maint = Some(repo);
                 self
