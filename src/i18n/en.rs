@@ -130,6 +130,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     warn_ignored_cve_no_reason: "⚠ Ignored {} for package {} (no reason provided)",
     warn_dependency_chain_truncated: "⚠️  Warning: Maximum recursion depth ({}) reached for package '{}'. Dependency chain may be truncated.",
     warn_exclude_pattern_unmatched: "⚠️  Warning: Exclude pattern '{}' did not match any dependencies.",
+    warn_suggest_fix_config_ignored: "warning: suggest_fix: true in config file is ignored; pass --suggest-fix on the CLI to enable",
     warn_suggest_fix_requires_uv: "⚠ --suggest-fix requires `uv` CLI. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh",
     warn_suggest_fix_requires_pyproject: "⚠ --suggest-fix requires pyproject.toml in the project directory.",
     progress_baseline_loaded: "📋 Loaded vulnerability baseline from {}",
