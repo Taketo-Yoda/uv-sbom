@@ -1,7 +1,7 @@
 use super::progress_bar::ProgressBarHandle;
 use crate::application::read_models::{YankedPackageView, YankedPackagesReport};
 use crate::ports::outbound::yanked_status_repository::{YankedStatus, YankedStatusRepository};
-use crate::ports::outbound::{PackageSourceKind, PackageSourceMap};
+use crate::ports::outbound::{is_pypi_sourced, PackageSourceMap};
 use crate::sbom_generation::domain::Package;
 use crate::shared::Result;
 use futures::stream::{self, StreamExt};
@@ -44,11 +44,7 @@ impl<YR: YankedStatusRepository> CheckYankedPackagesUseCase<YR> {
     ) -> Result<YankedPackagesReport> {
         let pypi_packages: Vec<Package> = packages
             .into_iter()
-            .filter(|p| {
-                source_map
-                    .get(p.name())
-                    .is_none_or(|kind| matches!(kind, PackageSourceKind::PyPi))
-            })
+            .filter(|p| is_pypi_sourced(source_map, p.name()))
             .collect();
 
         let fetched = self.fetch_all(pypi_packages).await;
@@ -110,6 +106,7 @@ impl<YR: YankedStatusRepository> CheckYankedPackagesUseCase<YR> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::outbound::PackageSourceKind;
     use async_trait::async_trait;
     use std::collections::HashMap;
     use std::sync::Arc;

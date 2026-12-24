@@ -7,8 +7,8 @@ use crate::application::read_models::incident_report::{IncidentFinding, Incident
 use crate::application::read_models::VersionJumpView;
 use crate::i18n::Messages;
 use crate::ports::outbound::{
-    AdvisoryRepository, LockfileReader, PackageSourceKind, PackageSourceMap, ProjectConfigReader,
-    ReleaseRepository,
+    is_pypi_sourced, AdvisoryRepository, LockfileReader, PackageSourceKind, PackageSourceMap,
+    ProjectConfigReader, ReleaseRepository,
 };
 use crate::sbom_generation::domain::advisory::{Advisory, IncidentVerdict, ReleaseStatus};
 use crate::sbom_generation::domain::services::advisory_range_matcher::AdvisoryRangeMatcher;
@@ -324,11 +324,6 @@ fn candidates<'a>(
                 Some(PackageSourceKind::WorkspaceMember | PackageSourceKind::LocalPath(_))
             )
     })
-}
-
-/// A package with no source entry is treated as coming from PyPI.
-fn is_pypi_sourced(sources: &PackageSourceMap, name: &str) -> bool {
-    matches!(sources.get(name), None | Some(PackageSourceKind::PyPi))
 }
 
 /// Direct/transitive classification and every path from a direct dependency

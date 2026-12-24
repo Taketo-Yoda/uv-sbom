@@ -34,7 +34,8 @@ pub use diff_lockfile_reader::{DiffLockfileReader, DiffSource};
 pub use exploitability_repository::ExploitabilityRepository;
 pub use license_repository::{LicenseRepository, PyPiMetadata};
 pub use lockfile_reader::{
-    GroupRoots, LockfileParseResult, LockfileReader, PackageSourceKind, PackageSourceMap,
+    is_pypi_sourced, GroupRoots, LockfileParseResult, LockfileReader, PackageSourceKind,
+    PackageSourceMap,
 };
 // Note: Will be used in subsequent subtasks (abandoned package detection)
 #[allow(unused_imports)]
