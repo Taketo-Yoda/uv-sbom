@@ -130,6 +130,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     warn_ignored_cve_no_reason: "⚠ {} をパッケージ {} で無視しました (理由の指定なし)",
     warn_dependency_chain_truncated: "⚠️  警告: 最大再帰深度 ({}) に達しました（パッケージ: '{}'）。依存関係チェーンが切り詰められる可能性があります。",
     warn_exclude_pattern_unmatched: "⚠️  警告: 除外パターン '{}' はどの依存関係にも一致しませんでした。",
+    warn_suggest_fix_config_ignored: "警告: 設定ファイルの suggest_fix: true は無視されます。有効にするには CLI で --suggest-fix を指定してください",
     warn_suggest_fix_requires_uv: "⚠ --suggest-fix には `uv` CLI が必要です。インストール: curl -LsSf https://astral.sh/uv/install.sh | sh",
     warn_suggest_fix_requires_pyproject: "⚠ --suggest-fix にはプロジェクトディレクトリに pyproject.toml が必要です。",
     progress_baseline_loaded: "📋 脆弱性ベースラインを読み込みました: {}",
