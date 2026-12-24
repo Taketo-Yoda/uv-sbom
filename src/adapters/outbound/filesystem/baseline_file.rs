@@ -255,11 +255,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn test_save_symlinked_parent_rejected() {
-        let dir = TempDir::new().unwrap();
-        let real_dir = dir.path().join("real_dir");
-        std::fs::create_dir(&real_dir).unwrap();
-        let link_dir = dir.path().join("link_dir");
-        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+        let base_dir = TempDir::new().unwrap();
+        let escape_target = TempDir::new().unwrap();
+        let link_dir = base_dir.path().join("escape_link");
+        std::os::unix::fs::symlink(escape_target.path(), &link_dir).unwrap();
 
         let file_path = link_dir.join("baseline.json");
         let repo = BaselineFileRepository::new();

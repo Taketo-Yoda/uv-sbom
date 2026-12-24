@@ -388,11 +388,16 @@ pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Validates that no component in `path`'s parent directory chain is a symlink.
+/// Validates that no component in `path`'s parent directory chain is a symlink
+/// that escapes its containing directory.
 ///
 /// Walks each component of the parent path and checks `symlink_metadata` for
-/// symlinks. If any component is a symlink, the write is rejected with
-/// `SbomError::SecurityError`.
+/// symlinks. When a symlink is found, its canonical resolution is compared
+/// against the canonical resolution of its parent directory. If the symlink
+/// resolves to a location outside its parent (e.g. `evil_link -> /etc`), the
+/// write is rejected with `SbomError::SecurityError`. System-managed symlinks
+/// that stay within the same directory tree (e.g. macOS `/var -> /private/var`)
+/// are allowed.
 ///
 /// When the parent does not exist, returns `Ok(())` silently — callers are
 /// expected to validate parent existence separately (e.g. `validate_parent_directory`).
@@ -401,18 +406,42 @@ pub fn validate_parent_not_symlinked(path: &Path) -> Result<()> {
         if parent.exists() {
             let mut accumulated = PathBuf::new();
             for component in parent.components() {
+                let parent_of_component = accumulated.clone();
                 accumulated.push(component);
                 if let Ok(meta) = fs::symlink_metadata(&accumulated) {
                     if meta.is_symlink() {
-                        return Err(SbomError::SecurityError {
-                            path: path.to_path_buf(),
-                            reason: format!(
-                                "Parent path component is a symbolic link: {}",
-                                accumulated.display()
-                            ),
-                            hint: "For security reasons, output paths through symlinked directories are not allowed. Use a direct path instead.".to_string(),
+                        let canonical_base = if parent_of_component.as_os_str().is_empty() {
+                            std::env::current_dir()
+                                .unwrap_or_else(|_| PathBuf::from(std::path::MAIN_SEPARATOR_STR))
+                        } else {
+                            parent_of_component.canonicalize().map_err(|e| {
+                                SbomError::SecurityError {
+                                    path: path.to_path_buf(),
+                                    reason: format!("Failed to resolve parent directory: {}", e),
+                                    hint: "Ensure the parent directory exists and is accessible."
+                                        .to_string(),
+                                }
+                            })?
+                        };
+                        let canonical_target =
+                            accumulated
+                                .canonicalize()
+                                .map_err(|e| SbomError::SecurityError {
+                                    path: path.to_path_buf(),
+                                    reason: format!("Failed to resolve symbolic link: {}", e),
+                                    hint: "Ensure the symbolic link target exists.".to_string(),
+                                })?;
+                        if !canonical_target.starts_with(&canonical_base) {
+                            return Err(SbomError::SecurityError {
+                                path: path.to_path_buf(),
+                                reason: format!(
+                                    "Parent path component is a symbolic link that escapes its directory: {}",
+                                    accumulated.display()
+                                ),
+                                hint: "For security reasons, output paths through symlinked directories that resolve outside their parent are not allowed. Use a direct path instead.".to_string(),
+                            }
+                            .into());
                         }
-                        .into());
                     }
                 }
             }
@@ -759,7 +788,41 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn test_validate_parent_not_symlinked_rejects_symlinked_parent() {
+    fn test_validate_parent_not_symlinked_rejects_escaping_symlink() {
+        let base_dir = TempDir::new().unwrap();
+        let escape_target = TempDir::new().unwrap();
+        let link_dir = base_dir.path().join("escape_link");
+        std::os::unix::fs::symlink(escape_target.path(), &link_dir).unwrap();
+
+        let file_path = link_dir.join("output.json");
+        let result = validate_parent_not_symlinked(&file_path);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+        assert!(err.contains("escapes"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_rejects_nested_escaping_symlink() {
+        let base_dir = TempDir::new().unwrap();
+        let escape_target = TempDir::new().unwrap();
+        let sub_dir = base_dir.path().join("sub");
+        fs::create_dir(&sub_dir).unwrap();
+        let link_dir = sub_dir.join("escape_link");
+        std::os::unix::fs::symlink(escape_target.path(), &link_dir).unwrap();
+
+        let file_path = link_dir.join("output.json");
+        let result = validate_parent_not_symlinked(&file_path);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+        assert!(err.contains("escapes"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_allows_same_tree_symlink() {
         let dir = TempDir::new().unwrap();
         let real_dir = dir.path().join("real_dir");
         fs::create_dir(&real_dir).unwrap();
@@ -767,28 +830,6 @@ mod tests {
         std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
 
         let file_path = link_dir.join("output.json");
-        let result = validate_parent_not_symlinked(&file_path);
-        assert!(result.is_err());
-        let err = result.unwrap_err().to_string();
-        assert!(err.contains("symbolic link"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_validate_parent_not_symlinked_rejects_nested_symlink() {
-        let dir = TempDir::new().unwrap();
-        let real_dir = dir.path().join("real_dir");
-        fs::create_dir(&real_dir).unwrap();
-        let link_dir = dir.path().join("link_dir");
-        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
-
-        let nested_dir = link_dir.join("sub");
-        fs::create_dir(&nested_dir).unwrap();
-
-        let file_path = nested_dir.join("output.json");
-        let result = validate_parent_not_symlinked(&file_path);
-        assert!(result.is_err());
-        let err = result.unwrap_err().to_string();
-        assert!(err.contains("symbolic link"));
+        assert!(validate_parent_not_symlinked(&file_path).is_ok());
     }
 }
