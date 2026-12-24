@@ -787,6 +787,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         config.as_ref().and_then(|c| c.format.as_deref()),
         msgs,
     );
+    print_startup_warnings(merged.check_license, args.verify_links, merged.format, msgs);
 
     // clap rejects --baseline with --workspace, so a value here can only come
     // from the config file (#1353).
