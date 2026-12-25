@@ -7,6 +7,7 @@ pub mod incident;
 pub mod locale;
 pub mod runner;
 pub mod sarif_location;
+pub mod startup_warnings;
 pub mod workspace_summary;
 
 use std::ffi::OsString;

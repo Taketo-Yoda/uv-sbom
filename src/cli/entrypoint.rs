@@ -32,10 +32,11 @@ use crate::cli::incident::{
     incident_exit_code, parse_incident_target, resolve_incident_format, IncidentFormatError,
 };
 use crate::cli::locale::detect_locale;
-use crate::cli::runner::{
-    display_banner, resolve_suggest_fix, validate_project_path, warn_if_format_defaulted,
-};
+use crate::cli::runner::{display_banner, resolve_suggest_fix, validate_project_path};
 use crate::cli::sarif_location::resolve_lockfile_uri;
+use crate::cli::startup_warnings::{
+    print_startup_warnings, warn_if_format_defaulted, warn_if_no_license_policy,
+};
 use crate::cli::workspace_summary::{
     render_uncovered_root_groups_warning, render_workspace_aggregate, EnabledChecks, MemberFindings,
 };
@@ -47,7 +48,6 @@ use crate::ports::outbound::{
     PackageSourceMap, ProjectConfigReader, WorkspaceMember, WorkspaceReader,
 };
 use crate::sbom_generation::domain::incident_target::IncidentTarget;
-use crate::sbom_generation::domain::license_policy::{LicensePolicy, UnknownLicenseHandling};
 use crate::sbom_generation::domain::CveIgnoreRule;
 use crate::shared::error::ExitCode;
 use crate::shared::Result;
@@ -212,72 +212,6 @@ fn build_use_case<LR: LockfileReader>(
         },
         locale,
     ))
-}
-
-/// Prints deprecation/no-effect warnings for CLI flags that don't apply given the
-/// rest of the invocation (e.g. `--verify-links` combined with `--format json`).
-///
-/// Gates on the resolved `format` (`MergedConfig.format`) rather than the raw CLI
-/// `args.format`, so a `format: markdown` set only via config file (no `--format`
-/// flag) correctly suppresses these warnings (fixed in #822; previously gated on
-/// `args.format`, which ignored the config file).
-///
-/// `check_license` must be the resolved `MergedConfig.check_license`, not the raw
-/// CLI `args.check_license` (fixed in #828; previously gated on `args.check_license`,
-/// which stays `false` when no `--check-license` flag is passed, even if the config
-/// file enables it via `check_license: true`). `verify_links` stays sourced from the
-/// raw CLI flag since `MergedConfig` has no config-file tier for it — `args.verify_links`
-/// is already the fully resolved value.
-fn print_startup_warnings(
-    check_license: bool,
-    verify_links: bool,
-    format: OutputFormat,
-    msgs: &Messages,
-) {
-    if check_license && format == OutputFormat::Json {
-        eprintln!("{}", msgs.warn_check_license_no_effect);
-        eprintln!("{}", msgs.warn_check_license_json_detail);
-        eprintln!("{}", msgs.warn_check_license_json_hint);
-        eprintln!();
-    }
-
-    if verify_links && format == OutputFormat::Json {
-        eprintln!("{}", msgs.warn_verify_links_no_effect);
-        eprintln!("{}", msgs.warn_verify_links_json_detail);
-        eprintln!("{}", msgs.warn_verify_links_json_hint);
-        eprintln!();
-    }
-}
-
-/// Whether `--check-license` would run without any license allow/deny list (#1279).
-///
-/// True when license checking is on, the output format renders license results
-/// (JSON already gets the "no effect" warning), and the resolved policy has empty
-/// `allow` and `deny` lists. A policy with `unknown: deny` is excluded: packages
-/// with no license are still flagged, so the check is not a no-op.
-fn should_warn_no_license_policy(
-    check_license: bool,
-    format: OutputFormat,
-    policy: Option<&LicensePolicy>,
-) -> bool {
-    check_license
-        && format != OutputFormat::Json
-        && policy.is_some_and(|p| {
-            p.allow.is_empty() && p.deny.is_empty() && p.unknown != UnknownLicenseHandling::Deny
-        })
-}
-
-/// Warns that `--check-license` has no allow/deny list to check against (#1279).
-fn warn_if_no_license_policy(
-    check_license: bool,
-    format: OutputFormat,
-    policy: Option<&LicensePolicy>,
-    msgs: &Messages,
-) {
-    if should_warn_no_license_policy(check_license, format, policy) {
-        eprintln!("{}", msgs.warn_check_license_no_policy);
-        eprintln!();
-    }
 }
 
 /// Prints an error and its full `source()` chain to stderr, localized via `msgs`.
@@ -1213,86 +1147,4 @@ async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerd
     presenter.present(&formatted)?;
 
     Ok(report.overall)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn policy(allow: &[&str], deny: &[&str], unknown: UnknownLicenseHandling) -> LicensePolicy {
-        let allow: Vec<String> = allow.iter().map(|s| s.to_string()).collect();
-        let deny: Vec<String> = deny.iter().map(|s| s.to_string()).collect();
-        LicensePolicy::new(&allow, &deny, unknown)
-    }
-
-    #[test]
-    fn test_should_warn_no_license_policy_true_for_empty_warn_policy() {
-        let p = policy(&[], &[], UnknownLicenseHandling::Warn);
-        assert!(should_warn_no_license_policy(
-            true,
-            OutputFormat::Markdown,
-            Some(&p)
-        ));
-    }
-
-    #[test]
-    fn test_should_warn_no_license_policy_true_for_empty_allow_policy() {
-        let p = policy(&[], &[], UnknownLicenseHandling::Allow);
-        assert!(should_warn_no_license_policy(
-            true,
-            OutputFormat::Markdown,
-            Some(&p)
-        ));
-    }
-
-    #[test]
-    fn test_should_warn_no_license_policy_false_when_check_license_off() {
-        let p = policy(&[], &[], UnknownLicenseHandling::Warn);
-        assert!(!should_warn_no_license_policy(
-            false,
-            OutputFormat::Markdown,
-            Some(&p)
-        ));
-        assert!(!should_warn_no_license_policy(
-            false,
-            OutputFormat::Markdown,
-            None
-        ));
-    }
-
-    #[test]
-    fn test_should_warn_no_license_policy_false_for_json_format() {
-        let p = policy(&[], &[], UnknownLicenseHandling::Warn);
-        assert!(!should_warn_no_license_policy(
-            true,
-            OutputFormat::Json,
-            Some(&p)
-        ));
-    }
-
-    #[test]
-    fn test_should_warn_no_license_policy_false_with_allow_or_deny_list() {
-        let allow = policy(&["MIT"], &[], UnknownLicenseHandling::Warn);
-        let deny = policy(&[], &["GPL*"], UnknownLicenseHandling::Warn);
-        assert!(!should_warn_no_license_policy(
-            true,
-            OutputFormat::Markdown,
-            Some(&allow)
-        ));
-        assert!(!should_warn_no_license_policy(
-            true,
-            OutputFormat::Markdown,
-            Some(&deny)
-        ));
-    }
-
-    #[test]
-    fn test_should_warn_no_license_policy_false_when_unknown_is_deny() {
-        let p = policy(&[], &[], UnknownLicenseHandling::Deny);
-        assert!(!should_warn_no_license_policy(
-            true,
-            OutputFormat::Markdown,
-            Some(&p)
-        ));
-    }
 }
