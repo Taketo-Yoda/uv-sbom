@@ -3,8 +3,8 @@ use crate::application::dto::SbomRequest;
 use crate::application::use_cases::CheckVulnerabilitiesUseCase;
 use crate::i18n::Messages;
 use crate::ports::outbound::{
-    ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    PackageSourceKind, ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository,
+    is_pypi_sourced, ExploitabilityRepository, LicenseRepository, LockfileReader,
+    MaintenanceRepository, ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository,
     ReleaseRepository, VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::services::ThresholdConfig;
@@ -74,11 +74,7 @@ where
             .read_and_parse_package_sources(&request.project_path)?;
         let pypi_packages: Vec<Package> = packages
             .iter()
-            .filter(|p| {
-                source_map
-                    .get(p.name())
-                    .is_none_or(|kind| matches!(kind, PackageSourceKind::PyPi))
-            })
+            .filter(|p| is_pypi_sourced(&source_map, p.name()))
             .cloned()
             .collect();
 
@@ -237,7 +233,7 @@ mod tests {
         #[tokio::test]
         async fn test_check_vulnerabilities_excludes_non_pypi_packages() {
             use crate::application::use_cases::test_doubles::MockVulnerabilityRepository;
-            use crate::ports::outbound::PackageSourceMap;
+            use crate::ports::outbound::{PackageSourceKind, PackageSourceMap};
 
             let mut source_map = PackageSourceMap::new();
             source_map.insert(
@@ -295,7 +291,7 @@ mod tests {
         #[tokio::test]
         async fn test_execute_keeps_non_pypi_packages_in_sbom() {
             use crate::application::use_cases::test_doubles::MockVulnerabilityRepository;
-            use crate::ports::outbound::PackageSourceMap;
+            use crate::ports::outbound::{PackageSourceKind, PackageSourceMap};
 
             let mut source_map = PackageSourceMap::new();
             source_map.insert(
