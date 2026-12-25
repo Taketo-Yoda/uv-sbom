@@ -81,12 +81,7 @@ impl DependencyAnalyzer {
                 truncated: Vec::new(),
             };
 
-            Self::collect_transitive_deps(
-                direct_dep,
-                dependency_map,
-                &mut state,
-                0,
-            );
+            Self::collect_transitive_deps(direct_dep, dependency_map, &mut state, 0);
 
             if !state.trans_deps.is_empty() {
                 let direct_dep_name = PackageName::new(direct_dep.clone())?;
@@ -171,12 +166,7 @@ impl DependencyAnalyzer {
                 if !state.direct_deps.contains(dep) && !state.trans_deps.contains(dep) {
                     state.trans_deps.push(dep.clone());
                 }
-                Self::collect_transitive_deps(
-                    dep,
-                    dependency_map,
-                    state,
-                    depth + 1,
-                );
+                Self::collect_transitive_deps(dep, dependency_map, state, depth + 1);
             }
         }
     }
@@ -256,12 +246,7 @@ mod tests {
             truncated: Vec::new(),
         };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-a",
-            &dependency_map,
-            &mut state,
-            0,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-a", &dependency_map, &mut state, 0);
 
         // Should not infinite loop, visited set prevents cycles
         assert!(state.visited.contains("pkg-a"));
@@ -286,12 +271,7 @@ mod tests {
             truncated: Vec::new(),
         };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-a",
-            &dependency_map,
-            &mut state,
-            0,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-a", &dependency_map, &mut state, 0);
 
         assert!(state.trans_deps.contains(&"pkg-b".to_string()));
         assert!(!state.trans_deps.contains(&"pkg-c".to_string()));
@@ -416,12 +396,7 @@ mod tests {
             truncated: Vec::new(),
         };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-0",
-            &dependency_map,
-            &mut state,
-            0,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-0", &dependency_map, &mut state, 0);
 
         assert_eq!(state.truncated.len(), 1);
         assert_eq!(
@@ -445,12 +420,7 @@ mod tests {
             truncated: Vec::new(),
         };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-0",
-            &dependency_map,
-            &mut state,
-            0,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-0", &dependency_map, &mut state, 0);
 
         assert!(state.truncated.is_empty());
     }
