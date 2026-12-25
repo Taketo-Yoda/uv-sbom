@@ -34,6 +34,9 @@ pub struct MergedConfig {
     pub check_license: bool,
     pub license_policy: Option<LicensePolicy>,
     pub suggest_fix: bool,
+    /// True when the config file sets `suggest_fix: true` but the CLI omits `--suggest-fix`;
+    /// the caller emits a localized warning after locale resolution (#1297).
+    pub suggest_fix_config_ignored: bool,
     pub check_abandoned: bool,
     pub abandoned_threshold_days: u64,
     pub check_yanked: bool,
@@ -115,15 +118,11 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     );
     // suggest_fix triggers external command execution (uv lock), so it is
     // never activated by the config file alone — CLI --suggest-fix is required.
-    // Warn when the config sets it but the CLI does not.
+    // Flag when the config sets it but the CLI does not; the caller emits the
+    // localized warning after locale resolution (#1297).
     let suggest_fix = args.suggest_fix;
-    if !args.suggest_fix {
-        if let Some(true) = cfg.and_then(|c| c.suggest_fix) {
-            eprintln!(
-                "warning: suggest_fix: true in config file is ignored; pass --suggest-fix on the CLI to enable"
-            );
-        }
-    }
+    let suggest_fix_config_ignored =
+        !args.suggest_fix && cfg.and_then(|c| c.suggest_fix) == Some(true);
     let check_abandoned = resolve_flag(args.check_abandoned, cfg.and_then(|c| c.check_abandoned));
     let check_yanked = resolve_flag(args.check_yanked, cfg.and_then(|c| c.check_yanked));
     let check_fresh_releases = resolve_flag(
@@ -162,6 +161,7 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         check_license,
         license_policy,
         suggest_fix,
+        suggest_fix_config_ignored,
         check_abandoned,
         abandoned_threshold_days,
         check_yanked,
@@ -597,6 +597,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(!result.suggest_fix);
+        assert!(result.suggest_fix_config_ignored);
     }
 
     #[test]
@@ -609,6 +610,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(result.suggest_fix);
+        assert!(!result.suggest_fix_config_ignored);
     }
 
     #[test]
@@ -621,6 +623,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(result.suggest_fix);
+        assert!(!result.suggest_fix_config_ignored);
     }
 
     #[test]
@@ -632,6 +635,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(!result.suggest_fix);
+        assert!(!result.suggest_fix_config_ignored);
     }
 
     // --- check_fresh_releases / fresh_release_days merge tests ---

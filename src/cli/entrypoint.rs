@@ -617,6 +617,10 @@ async fn run(args: Args) -> Result<ExitCode> {
     // Merge CLI and config values
     let merged = merge_config(&args, &config)?;
 
+    if merged.suggest_fix_config_ignored {
+        eprintln!("{}", msgs.warn_suggest_fix_config_ignored);
+    }
+
     warn_if_format_defaulted(
         args.format,
         config.as_ref().and_then(|c| c.format.as_deref()),
@@ -776,6 +780,10 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    if merged.suggest_fix_config_ignored {
+        eprintln!("{}", msgs.warn_suggest_fix_config_ignored);
+    }
 
     if merged.format == OutputFormat::Sarif {
         eprintln!("{}", msgs.error_sarif_unsupported_workspace);
@@ -985,6 +993,10 @@ async fn run_workspace_incident(
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
 
+    if merged.suggest_fix_config_ignored {
+        eprintln!("{}", msgs.warn_suggest_fix_config_ignored);
+    }
+
     let incident_format = match resolve_incident_format(args.format) {
         Ok(f) => f,
         Err(IncidentFormatError::SarifUnsupported) => {
@@ -1060,6 +1072,10 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    if merged.suggest_fix_config_ignored {
+        eprintln!("{}", msgs.warn_suggest_fix_config_ignored);
+    }
 
     if merged.format == OutputFormat::Sarif {
         eprintln!("{}", msgs.error_sarif_unsupported_diff);
@@ -1149,6 +1165,10 @@ async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerd
     let locale = resolve_lang(args.lang, config.as_ref().and_then(|c| c.lang.as_deref()));
     let msgs = Messages::for_locale(locale);
     let merged = merge_config(&args, &config)?;
+
+    if merged.suggest_fix_config_ignored {
+        eprintln!("{}", msgs.warn_suggest_fix_config_ignored);
+    }
 
     let incident_format = match resolve_incident_format(args.format) {
         Ok(f) => f,
