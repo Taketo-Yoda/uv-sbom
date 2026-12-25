@@ -34,7 +34,8 @@ pub struct FileValidationResult {
 ///
 /// # Errors
 /// Returns `SbomError::SecurityError` for symlinks or non-files
-/// Returns `SbomError::FileReadError` for metadata read failures or size violations
+/// Returns `SbomError::FileTooLarge` for size violations
+/// Returns `SbomError::FileReadError` for metadata read failures
 pub fn validate_and_get_metadata(
     path: &Path,
     file_description: &str,
@@ -70,14 +71,11 @@ pub fn validate_and_get_metadata(
 
     // Security check: File size limit
     if metadata.len() > max_size {
-        return Err(SbomError::FileReadError {
+        return Err(SbomError::FileTooLarge {
             path: path.to_path_buf(),
-            details: format!(
-                "{} is too large ({} bytes). Maximum allowed size is {} bytes",
-                file_description,
-                metadata.len(),
-                max_size
-            ),
+            description: file_description.to_string(),
+            size: metadata.len(),
+            max: max_size,
         }
         .into());
     }
@@ -92,6 +90,8 @@ pub fn validate_and_get_metadata(
 /// - File type validation
 /// - File size limits
 /// - TOCTOU mitigation by verifying metadata after opening
+/// - A bounded read: at most `max_size` bytes are read, so a file that grows
+///   after the metadata checks is rejected instead of read without limit (#1301)
 ///
 /// # Arguments
 /// * `path` - The path to the file to read
@@ -102,7 +102,9 @@ pub fn validate_and_get_metadata(
 /// The file contents as a String
 ///
 /// # Errors
-/// Returns appropriate `SbomError` variants for various failure modes
+/// Returns `SbomError::SecurityError` for symlinks, non-regular files, or a
+/// file that changed after validation; `SbomError::FileTooLarge` for size
+/// violations; `SbomError::FileReadError` for I/O or UTF-8 failures
 pub fn read_file_with_security(
     path: &Path,
     file_description: &str,
@@ -113,7 +115,7 @@ pub fn read_file_with_security(
     let initial_size = validation.metadata.len();
 
     // Open file
-    let mut file = File::open(path).map_err(|e| SbomError::FileReadError {
+    let file = File::open(path).map_err(|e| SbomError::FileReadError {
         path: path.to_path_buf(),
         details: format!("Failed to open {}: {}", file_description, e),
     })?;
@@ -137,15 +139,56 @@ pub fn read_file_with_security(
         .into());
     }
 
-    // Read file contents
-    let mut contents = String::new();
-    file.read_to_string(&mut contents)
+    // The opened file must still be a regular file
+    if !fd_metadata.is_file() {
+        return Err(SbomError::SecurityError {
+            path: path.to_path_buf(),
+            reason: format!("{} is not a regular file", file_description),
+            hint: "Please specify a regular file, not a directory or special file.".to_string(),
+        }
+        .into());
+    }
+
+    read_bounded_to_string(file, path, file_description, max_size)
+}
+
+/// Reads at most `max_size` bytes from `reader` as UTF-8.
+///
+/// A reader yielding more than `max_size` bytes is rejected with
+/// `SbomError::FileTooLarge` even if the file grew after the metadata checks
+/// (#1301). The reported `size` is then a lower bound (`max_size + 1`).
+fn read_bounded_to_string<R: Read>(
+    reader: R,
+    path: &Path,
+    file_description: &str,
+    max_size: u64,
+) -> Result<String> {
+    let mut buf = Vec::new();
+    reader
+        .take(max_size.saturating_add(1))
+        .read_to_end(&mut buf)
         .map_err(|e| SbomError::FileReadError {
             path: path.to_path_buf(),
             details: format!("Failed to read {}: {}", file_description, e),
         })?;
 
-    Ok(contents)
+    if buf.len() as u64 > max_size {
+        return Err(SbomError::FileTooLarge {
+            path: path.to_path_buf(),
+            description: file_description.to_string(),
+            size: buf.len() as u64,
+            max: max_size,
+        }
+        .into());
+    }
+
+    String::from_utf8(buf).map_err(|e| {
+        SbomError::FileReadError {
+            path: path.to_path_buf(),
+            details: format!("Failed to read {}: {}", file_description, e),
+        }
+        .into()
+    })
 }
 
 /// Validates that a directory path is safe.
@@ -476,6 +519,46 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use tempfile::TempDir;
+
+    fn assert_file_too_large(err: anyhow::Error) {
+        assert!(
+            matches!(
+                err.downcast_ref::<SbomError>(),
+                Some(SbomError::FileTooLarge { .. })
+            ),
+            "expected FileTooLarge, got: {err}"
+        );
+    }
+
+    #[test]
+    fn test_read_bounded_rejects_endless_reader() {
+        let err = read_bounded_to_string(std::io::repeat(b'a'), Path::new("x"), "test file", 16)
+            .unwrap_err();
+        assert_file_too_large(err);
+    }
+
+    #[test]
+    fn test_read_bounded_accepts_exact_limit() {
+        let content = read_bounded_to_string(&b"abcd"[..], Path::new("x"), "test file", 4).unwrap();
+        assert_eq!(content, "abcd");
+    }
+
+    #[test]
+    fn test_read_bounded_rejects_one_byte_over_limit() {
+        let err =
+            read_bounded_to_string(&b"abcde"[..], Path::new("x"), "test file", 4).unwrap_err();
+        assert_file_too_large(err);
+    }
+
+    #[test]
+    fn test_read_bounded_rejects_invalid_utf8() {
+        let err =
+            read_bounded_to_string(&[0xff, 0xfe][..], Path::new("x"), "test file", 16).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<SbomError>(),
+            Some(SbomError::FileReadError { .. })
+        ));
+    }
 
     #[test]
     fn test_max_file_size_constant() {

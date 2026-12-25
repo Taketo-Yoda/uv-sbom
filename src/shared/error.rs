@@ -67,6 +67,17 @@ pub enum SbomError {
     #[error("Failed to read file: {path}\nDetails: {details}\n\n💡 Hint: Please verify that the file exists and you have read permissions")]
     FileReadError { path: PathBuf, details: String },
 
+    /// A file exceeded the maximum size allowed for its kind, either per its
+    /// metadata or while being read (#1301). `size` is a lower bound when the
+    /// limit was hit during the read.
+    #[error("Failed to read file: {path}\nDetails: {description} is too large ({size} bytes). Maximum allowed size is {max} bytes\n\n💡 Hint: Please verify that the path points to the intended file")]
+    FileTooLarge {
+        path: PathBuf,
+        description: String,
+        size: u64,
+        max: u64,
+    },
+
     #[error("Security violation: {path}\nReason: {reason}\n\n💡 Hint: {hint}")]
     SecurityError {
         path: PathBuf,
