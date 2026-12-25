@@ -150,6 +150,10 @@ uv-sbom-specific DRY violations:
   diff adds or modifies in changed `.claude/` files. Each failing result line is a
   🟡 SHOULD FIX.
 
+Dead Code Policy — re-exports:
+- Does the diff add `#[allow(unused_imports)]` on a `pub use` re-export?
+  (🟡 SHOULD FIX — see `.claude/CLAUDE.md` → "Re-exports and `#[allow(unused_imports)]`")
+
 ### 4. Domain-Driven Design
 
 Value object usage:

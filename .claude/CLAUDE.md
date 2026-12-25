@@ -383,8 +383,36 @@ targets. The canonical command block, and why each flag is required, lives in
 `.github/workflows/ci.yml`, and mirrored by `/pr`'s pre-flight. Do not weaken this to
 `--lib` only.
 
+### Re-exports and `#[allow(unused_imports)]`
+
+When a type is re-exported with `pub use`, follow these rules:
+
+1. **Production code imports through the re-export.** If `mod.rs` has
+   `pub use sub_module::MyType`, other production modules import
+   `use parent::MyType`, not `use parent::sub_module::MyType`.
+2. **A type used only by tests is not re-exported.** Tests use the full
+   module path (`use crate::some::sub_module::TestOnlyType`).
+3. **`#[allow(unused_imports)]` is never added to a re-export.** If the
+   `unused_imports` lint fires on a `pub use`, fix the imports in production
+   code to route through the re-export, or delete the re-export if nothing
+   needs it.
+
+**Why**: This project has both a library and a binary target. `src/main.rs`
+declares its own module tree, so `cargo clippy --all-targets` compiles each
+module separately for each target. A `pub use` that is consumed only via the
+full module path (or only by tests) triggers `unused_imports` in the binary
+build. Adding `#[allow(unused_imports)]` silences the lint, but then the lint
+can no longer report when the re-export truly becomes unused — the same
+problem the speculative `#[allow(dead_code)]` ban prevents. In
+`src/application/read_models/mod.rs`, roughly half of the 15 such attributes
+silence nothing, misleading readers into thinking the re-exports are unused.
+
 ### Recent Incidents
 
 - **2026-05-24 (#598)**: Foundational read-model types carried a free-form
   `#[allow(dead_code)]` comment, so removal was unenforced; fixed by #604
   with the WIRE convention above and the `/implement` Step 4.0 cleanup gate.
+- **2026-12 (#1273)**: `VersionJumpView` re-export in
+  `src/application/read_models/mod.rs` was added with
+  `#[allow(unused_imports)]` by imitation; fixed in PR #1273 review by
+  routing production imports through the re-export and dropping the attribute.
