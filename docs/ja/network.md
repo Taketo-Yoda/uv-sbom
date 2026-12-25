@@ -19,10 +19,12 @@ uv-sbom は SBOM 生成中にいくつかの外部サービスに HTTP リクエ
 
 1. PyPI (Python Package Index)
    - ドメイン：`https://pypi.org`
-   - 目的：Python パッケージのライセンス情報の取得
+   - 目的：パッケージメタデータの取得（ライセンス、説明、リリース状態）
    - タイミング：すべての SBOM 生成時（`--dry-run` 使用時を除く）
    - レート制限：公式の制限なし。ツールはリトライロジックを実装
-   - エンドポイント：`/pypi/{package_name}/json`
+   - エンドポイント
+     - `/pypi/{name}/{version}/json`：バージョンレベルのメタデータ（ライセンス、説明、sha256）。毎回の実行で PyPI 由来のパッケージごとに 1 リクエスト。`--target-python`、`--check-yanked`、`--check-fresh-releases`、`--incident` 使用時は追加リクエストが発生
+     - `/pypi/{name}/json`：プロジェクトレベルのメタデータ。`--check-abandoned` で使用（最終アップロード日の取得）
 
 ### オプション（`--no-check-cve` で CVE を無効化、または `--verify-links` 使用時）
 
