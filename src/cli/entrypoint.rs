@@ -33,10 +33,10 @@ use crate::cli::incident::{
 };
 use crate::cli::locale::detect_locale;
 use crate::cli::runner::{display_banner, resolve_suggest_fix, validate_project_path};
+use crate::cli::sarif_location::resolve_lockfile_uri;
 use crate::cli::startup_warnings::{
     print_startup_warnings, warn_if_format_defaulted, warn_if_no_license_policy,
 };
-use crate::cli::sarif_location::resolve_lockfile_uri;
 use crate::cli::workspace_summary::{
     render_uncovered_root_groups_warning, render_workspace_aggregate, EnabledChecks, MemberFindings,
 };
@@ -1148,4 +1148,3 @@ async fn run_incident(args: Args, target: IncidentTarget) -> Result<IncidentVerd
 
     Ok(report.overall)
 }
-
