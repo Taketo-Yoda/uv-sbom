@@ -16,6 +16,19 @@ pub struct TruncatedChainRecord {
     pub max_depth: usize,
 }
 
+/// Mutable accumulator state threaded through the recursive
+/// [`DependencyAnalyzer::collect_transitive_deps`] traversal.
+///
+/// Bundling these four fields into a single struct reduces the recursive
+/// function's parameter count from 7 to 4 and removes the
+/// `#[allow(clippy::too_many_arguments)]` suppression.
+struct TraversalState {
+    trans_deps: Vec<String>,
+    visited: HashSet<String>,
+    direct_deps: HashSet<String>,
+    truncated: Vec<TruncatedChainRecord>,
+}
+
 /// DependencyAnalyzer service for analyzing transitive dependencies
 ///
 /// This service contains pure business logic for dependency graph analysis.
@@ -61,27 +74,26 @@ impl DependencyAnalyzer {
         let mut truncated_chains: Vec<TruncatedChainRecord> = Vec::new();
 
         for direct_dep in &direct_deps {
-            let mut trans_deps = Vec::new();
-            let mut visited = HashSet::new();
+            let mut state = TraversalState {
+                trans_deps: Vec::new(),
+                visited: HashSet::new(),
+                direct_deps: direct_deps_set.clone(),
+                truncated: Vec::new(),
+            };
 
-            Self::collect_transitive_deps(
-                direct_dep,
-                dependency_map,
-                &mut trans_deps,
-                &mut visited,
-                &direct_deps_set,
-                0, // Start with depth 0
-                &mut truncated_chains,
-            );
+            Self::collect_transitive_deps(direct_dep, dependency_map, &mut state, 0);
 
-            if !trans_deps.is_empty() {
+            if !state.trans_deps.is_empty() {
                 let direct_dep_name = PackageName::new(direct_dep.clone())?;
-                let trans_dep_names: Vec<PackageName> = trans_deps
+                let trans_dep_names: Vec<PackageName> = state
+                    .trans_deps
                     .iter()
                     .map(|name| PackageName::new(name.clone()))
                     .collect::<Result<Vec<_>>>()?;
                 transitive_dependencies.insert(direct_dep_name, trans_dep_names);
             }
+
+            truncated_chains.extend(state.truncated);
         }
 
         let package_edges = Self::build_package_edges(project_name, dependency_map)?;
@@ -118,61 +130,43 @@ impl DependencyAnalyzer {
     /// This limits dependency chains to prevent malicious lockfiles from causing DoS
     const MAX_RECURSION_DEPTH: usize = 100;
 
-    /// Recursively collects transitive dependencies for a package
+    /// Recursively collects transitive dependencies for a package.
     ///
     /// This is a pure algorithm with no I/O operations. When the recursion-depth guard
-    /// trips, a [`TruncatedChainRecord`] is pushed onto `truncated` instead of printing
-    /// anything — the caller decides whether and how to report it.
+    /// trips, a [`TruncatedChainRecord`] is pushed onto [`TraversalState::truncated`]
+    /// instead of printing anything — the caller decides whether and how to report it.
     ///
     /// # Arguments
     /// * `package_name` - The package to analyze
     /// * `dependency_map` - Map of package name to its dependencies
-    /// * `trans_deps` - Accumulated transitive dependencies
-    /// * `visited` - Set of already visited packages (cycle detection)
-    /// * `direct_deps` - Set of direct dependencies (to exclude from transitive)
+    /// * `state` - Mutable accumulator state for the traversal
     /// * `depth` - Current recursion depth (for DoS prevention)
-    /// * `truncated` - Accumulated records of dependency chains that hit the recursion
-    ///   depth guard
-    #[allow(clippy::too_many_arguments)]
     fn collect_transitive_deps(
         package_name: &str,
         dependency_map: &HashMap<String, Vec<String>>,
-        trans_deps: &mut Vec<String>,
-        visited: &mut HashSet<String>,
-        direct_deps: &HashSet<String>,
+        state: &mut TraversalState,
         depth: usize,
-        truncated: &mut Vec<TruncatedChainRecord>,
     ) {
         // Security: Prevent excessive recursion (DoS protection)
         if depth >= Self::MAX_RECURSION_DEPTH {
-            truncated.push(TruncatedChainRecord {
+            state.truncated.push(TruncatedChainRecord {
                 package_name: package_name.to_string(),
                 max_depth: Self::MAX_RECURSION_DEPTH,
             });
             return;
         }
 
-        if visited.contains(package_name) {
+        if state.visited.contains(package_name) {
             return;
         }
-        visited.insert(package_name.to_string());
+        state.visited.insert(package_name.to_string());
 
         if let Some(dependencies) = dependency_map.get(package_name) {
             for dep in dependencies {
-                // Only include as transitive if not a direct dependency
-                if !direct_deps.contains(dep) && !trans_deps.contains(dep) {
-                    trans_deps.push(dep.clone());
+                if !state.direct_deps.contains(dep) && !state.trans_deps.contains(dep) {
+                    state.trans_deps.push(dep.clone());
                 }
-                // Recursively collect transitive dependencies with incremented depth
-                Self::collect_transitive_deps(
-                    dep,
-                    dependency_map,
-                    trans_deps,
-                    visited,
-                    direct_deps,
-                    depth + 1,
-                    truncated,
-                );
+                Self::collect_transitive_deps(dep, dependency_map, state, depth + 1);
             }
         }
     }
@@ -245,25 +239,19 @@ mod tests {
         dependency_map.insert("pkg-a".to_string(), vec!["pkg-b".to_string()]);
         dependency_map.insert("pkg-b".to_string(), vec!["pkg-a".to_string()]); // Cycle
 
-        let mut trans_deps = Vec::new();
-        let mut visited = HashSet::new();
-        let direct_deps = HashSet::new();
-        let mut truncated = Vec::new();
+        let mut state = TraversalState {
+            trans_deps: Vec::new(),
+            visited: HashSet::new(),
+            direct_deps: HashSet::new(),
+            truncated: Vec::new(),
+        };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-a",
-            &dependency_map,
-            &mut trans_deps,
-            &mut visited,
-            &direct_deps,
-            0, // Start with depth 0
-            &mut truncated,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-a", &dependency_map, &mut state, 0);
 
         // Should not infinite loop, visited set prevents cycles
-        assert!(visited.contains("pkg-a"));
-        assert!(visited.contains("pkg-b"));
-        assert!(truncated.is_empty());
+        assert!(state.visited.contains("pkg-a"));
+        assert!(state.visited.contains("pkg-b"));
+        assert!(state.truncated.is_empty());
     }
 
     #[test]
@@ -274,25 +262,20 @@ mod tests {
             vec!["pkg-b".to_string(), "pkg-c".to_string()],
         );
 
-        let mut trans_deps = Vec::new();
-        let mut visited = HashSet::new();
         let mut direct_deps = HashSet::new();
         direct_deps.insert("pkg-c".to_string()); // pkg-c is direct, should not be in transitive
-        let mut truncated = Vec::new();
+        let mut state = TraversalState {
+            trans_deps: Vec::new(),
+            visited: HashSet::new(),
+            direct_deps,
+            truncated: Vec::new(),
+        };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-a",
-            &dependency_map,
-            &mut trans_deps,
-            &mut visited,
-            &direct_deps,
-            0, // Start with depth 0
-            &mut truncated,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-a", &dependency_map, &mut state, 0);
 
-        assert!(trans_deps.contains(&"pkg-b".to_string()));
-        assert!(!trans_deps.contains(&"pkg-c".to_string()));
-        assert!(truncated.is_empty());
+        assert!(state.trans_deps.contains(&"pkg-b".to_string()));
+        assert!(!state.trans_deps.contains(&"pkg-c".to_string()));
+        assert!(state.truncated.is_empty());
     }
 
     #[test]
@@ -406,24 +389,18 @@ mod tests {
         // Chain deeper than MAX_RECURSION_DEPTH (100) must be reported as truncated.
         let dependency_map = make_linear_chain(150);
 
-        let mut trans_deps = Vec::new();
-        let mut visited = HashSet::new();
-        let direct_deps = HashSet::new();
-        let mut truncated = Vec::new();
+        let mut state = TraversalState {
+            trans_deps: Vec::new(),
+            visited: HashSet::new(),
+            direct_deps: HashSet::new(),
+            truncated: Vec::new(),
+        };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-0",
-            &dependency_map,
-            &mut trans_deps,
-            &mut visited,
-            &direct_deps,
-            0,
-            &mut truncated,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-0", &dependency_map, &mut state, 0);
 
-        assert_eq!(truncated.len(), 1);
+        assert_eq!(state.truncated.len(), 1);
         assert_eq!(
-            truncated[0],
+            state.truncated[0],
             TruncatedChainRecord {
                 package_name: format!("pkg-{}", DependencyAnalyzer::MAX_RECURSION_DEPTH),
                 max_depth: DependencyAnalyzer::MAX_RECURSION_DEPTH,
@@ -436,22 +413,16 @@ mod tests {
         // A chain shorter than MAX_RECURSION_DEPTH must not be reported as truncated.
         let dependency_map = make_linear_chain(10);
 
-        let mut trans_deps = Vec::new();
-        let mut visited = HashSet::new();
-        let direct_deps = HashSet::new();
-        let mut truncated = Vec::new();
+        let mut state = TraversalState {
+            trans_deps: Vec::new(),
+            visited: HashSet::new(),
+            direct_deps: HashSet::new(),
+            truncated: Vec::new(),
+        };
 
-        DependencyAnalyzer::collect_transitive_deps(
-            "pkg-0",
-            &dependency_map,
-            &mut trans_deps,
-            &mut visited,
-            &direct_deps,
-            0,
-            &mut truncated,
-        );
+        DependencyAnalyzer::collect_transitive_deps("pkg-0", &dependency_map, &mut state, 0);
 
-        assert!(truncated.is_empty());
+        assert!(state.truncated.is_empty());
     }
 
     #[test]
