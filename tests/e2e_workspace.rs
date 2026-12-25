@@ -825,4 +825,72 @@ source = { registry = "https://pypi.org/simple" }
 
         assert!(!stderr.contains("baseline_file"), "{stderr}");
     }
+
+    // --- JSON "no effect" startup warning (#1390) ---
+
+    /// --workspace --check-license --format json prints the "no effect" warning
+    /// on stderr, the same as single-project mode
+    #[test]
+    fn test_workspace_check_license_json_prints_no_effect_warning() {
+        let temp = setup_workspace_temp();
+
+        let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+            "--workspace",
+            "--path",
+            temp.path().to_str().unwrap(),
+            "--no-check-cve",
+            "--check-license",
+            "--format",
+            "json",
+        ]);
+
+        assert!(
+            stderr.contains("--check-license has no effect with JSON format"),
+            "expected 'no effect' warning on stderr: {stderr}"
+        );
+    }
+
+    /// --workspace --check-license --format markdown does NOT print the warning
+    #[test]
+    fn test_workspace_check_license_markdown_no_warning() {
+        let temp = setup_workspace_temp();
+
+        let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+            "--workspace",
+            "--path",
+            temp.path().to_str().unwrap(),
+            "--no-check-cve",
+            "--check-license",
+            "--format",
+            "markdown",
+        ]);
+
+        assert!(
+            !stderr.contains("--check-license has no effect"),
+            "warning must not appear for markdown format: {stderr}"
+        );
+    }
+
+    /// The JSON "no effect" warning is localized with --lang ja
+    #[test]
+    fn test_workspace_check_license_json_warning_ja() {
+        let temp = setup_workspace_temp();
+
+        let (_exit_code, _stdout, stderr) = run_uv_sbom(&[
+            "--workspace",
+            "--path",
+            temp.path().to_str().unwrap(),
+            "--no-check-cve",
+            "--check-license",
+            "--format",
+            "json",
+            "--lang",
+            "ja",
+        ]);
+
+        assert!(
+            stderr.contains("JSON形式では --check-license は効果がありません"),
+            "expected Japanese 'no effect' warning on stderr: {stderr}"
+        );
+    }
 }
