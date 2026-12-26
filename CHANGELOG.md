@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-26
+
 ### Added
-- **SARIF 2.1.0 output format** — `--format sarif` produces a SARIF 2.1.0 JSON log with one run, one `uv.lock` artifact, and results for all enabled checks (vulnerabilities, license compliance, yanked packages, abandoned packages, Python compatibility, non-PyPI sources, and fresh releases). Each finding type maps to a distinct SARIF rule with a stable `ruleId`. SARIF output is available in single-project mode; `--workspace`, `--diff`, and `--incident` reject it with a localized error (exit 2). Selectable via CLI `--format sarif` or config key `format: sarif` (#1253, #1313, #1314, #1315)
+- **SARIF 2.1.0 output format** — `--format sarif` produces a SARIF 2.1.0 JSON log with one run, one `uv.lock` artifact, and results for all enabled checks (vulnerabilities, license compliance, yanked packages, abandoned packages, Python compatibility, non-PyPI sources, and fresh releases). Each finding type maps to a distinct SARIF rule with a stable `ruleId`. SARIF output is available in single-project mode; `--workspace`, `--diff`, and `--incident` reject it with a localized error (exit 2). Selectable via CLI `--format sarif` or config key `format: sarif` (#1253, #1313, #1314, #1315, #1343)
 - **`--check-fresh-releases` / `check_fresh_releases`: warn about locked versions published to PyPI very recently** — a cooldown guard against freshly published supply-chain compromises, which are often found and pulled within days of release. A locked version uploaded within the last `--fresh-release-days` days (config key `fresh_release_days`, default 7) is listed in a "Fresh Releases" Markdown section with its package name, version, upload date (UTC), and days since release, and counted as a warning row in the Summary table. When nothing is found, neither the section nor the row appears. With `--workspace`, each member's SBOM lists its own fresh releases and the aggregate summary names the affected members. Localized with `--lang ja`. Warning-level only: findings do not change the exit code (#1245, #1308, #1309, #1310, #1311)
 
 ### Security
