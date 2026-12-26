@@ -19,10 +19,12 @@ uv-sbom makes HTTP requests to several external services during SBOM generation.
 
 1. **PyPI (Python Package Index)**
    - Domain: `https://pypi.org`
-   - Purpose: Fetch license information for Python packages
+   - Purpose: Fetch package metadata (license, description, release status)
    - When: Every SBOM generation (unless using `--dry-run`)
    - Rate limit: No official limit, but tool implements retry logic
-   - Endpoint: `/pypi/{package_name}/json`
+   - Endpoints:
+     - `/pypi/{name}/{version}/json` — version-level metadata (license, description, sha256); one request per PyPI-sourced package on every run. Additional version-level requests are made when `--target-python`, `--check-yanked`, `--check-fresh-releases`, or `--incident` is used
+     - `/pypi/{name}/json` — project-level metadata; used by `--check-abandoned` (latest upload date)
 
 ### Optional (only when using `--no-check-cve` disables CVE, or `--verify-links`):
 

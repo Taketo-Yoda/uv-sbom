@@ -8,9 +8,9 @@
 
 use crate::application::use_cases::IncidentError;
 use crate::cli::incident::IncidentTargetError;
+use crate::config::ConfigError;
 use crate::i18n::Messages;
 use crate::sbom_generation::domain::incident_target::ManualSpecError;
-use uv_sbom::config::ConfigError;
 
 /// Renders a single [`ConfigError`] in `msgs`'s locale.
 pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
@@ -272,7 +272,7 @@ mod tests {
                 },
                 msgs
             ),
-            "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"xml\""
+            "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"xml\""
         );
         assert_eq!(
             render_config_error(

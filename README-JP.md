@@ -65,7 +65,7 @@ _取り下げ済みパッケージチェックはスキップされました。_
 
 - **uv.lock ネイティブ**：`uv.lock` を直接読み取り、本番ランタイムの依存関係のみを対象とします。仮想環境やビルド時の依存は不要です。
 - **Markdown 中心の実用的な出力**：PR に貼り付けたりレポートに使える表形式で出力します。脆弱性ごとに、どの直接依存が原因か、依存チェーン全体を表示します。
-- **サプライチェーンチェックを網羅**：CVE スキャン、ライセンス検査、放置パッケージ検出、取り下げバージョン検出、非 PyPI ソース検出、Python バージョン互換性、悪用可能性の優先順位付け（EPSS + CISA KEV）、インシデント対応、依存差分を1コマンドで実行できます。
+- **サプライチェーンチェックを網羅**：CVE スキャン、ライセンス検査、放置パッケージ検出、取り下げバージョン検出、新規リリース検出、非 PyPI ソース検出、Python バージョン互換性、悪用可能性の優先順位付け（EPSS + CISA KEV）、インシデント対応、依存差分を1コマンドで実行できます。
 
 ## クイックスタート
 
@@ -127,6 +127,7 @@ uv-sbom --format markdown --lang ja
 - ライセンスコンプライアンス（`--check-license`）：ワイルドカード対応の許可/拒否リスト。[詳細 →](docs/ja/security-checks.md#ライセンスコンプライアンスチェック)
 - 放置パッケージ検出（`--check-abandoned`）：設定可能な期間内に PyPI リリースがないパッケージを検出。[詳細 →](docs/ja/security-checks.md#放置パッケージ検出)
 - 取り下げバージョン検出（`--check-yanked`）：PyPI で取り下げられたロック済みバージョンを報告。[詳細 →](docs/ja/security-checks.md#取り下げバージョン検出)
+- 新規リリース検出（`--check-fresh-releases`）：クールダウン期間（デフォルト7日）内に PyPI で公開されたロック済みバージョンを警告。[詳細 →](docs/ja/security-checks.md#新規リリース検出)
 - 非 PyPI ソース検出（`--check-non-pypi`）：git、URL、プライベートレジストリからのソースを識別。[詳細 →](docs/ja/security-checks.md#非-pypi-ソース検出)
 - Python バージョン互換性（`--target-python`）：ターゲット Python バージョンに対する `Requires-Python` 制約を検査。[詳細 →](docs/ja/security-checks.md#python-バージョン互換性チェック)
 - 悪用可能性の優先順位付け（`--check-exploitability`）：EPSS スコアと CISA KEV ステータスで CVE を補強。[詳細 →](docs/ja/security-checks.md#悪用可能性の優先順位付け---check-exploitability)
@@ -144,7 +145,7 @@ uv-sbom --format markdown --lang ja
 
 ### CI 統合
 
-構造化された終了コード、深刻度/CVSS しきい値、GitHub Actions と GitLab CI のすぐに使えるサンプルを提供します。[CI 統合 →](docs/ja/ci-integration.md)
+構造化された終了コード、深刻度/CVSS しきい値、GitHub Actions と GitLab CI のすぐに使えるサンプルを提供します。`--format sarif` で検出結果を GitHub Code Scanning にアップロードできます。[CI 統合 →](docs/ja/ci-integration.md)
 
 ### 設定
 
@@ -191,7 +192,7 @@ uv-sbom は本番アプリケーションに同梱されないビルド時依存
 
 | ドキュメント | 説明 |
 |-------------|------|
-| [セキュリティチェック](docs/ja/security-checks.md) | CVE スキャン、しきい値、ベースライン、ライセンス、放置、取り下げ、非 PyPI、Python 互換性、悪用可能性 |
+| [セキュリティチェック](docs/ja/security-checks.md) | CVE スキャン、しきい値、ベースライン、ライセンス、放置、取り下げ、新規リリース、非 PyPI、Python 互換性、悪用可能性 |
 | [インシデント対応](docs/ja/incident-response.md) | `--incident` モード：アドバイザリ検索、ワークスペース、手動範囲、終了コード、パッチ待ち |
 | [依存関係インサイト](docs/ja/dependency-insight.md) | `--explain`、`--show-dependency-tree`、`--diff`、解決ガイド、アップグレードアドバイザー |
 | [設定](docs/ja/configuration.md) | 設定ファイル、スキーマリファレンス、マージルール、除外パターン、依存グループ |

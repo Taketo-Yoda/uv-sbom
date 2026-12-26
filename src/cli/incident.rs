@@ -81,12 +81,30 @@ pub fn incident_exit_code(verdict: IncidentVerdictView) -> ExitCode {
     }
 }
 
+/// Why `resolve_incident_format` rejected the requested output format.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum IncidentFormatError {
+    /// `--format sarif` is not supported in incident mode.
+    #[error("SARIF output is not supported in incident mode")]
+    SarifUnsupported,
+}
+
 /// Resolves the incident output format: the CLI value, else Markdown.
 ///
 /// Takes no config parameter on purpose: incident mode never reads the config
 /// file's `format`, which exists for SBOM output.
-pub fn resolve_incident_format(cli: Option<OutputFormat>) -> OutputFormat {
-    cli.unwrap_or(OutputFormat::Markdown)
+///
+/// # Errors
+/// Returns `Err(IncidentFormatError::SarifUnsupported)` when the caller passed
+/// `--format sarif`, which is not supported in incident mode.
+pub fn resolve_incident_format(
+    cli: Option<OutputFormat>,
+) -> Result<OutputFormat, IncidentFormatError> {
+    match cli {
+        Some(OutputFormat::Sarif) => Err(IncidentFormatError::SarifUnsupported),
+        Some(f) => Ok(f),
+        None => Ok(OutputFormat::Markdown),
+    }
 }
 
 #[cfg(test)]
@@ -213,18 +231,26 @@ mod tests {
 
     #[test]
     fn test_resolve_incident_format_none_defaults_to_markdown() {
-        assert_eq!(resolve_incident_format(None), OutputFormat::Markdown);
+        assert_eq!(resolve_incident_format(None), Ok(OutputFormat::Markdown));
     }
 
     #[test]
     fn test_resolve_incident_format_some_returns_cli_value() {
         assert_eq!(
             resolve_incident_format(Some(OutputFormat::Json)),
-            OutputFormat::Json
+            Ok(OutputFormat::Json)
         );
         assert_eq!(
             resolve_incident_format(Some(OutputFormat::Markdown)),
-            OutputFormat::Markdown
+            Ok(OutputFormat::Markdown)
+        );
+    }
+
+    #[test]
+    fn test_resolve_incident_format_rejects_sarif() {
+        assert_eq!(
+            resolve_incident_format(Some(OutputFormat::Sarif)),
+            Err(IncidentFormatError::SarifUnsupported)
         );
     }
 }

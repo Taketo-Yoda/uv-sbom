@@ -209,6 +209,7 @@ mod tests {
     async fn test_check_with_progress_no_vulnerabilities() {
         let repo = MockVulnerabilityRepository {
             vulnerabilities: vec![],
+            ..Default::default()
         };
         let use_case = CheckVulnerabilitiesUseCase::new(repo);
 
@@ -225,6 +226,7 @@ mod tests {
 
         let repo = MockVulnerabilityRepository {
             vulnerabilities: vec![pkg_vulns],
+            ..Default::default()
         };
         let use_case = CheckVulnerabilitiesUseCase::new(repo);
 
@@ -245,6 +247,7 @@ mod tests {
 
         let repo = MockVulnerabilityRepository {
             vulnerabilities: vec![pkg_vulns1, pkg_vulns2],
+            ..Default::default()
         };
         let use_case = CheckVulnerabilitiesUseCase::new(repo);
 

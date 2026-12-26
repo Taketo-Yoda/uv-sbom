@@ -15,6 +15,10 @@
 #   cargo run -- -p examples/sample-project -f markdown \
 #     -c examples/sample-project/config/uv-sbom.config.yml
 
+# Output format: json, markdown (md), or sarif
+# (sarif writes a SARIF 2.1.0 log for GitHub Code Scanning)
+# format: json
+
 # Output language: en | ja
 # lang: en
 
@@ -29,6 +33,12 @@ abandoned_threshold_days: 730
 
 # Detect locked versions that have been yanked on PyPI
 # check_yanked: false
+
+# Warn about locked package versions published to PyPI within fresh_release_days
+# check_fresh_releases: false
+
+# Age threshold in days for fresh-release detection (default: 7)
+# fresh_release_days: 7
 
 # Detect packages sourced from non-PyPI origins (git, path, url, private registries)
 # check_non_pypi: false

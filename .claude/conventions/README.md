@@ -26,6 +26,7 @@ change-history rows describe past events, so they do not count as consumers.
 | Local CI-check commands | `ci-checks.md` |
 | Rust test placement | `testing.md` |
 | Message catalog location and new-key procedure | `i18n.md` |
+| Error message localization scope (which layers' error text is localized) | `error-localization.md` |
 | What needs a CHANGELOG entry, per-feature entry ownership, reference numbers, non-owner PR line | `changelog.md` |
 | Label list and label choice for `.claude/`-only Issues | `labels.md` |
 | How a subtask names its parent epic and sibling dependencies | `subtask-links.md` |

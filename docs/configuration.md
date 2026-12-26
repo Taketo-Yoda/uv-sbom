@@ -49,7 +49,7 @@ uv-sbom --config ./custom-config.yml
 **Example configuration file** (`uv-sbom.config.yml`):
 
 ```yaml
-# Output format: json, markdown, or md
+# Output format: json, markdown (md), or sarif
 format: markdown
 
 # Output language: en | ja
@@ -86,6 +86,12 @@ license_policy:
 # Check for yanked versions on PyPI
 # check_yanked: false
 
+# Warn about locked package versions published to PyPI within fresh_release_days
+# check_fresh_releases: false
+
+# Age threshold in days for fresh-release detection (default: 7)
+# fresh_release_days: 7
+
 # Enrich CVE results with EPSS scores and CISA KEV status
 # check_exploitability: false
 
@@ -97,7 +103,7 @@ license_policy:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `format` | string | No | Output format (`json` / `markdown` / `md`). Any other value is a config error (exit code `3`) |
+| `format` | string | No | Output format (`json` / `markdown` / `md` / `sarif`). Any other value is a config error (exit code `3`) |
 | `exclude_packages` | string[] | No | Package exclusion patterns (supports wildcards) |
 | `check_cve` | bool | No | Override CVE checking behavior. Defaults to true when unset |
 | `severity_threshold` | string | No | Severity threshold (`low` / `medium` / `high` / `critical`) |
@@ -112,6 +118,8 @@ license_policy:
 | `check_abandoned` | bool | No | Enable abandoned package detection (opt-in, default: false) |
 | `abandoned_threshold_days` | integer | No | Inactivity threshold in days for abandoned package detection (default: 730) |
 | `check_yanked` | bool | No | Enable yanked version detection (opt-in, default: false) |
+| `check_fresh_releases` | bool | No | Enable fresh release detection (opt-in, default: false) |
+| `fresh_release_days` | integer | No | Cooldown window in days for fresh release detection (default: 7) |
 | `check_non_pypi` | bool | No | Enable non-PyPI source detection (opt-in, default: false) |
 | `exclude_groups` | string[] | No | Dependency groups whose exclusively-reachable packages are excluded from the SBOM |
 | `check_exploitability` | bool | No | Enrich CVE results with EPSS scores and CISA KEV status (opt-in, default: false) |
@@ -121,15 +129,17 @@ license_policy:
 
 ## Priority and Merge Rules
 
-- **`format` validation**: Accepted values are `json`, `markdown`, and `md` (case-insensitive). Any other value causes a config error and the tool exits with code `3`. The error message is: `Invalid config: format must be one of: json, markdown. Got: "<value>"`
+- **`format` validation**: Accepted values are `json`, `markdown`, `md`, and `sarif` (case-insensitive). Any other value causes a config error and the tool exits with code `3`. The error message is: `Invalid config: format must be one of: json, markdown, sarif. Got: "<value>"`
 - **CLI arguments override config file values** for scalar fields (`format`, `severity_threshold`, `cvss_threshold`). An explicit `--format json` also overrides a config `format: markdown`
 - **`check_cve`** defaults to true when unset. Set to false in config to disable. Use --no-check-cve CLI flag to opt out
 - **`exclude_packages`** are **merged** from both CLI and config file, then deduplicated
 - **`ignore_cves`** are **merged** from both CLI (`--ignore-cve`) and config file, deduplicated by ID (CLI entry takes precedence for duplicates)
 - **`check_license`** is enabled if set via CLI flag OR config file (logical OR, same as `check_cve`)
-- **`--license-allow`** and **`--license-deny`** CLI options **override** config file `license_policy.allow` / `license_policy.deny` entirely (not merged)
+- **`--license-allow`** and **`--license-deny`** CLI options **override** config file `license_policy.allow` / `license_policy.deny` entirely (not merged). Config file `license_policy.unknown` still applies when CLI lists are given (default: `warn`)
+- **`--check-license`** with no allow/deny list (from the CLI or the config file) prints a warning on stderr, because no license is flagged by name. The warning is not printed when `license_policy.unknown` is `deny`, or with JSON output
 - **`check_abandoned`** is opt-in (default: false). Enable via CLI flag `--check-abandoned` or config file `check_abandoned: true`. The `abandoned_threshold_days` value follows CLI > config file > default (730) resolution order.
 - **`check_yanked`** is opt-in (default: false). Enable via CLI flag `--check-yanked` or config file `check_yanked: true`.
+- **`check_fresh_releases`** is opt-in (default: false). Enable via CLI flag `--check-fresh-releases` or config file `check_fresh_releases: true`. The `fresh_release_days` value follows CLI > config file > default (7) resolution order.
 - **`check_non_pypi`** is opt-in (default: false). Enable via CLI flag `--check-non-pypi` or config file `check_non_pypi: true`.
 - **`check_exploitability`** is opt-in (default: false). Enable via CLI flag `--check-exploitability` or config file `check_exploitability: true`. Requires CVE checking (conflicts with `--no-check-cve`).
 - **`exclude_groups`**: CLI `--exclude-groups` **overrides** the config file value entirely (not merged). `--production-only` resolves all group names from the lockfile at runtime and takes precedence over both CLI and config.

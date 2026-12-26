@@ -2,7 +2,7 @@ use crate::shared::error::SbomError;
 use crate::shared::Result;
 use std::fs::{self, File, Metadata};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Maximum file size for security (100 MB)
 /// This prevents DoS attacks via excessively large files
@@ -34,7 +34,8 @@ pub struct FileValidationResult {
 ///
 /// # Errors
 /// Returns `SbomError::SecurityError` for symlinks or non-files
-/// Returns `SbomError::FileReadError` for metadata read failures or size violations
+/// Returns `SbomError::FileTooLarge` for size violations
+/// Returns `SbomError::FileReadError` for metadata read failures
 pub fn validate_and_get_metadata(
     path: &Path,
     file_description: &str,
@@ -70,14 +71,11 @@ pub fn validate_and_get_metadata(
 
     // Security check: File size limit
     if metadata.len() > max_size {
-        return Err(SbomError::FileReadError {
+        return Err(SbomError::FileTooLarge {
             path: path.to_path_buf(),
-            details: format!(
-                "{} is too large ({} bytes). Maximum allowed size is {} bytes",
-                file_description,
-                metadata.len(),
-                max_size
-            ),
+            description: file_description.to_string(),
+            size: metadata.len(),
+            max: max_size,
         }
         .into());
     }
@@ -92,6 +90,8 @@ pub fn validate_and_get_metadata(
 /// - File type validation
 /// - File size limits
 /// - TOCTOU mitigation by verifying metadata after opening
+/// - A bounded read: at most `max_size` bytes are read, so a file that grows
+///   after the metadata checks is rejected instead of read without limit (#1301)
 ///
 /// # Arguments
 /// * `path` - The path to the file to read
@@ -102,7 +102,9 @@ pub fn validate_and_get_metadata(
 /// The file contents as a String
 ///
 /// # Errors
-/// Returns appropriate `SbomError` variants for various failure modes
+/// Returns `SbomError::SecurityError` for symlinks, non-regular files, or a
+/// file that changed after validation; `SbomError::FileTooLarge` for size
+/// violations; `SbomError::FileReadError` for I/O or UTF-8 failures
 pub fn read_file_with_security(
     path: &Path,
     file_description: &str,
@@ -113,7 +115,7 @@ pub fn read_file_with_security(
     let initial_size = validation.metadata.len();
 
     // Open file
-    let mut file = File::open(path).map_err(|e| SbomError::FileReadError {
+    let file = File::open(path).map_err(|e| SbomError::FileReadError {
         path: path.to_path_buf(),
         details: format!("Failed to open {}: {}", file_description, e),
     })?;
@@ -137,15 +139,56 @@ pub fn read_file_with_security(
         .into());
     }
 
-    // Read file contents
-    let mut contents = String::new();
-    file.read_to_string(&mut contents)
+    // The opened file must still be a regular file
+    if !fd_metadata.is_file() {
+        return Err(SbomError::SecurityError {
+            path: path.to_path_buf(),
+            reason: format!("{} is not a regular file", file_description),
+            hint: "Please specify a regular file, not a directory or special file.".to_string(),
+        }
+        .into());
+    }
+
+    read_bounded_to_string(file, path, file_description, max_size)
+}
+
+/// Reads at most `max_size` bytes from `reader` as UTF-8.
+///
+/// A reader yielding more than `max_size` bytes is rejected with
+/// `SbomError::FileTooLarge` even if the file grew after the metadata checks
+/// (#1301). The reported `size` is then a lower bound (`max_size + 1`).
+fn read_bounded_to_string<R: Read>(
+    reader: R,
+    path: &Path,
+    file_description: &str,
+    max_size: u64,
+) -> Result<String> {
+    let mut buf = Vec::new();
+    reader
+        .take(max_size.saturating_add(1))
+        .read_to_end(&mut buf)
         .map_err(|e| SbomError::FileReadError {
             path: path.to_path_buf(),
             details: format!("Failed to read {}: {}", file_description, e),
         })?;
 
-    Ok(contents)
+    if buf.len() as u64 > max_size {
+        return Err(SbomError::FileTooLarge {
+            path: path.to_path_buf(),
+            description: file_description.to_string(),
+            size: buf.len() as u64,
+            max: max_size,
+        }
+        .into());
+    }
+
+    String::from_utf8(buf).map_err(|e| {
+        SbomError::FileReadError {
+            path: path.to_path_buf(),
+            details: format!("Failed to read {}: {}", file_description, e),
+        }
+        .into()
+    })
 }
 
 /// Validates that a directory path is safe.
@@ -250,12 +293,32 @@ pub fn validate_url_component(component: &str, component_type: &str) -> Result<(
     Ok(())
 }
 
-/// Environment variables that are safe to pass to child processes (uv, git).
+/// Environment variables that are safe to pass to any child process (uv, git).
 ///
 /// Only variables required for basic process execution are allowed.
 /// Security-sensitive variables (UV_INDEX_URL, GIT_DIR, proxy settings,
 /// authentication tokens) are deliberately excluded.
 const SAFE_ENV_VARS: &[&str] = &["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT"];
+
+/// Additional environment variables passed only to `uv` subprocesses.
+///
+/// `uv lock` must reach PyPI through TLS-terminating proxies (#1379).
+/// These variables carry the user's network configuration — a CA bundle
+/// path and proxy URLs — not application secrets. They are intentionally
+/// withheld from non-network subprocesses (e.g. `git show`) to limit the
+/// blast radius: `HTTPS_PROXY` / `https_proxy` may embed credentials
+/// (`https://user:pass@proxy/`) that should not appear in git's stderr.
+///
+/// **Trade-off (M-10)**: honouring `SSL_CERT_FILE` means the caller can
+/// replace the trust root. An attacker who controls the environment is
+/// already deep, but the risk is accepted rather than dismissed.
+const UV_EXTRA_ENV_VARS: &[&str] = &[
+    "SSL_CERT_FILE",
+    "HTTPS_PROXY",
+    "https_proxy",
+    "NO_PROXY",
+    "no_proxy",
+];
 
 /// Applies environment sanitization to a [`std::process::Command`]:
 /// clears all inherited variables and re-adds only the safe allowlist.
@@ -276,6 +339,32 @@ pub fn sanitize_async_command_env(
 ) -> &mut tokio::process::Command {
     cmd.env_clear();
     for key in SAFE_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Like [`sanitize_command_env`], but also passes proxy/TLS variables
+/// needed by `uv` to reach package registries (#1379).
+pub fn sanitize_uv_command_env(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    sanitize_command_env(cmd);
+    for key in UV_EXTRA_ENV_VARS {
+        if let Ok(val) = std::env::var(key) {
+            cmd.env(key, val);
+        }
+    }
+    cmd
+}
+
+/// Like [`sanitize_async_command_env`], but also passes proxy/TLS
+/// variables needed by `uv` to reach package registries (#1379).
+pub fn sanitize_uv_async_command_env(
+    cmd: &mut tokio::process::Command,
+) -> &mut tokio::process::Command {
+    sanitize_async_command_env(cmd);
+    for key in UV_EXTRA_ENV_VARS {
         if let Ok(val) = std::env::var(key) {
             cmd.env(key, val);
         }
@@ -342,6 +431,68 @@ pub fn validate_path_containment(root: &Path, child: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Validates that no component in `path`'s parent directory chain is a symlink
+/// that escapes its containing directory.
+///
+/// Walks each component of the parent path and checks `symlink_metadata` for
+/// symlinks. When a symlink is found, its canonical resolution is compared
+/// against the canonical resolution of its parent directory. If the symlink
+/// resolves to a location outside its parent (e.g. `evil_link -> /etc`), the
+/// write is rejected with `SbomError::SecurityError`. System-managed symlinks
+/// that stay within the same directory tree (e.g. macOS `/var -> /private/var`)
+/// are allowed.
+///
+/// When the parent does not exist, returns `Ok(())` silently — callers are
+/// expected to validate parent existence separately (e.g. `validate_parent_directory`).
+pub fn validate_parent_not_symlinked(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        if parent.exists() {
+            let mut accumulated = PathBuf::new();
+            for component in parent.components() {
+                let parent_of_component = accumulated.clone();
+                accumulated.push(component);
+                if let Ok(meta) = fs::symlink_metadata(&accumulated) {
+                    if meta.is_symlink() {
+                        let canonical_base = if parent_of_component.as_os_str().is_empty() {
+                            std::env::current_dir()
+                                .unwrap_or_else(|_| PathBuf::from(std::path::MAIN_SEPARATOR_STR))
+                        } else {
+                            parent_of_component.canonicalize().map_err(|e| {
+                                SbomError::SecurityError {
+                                    path: path.to_path_buf(),
+                                    reason: format!("Failed to resolve parent directory: {}", e),
+                                    hint: "Ensure the parent directory exists and is accessible."
+                                        .to_string(),
+                                }
+                            })?
+                        };
+                        let canonical_target =
+                            accumulated
+                                .canonicalize()
+                                .map_err(|e| SbomError::SecurityError {
+                                    path: path.to_path_buf(),
+                                    reason: format!("Failed to resolve symbolic link: {}", e),
+                                    hint: "Ensure the symbolic link target exists.".to_string(),
+                                })?;
+                        if !canonical_target.starts_with(&canonical_base) {
+                            return Err(SbomError::SecurityError {
+                                path: path.to_path_buf(),
+                                reason: format!(
+                                    "Parent path component is a symbolic link that escapes its directory: {}",
+                                    accumulated.display()
+                                ),
+                                hint: "For security reasons, output paths through symlinked directories that resolve outside their parent are not allowed. Use a direct path instead.".to_string(),
+                            }
+                            .into());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Strips userinfo (credentials) from a URL string.
 ///
 /// Turns `https://user:pass@host/path` into `https://host/path`.
@@ -368,6 +519,46 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use tempfile::TempDir;
+
+    fn assert_file_too_large(err: anyhow::Error) {
+        assert!(
+            matches!(
+                err.downcast_ref::<SbomError>(),
+                Some(SbomError::FileTooLarge { .. })
+            ),
+            "expected FileTooLarge, got: {err}"
+        );
+    }
+
+    #[test]
+    fn test_read_bounded_rejects_endless_reader() {
+        let err = read_bounded_to_string(std::io::repeat(b'a'), Path::new("x"), "test file", 16)
+            .unwrap_err();
+        assert_file_too_large(err);
+    }
+
+    #[test]
+    fn test_read_bounded_accepts_exact_limit() {
+        let content = read_bounded_to_string(&b"abcd"[..], Path::new("x"), "test file", 4).unwrap();
+        assert_eq!(content, "abcd");
+    }
+
+    #[test]
+    fn test_read_bounded_rejects_one_byte_over_limit() {
+        let err =
+            read_bounded_to_string(&b"abcde"[..], Path::new("x"), "test file", 4).unwrap_err();
+        assert_file_too_large(err);
+    }
+
+    #[test]
+    fn test_read_bounded_rejects_invalid_utf8() {
+        let err =
+            read_bounded_to_string(&[0xff, 0xfe][..], Path::new("x"), "test file", 16).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<SbomError>(),
+            Some(SbomError::FileReadError { .. })
+        ));
+    }
 
     #[test]
     fn test_max_file_size_constant() {
@@ -582,11 +773,11 @@ mod tests {
 
     #[test]
     fn test_validate_path_containment_rejects_symlink_escape() {
-        let dir = TempDir::new().unwrap();
-        let target = TempDir::new().unwrap();
-        let link = dir.path().join("escape");
         #[cfg(unix)]
         {
+            let dir = TempDir::new().unwrap();
+            let target = TempDir::new().unwrap();
+            let link = dir.path().join("escape");
             std::os::unix::fs::symlink(target.path(), &link).unwrap();
             assert!(validate_path_containment(dir.path(), &link).is_err());
         }
@@ -619,5 +810,109 @@ mod tests {
     #[test]
     fn test_redact_url_credentials_non_url_unchanged() {
         assert_eq!(redact_url_credentials("not a url"), "not a url");
+    }
+
+    #[test]
+    fn test_sanitize_command_does_not_pass_proxy_vars() {
+        let mut cmd = std::process::Command::new("env");
+        sanitize_command_env(&mut cmd);
+
+        let keys: Vec<String> = cmd
+            .get_envs()
+            .filter_map(|(k, v)| v.map(|_| k.to_string_lossy().into_owned()))
+            .collect();
+
+        for var in UV_EXTRA_ENV_VARS {
+            assert!(
+                !keys.iter().any(|k| k == *var),
+                "{var} must NOT be passed by sanitize_command_env (use sanitize_uv_command_env)"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sanitize_uv_command_preserves_tls_and_proxy_vars() {
+        let mut cmd = std::process::Command::new("env");
+        sanitize_uv_command_env(&mut cmd);
+
+        let keys: Vec<String> = cmd
+            .get_envs()
+            .filter_map(|(k, v)| v.map(|_| k.to_string_lossy().into_owned()))
+            .collect();
+
+        for var in [
+            "SSL_CERT_FILE",
+            "HTTPS_PROXY",
+            "https_proxy",
+            "NO_PROXY",
+            "no_proxy",
+        ] {
+            if std::env::var(var).is_ok() {
+                assert!(
+                    keys.iter().any(|k| k == var),
+                    "{var} should be preserved by sanitize_uv_command_env"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_validate_parent_not_symlinked_accepts_normal_path() {
+        let dir = TempDir::new().unwrap();
+        let file_path = dir.path().join("output.json");
+        assert!(validate_parent_not_symlinked(&file_path).is_ok());
+    }
+
+    #[test]
+    fn test_validate_parent_not_symlinked_nonexistent_parent_ok() {
+        let path = PathBuf::from("/nonexistent/directory/output.json");
+        assert!(validate_parent_not_symlinked(&path).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_rejects_escaping_symlink() {
+        let base_dir = TempDir::new().unwrap();
+        let escape_target = TempDir::new().unwrap();
+        let link_dir = base_dir.path().join("escape_link");
+        std::os::unix::fs::symlink(escape_target.path(), &link_dir).unwrap();
+
+        let file_path = link_dir.join("output.json");
+        let result = validate_parent_not_symlinked(&file_path);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+        assert!(err.contains("escapes"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_rejects_nested_escaping_symlink() {
+        let base_dir = TempDir::new().unwrap();
+        let escape_target = TempDir::new().unwrap();
+        let sub_dir = base_dir.path().join("sub");
+        fs::create_dir(&sub_dir).unwrap();
+        let link_dir = sub_dir.join("escape_link");
+        std::os::unix::fs::symlink(escape_target.path(), &link_dir).unwrap();
+
+        let file_path = link_dir.join("output.json");
+        let result = validate_parent_not_symlinked(&file_path);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+        assert!(err.contains("escapes"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_parent_not_symlinked_allows_same_tree_symlink() {
+        let dir = TempDir::new().unwrap();
+        let real_dir = dir.path().join("real_dir");
+        fs::create_dir(&real_dir).unwrap();
+        let link_dir = dir.path().join("link_dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+
+        let file_path = link_dir.join("output.json");
+        assert!(validate_parent_not_symlinked(&file_path).is_ok());
     }
 }

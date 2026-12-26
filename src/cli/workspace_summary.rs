@@ -26,6 +26,7 @@ pub struct MemberFindings {
     pub has_license_violations: bool,
     pub has_abandoned_packages: bool,
     pub has_yanked_packages: bool,
+    pub has_fresh_releases: bool,
     pub has_non_pypi_packages: bool,
     pub has_python_incompatibilities: bool,
 }
@@ -49,6 +50,10 @@ impl MemberFindings {
                 .is_some_and(|r| !r.is_empty()),
             has_yanked_packages: response
                 .yanked_packages_report
+                .as_ref()
+                .is_some_and(|r| !r.is_empty()),
+            has_fresh_releases: response
+                .fresh_release_report
                 .as_ref()
                 .is_some_and(|r| !r.is_empty()),
             has_non_pypi_packages: response
@@ -77,6 +82,7 @@ pub struct EnabledChecks {
     pub license: bool,
     pub abandoned: bool,
     pub yanked: bool,
+    pub fresh_releases: bool,
     pub non_pypi: bool,
     pub python_compatibility: bool,
 }
@@ -89,6 +95,7 @@ impl EnabledChecks {
             license: merged.check_license,
             abandoned: merged.check_abandoned,
             yanked: merged.check_yanked,
+            fresh_releases: merged.check_fresh_releases,
             non_pypi: merged.check_non_pypi,
             python_compatibility: merged.target_python.is_some(),
         }
@@ -99,6 +106,7 @@ impl EnabledChecks {
             || self.license
             || self.abandoned
             || self.yanked
+            || self.fresh_releases
             || self.non_pypi
             || self.python_compatibility
     }
@@ -179,6 +187,14 @@ pub fn render_workspace_aggregate(
             msgs,
         ));
     }
+    if enabled.fresh_releases {
+        lines.push(render_member_list_line(
+            findings,
+            |f| f.has_fresh_releases,
+            msgs.workspace_aggregate_fresh_releases,
+            msgs,
+        ));
+    }
     if enabled.non_pypi {
         lines.push(render_member_list_line(
             findings,
@@ -252,6 +268,7 @@ mod tests {
             has_license_violations: license,
             has_abandoned_packages: false,
             has_yanked_packages: false,
+            has_fresh_releases: false,
             has_non_pypi_packages: false,
             has_python_incompatibilities: false,
         }
@@ -263,6 +280,7 @@ mod tests {
             license: false,
             abandoned: false,
             yanked: false,
+            fresh_releases: false,
             non_pypi: false,
             python_compatibility: false,
         }
@@ -301,6 +319,7 @@ mod tests {
 
         assert!(!lines.iter().any(|l| l.contains("license")));
         assert!(!lines.iter().any(|l| l.contains("abandoned")));
+        assert!(!lines.iter().any(|l| l.contains("fresh releases")));
         assert!(!lines.iter().any(|l| l.contains("non-PyPI")));
         assert!(!lines.iter().any(|l| l.contains("Python-incompatible")));
     }
@@ -341,6 +360,43 @@ mod tests {
     }
 
     #[test]
+    fn test_render_lists_members_with_fresh_releases() {
+        let msgs = Messages::for_locale(Locale::En);
+        let mut worker = findings("worker", 0, false);
+        worker.has_fresh_releases = true;
+        let members = vec![findings("api", 0, false), worker];
+        let enabled = EnabledChecks {
+            fresh_releases: true,
+            ..disabled_checks()
+        };
+
+        let lines = render_workspace_aggregate(&members, &enabled, msgs);
+
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[2], "Members with fresh releases: worker");
+    }
+
+    #[test]
+    fn test_render_fresh_releases_line_shows_none_when_enabled_without_findings() {
+        let msgs = Messages::for_locale(Locale::Ja);
+        let members = vec![findings("api", 0, false)];
+        let enabled = EnabledChecks {
+            fresh_releases: true,
+            ..disabled_checks()
+        };
+
+        let lines = render_workspace_aggregate(&members, &enabled, msgs);
+
+        assert_eq!(
+            lines[2],
+            format!(
+                "新規リリースがあるメンバー: {}",
+                msgs.workspace_aggregate_none
+            )
+        );
+    }
+
+    #[test]
     fn test_render_returns_empty_when_no_check_enabled() {
         let msgs = Messages::for_locale(Locale::En);
         let members = vec![findings("api", 0, false)];
@@ -362,8 +418,37 @@ mod tests {
         assert_eq!(findings.actionable_cve_count, 0);
         assert!(!findings.has_license_violations);
         assert!(!findings.has_abandoned_packages);
+        assert!(!findings.has_fresh_releases);
         assert!(!findings.has_non_pypi_packages);
         assert!(!findings.has_python_incompatibilities);
+    }
+
+    #[test]
+    fn test_from_response_reports_fresh_releases() {
+        use crate::application::read_models::{FreshReleaseReport, FreshReleaseView};
+        use chrono::{TimeZone, Utc};
+
+        let empty = SbomResponse::builder()
+            .metadata(SbomGenerator::generate_default_metadata())
+            .fresh_release_report(FreshReleaseReport::default())
+            .build()
+            .expect("should build response with empty fresh release report");
+        assert!(!MemberFindings::from_response("api", &empty).has_fresh_releases);
+
+        let with_finding = SbomResponse::builder()
+            .metadata(SbomGenerator::generate_default_metadata())
+            .fresh_release_report(FreshReleaseReport {
+                findings: vec![FreshReleaseView {
+                    name: "new-lib".to_string(),
+                    version: "1.0.0".to_string(),
+                    upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                    days_since_release: 2,
+                }],
+                threshold_days: 7,
+            })
+            .build()
+            .expect("should build response with a fresh release finding");
+        assert!(MemberFindings::from_response("api", &with_finding).has_fresh_releases);
     }
 
     #[test]
@@ -432,6 +517,7 @@ mod tests {
             license: false,
             abandoned: true,
             yanked: false,
+            fresh_releases: false,
             non_pypi: false,
             python_compatibility: true,
         };

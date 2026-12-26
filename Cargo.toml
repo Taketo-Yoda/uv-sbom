@@ -1,13 +1,11 @@
 [package]
 name = "uv-sbom"
-version = "4.3.1"
+version = "4.4.0"
 edition = "2021"
 authors = ["Taketo Yoda <exhaust7.drs@gmail.com>"]
 description = "SBOM generation tool for uv projects - Generate CycloneDX SBOMs from uv.lock files"
 license = "MIT"
 repository = "https://github.com/Taketo-Yoda/uv-sbom"
-homepage = "https://github.com/Taketo-Yoda/uv-sbom"
-documentation = "https://github.com/Taketo-Yoda/uv-sbom"
 readme = "README.md"
 keywords = ["sbom", "cyclonedx", "uv", "security", "supply-chain"]
 categories = ["command-line-utilities", "development-tools"]
@@ -39,12 +37,14 @@ owo-colors = "4.3"
 futures = "0.3"
 pep440_rs = "0.7"
 cvss = { version = "3", default-features = false, features = ["std", "v3", "v4"] }
+sha2 = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 archaven = "=1.1.0"
 assert_cmd = "2.2"
 predicates = "3"
 wiremock = "0.6"
+jsonschema = { version = "0.66", default-features = false }
 
 [[bin]]
 name = "uv-sbom"

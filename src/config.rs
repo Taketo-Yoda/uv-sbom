@@ -3,6 +3,8 @@
 //! Provides YAML-based configuration through `uv-sbom.config.yml` files,
 //! including data structures, file loading, and validation.
 
+use crate::shared::error::SbomError;
+use crate::shared::security::read_file_with_security;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,13 +21,10 @@ pub const CONFIG_FILENAME: &str = "uv-sbom.config.yml";
 /// of any `i18n` dependency (see `.claude/CLAUDE.md` → "Error Message
 /// Localization Policy", decided in #832).
 ///
-/// Defined here rather than as new `SbomError` variants in `src/shared/error.rs`
-/// because `src/main.rs` declares its own `mod shared;` while also importing
-/// `uv_sbom::config`, making `shared::error::SbomError` (binary copy) and
-/// `uv_sbom::shared::error::SbomError` (library copy) distinct types; a
-/// downcast-based renderer in the CLI layer would silently fail depending on
-/// which copy raised the error. `ConfigError` lives only in the library, with
-/// no binary-side shadow type, avoiding that pitfall entirely.
+/// Kept separate from `SbomError` in `src/shared/error.rs` so the CLI can
+/// localize every config failure with one exhaustive match in
+/// `render_config_error`. Failures from the shared file reader are mapped onto
+/// these variants in `map_read_error`.
 #[derive(Debug, Error)]
 pub enum ConfigError {
     /// `generate_config_template` was asked to write `filename` into `dir`, but
@@ -78,7 +77,7 @@ pub enum ConfigError {
 
     /// `validate_config` found a top-level `format` value that `OutputFormat`'s
     /// `FromStr` would reject (accepted: `json`, `markdown`, `md`, case-insensitive).
-    #[error("Invalid config: format must be one of: json, markdown. Got: \"{value}\"")]
+    #[error("Invalid config: format must be one of: json, markdown, sarif. Got: \"{value}\"")]
     InvalidFormat { value: String },
 
     /// `validate_config` found a `severity_threshold` value that does not match
@@ -106,7 +105,7 @@ pub enum ConfigError {
 const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 # Documentation: https://github.com/Taketo-Yoda/uv-sbom#configuration
 
-# Output format: json | markdown
+# Output format: json | markdown | sarif
 # format: json
 
 # Output language: en | ja
@@ -161,6 +160,12 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 
 # Check for locked package versions yanked on PyPI
 # check_yanked: false
+
+# Warn about locked package versions published to PyPI within fresh_release_days
+# check_fresh_releases: false
+
+# Age threshold in days for fresh-release detection (default: 7)
+# fresh_release_days: 7
 
 # Detect packages sourced from non-PyPI origins (git, path, url, private registries)
 # check_non_pypi: false
@@ -224,6 +229,8 @@ pub struct ConfigFile {
     pub check_abandoned: Option<bool>,
     pub abandoned_threshold_days: Option<u64>,
     pub check_yanked: Option<bool>,
+    pub check_fresh_releases: Option<bool>,
+    pub fresh_release_days: Option<u64>,
     pub check_non_pypi: Option<bool>,
     pub check_exploitability: Option<bool>,
     pub exclude_groups: Option<Vec<String>>,
@@ -256,59 +263,32 @@ impl IgnoreCve {
     }
 }
 
-/// Load config from an explicit path. Returns an error if the file is not found.
-///
-/// Unknown fields are captured in [`ConfigFile::unknown_fields`] but are *not*
-/// warned about here: this function has no `Locale`, so emitting a localized,
-/// user-facing warning is the caller's responsibility (see
-/// `cli::config_resolver::loader::load_config`).
 /// Maximum config file size (1 MiB). Config files should be small; this limit
 /// defends against resource exhaustion from accidentally or maliciously large
 /// files (e.g., YAML billion-laughs anchors).
 const MAX_CONFIG_SIZE: u64 = 1024 * 1024;
 
+/// Load config from an explicit path. Returns an error if the file is not found.
+///
+/// The file is read with [`read_file_with_security`], so symbolic links,
+/// non-regular files (FIFOs, devices), and files over [`MAX_CONFIG_SIZE`] are
+/// rejected, and the read itself is bounded to that size (#1301).
+///
+/// Unknown fields are captured in [`ConfigFile::unknown_fields`] but are *not*
+/// warned about here: this function has no `Locale`, so emitting a localized,
+/// user-facing warning is the caller's responsibility (see
+/// `cli::config_resolver::loader::load_config`).
+///
+/// # Errors
+/// - [`ConfigError::ReadFailed`] for a missing file, a symbolic link, a
+///   non-regular file, or an I/O or UTF-8 failure
+/// - [`ConfigError::FileTooLarge`] for a file over [`MAX_CONFIG_SIZE`], found
+///   from its metadata or during the bounded read
+/// - [`ConfigError::ParseFailed`] for invalid YAML
+/// - any variant returned by `validate_config` for invalid values
 pub fn load_config_from_path(path: &Path) -> Result<ConfigFile, ConfigError> {
-    // Use symlink_metadata so we detect symlinks before following them
-    let metadata = std::fs::symlink_metadata(path).map_err(|source| ConfigError::ReadFailed {
-        path: path.to_path_buf(),
-        source,
-    })?;
-
-    // Reject symbolic links to prevent symlink-based attacks (e.g., pointing
-    // to /dev/zero which would hang on read)
-    if metadata.is_symlink() {
-        return Err(ConfigError::ReadFailed {
-            path: path.to_path_buf(),
-            source: std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "config file is a symbolic link; use a regular file instead",
-            ),
-        });
-    }
-
-    // Reject non-regular files (FIFOs, device files, etc.)
-    if !metadata.is_file() {
-        return Err(ConfigError::ReadFailed {
-            path: path.to_path_buf(),
-            source: std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "config path is not a regular file",
-            ),
-        });
-    }
-
-    if metadata.len() > MAX_CONFIG_SIZE {
-        return Err(ConfigError::FileTooLarge {
-            path: path.to_path_buf(),
-            size: metadata.len(),
-            max: MAX_CONFIG_SIZE,
-        });
-    }
-
-    let content = std::fs::read_to_string(path).map_err(|source| ConfigError::ReadFailed {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let content = read_file_with_security(path, "config file", MAX_CONFIG_SIZE)
+        .map_err(|err| map_read_error(path, err))?;
 
     let config: ConfigFile =
         serde_yaml_ng::from_str(&content).map_err(|source| ConfigError::ParseFailed {
@@ -319,6 +299,30 @@ pub fn load_config_from_path(path: &Path) -> Result<ConfigFile, ConfigError> {
     validate_config(&config)?;
 
     Ok(config)
+}
+
+/// Maps a [`read_file_with_security`] error onto the matching [`ConfigError`].
+fn map_read_error(path: &Path, err: anyhow::Error) -> ConfigError {
+    let source = match err.downcast::<SbomError>() {
+        Ok(SbomError::FileTooLarge { size, max, .. }) => {
+            return ConfigError::FileTooLarge {
+                path: path.to_path_buf(),
+                size,
+                max,
+            };
+        }
+        Ok(SbomError::SecurityError { reason, hint, .. }) => std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("{reason}; {hint}"),
+        ),
+        Ok(SbomError::FileReadError { details, .. }) => std::io::Error::other(details),
+        Ok(other) => std::io::Error::other(other.to_string()),
+        Err(other) => std::io::Error::other(other.to_string()),
+    };
+    ConfigError::ReadFailed {
+        path: path.to_path_buf(),
+        source,
+    }
 }
 
 /// Auto-discover config in a directory. Returns `None` silently if not found.
@@ -445,9 +449,9 @@ check_cve: false
 
     #[test]
     fn test_load_config_missing_file() {
-        let result = load_config_from_path(Path::new("/nonexistent/config.yml"));
-        assert!(result.is_err());
-        let err = format!("{}", result.unwrap_err());
+        let err = load_config_from_path(Path::new("/nonexistent/config.yml")).unwrap_err();
+        assert!(matches!(err, ConfigError::ReadFailed { .. }));
+        let err = format!("{}", err);
         assert!(err.contains("Failed to read config file"));
     }
 
@@ -534,6 +538,8 @@ another_unknown: value
         assert!(config.ignore_cves.is_none());
         assert!(config.check_abandoned.is_none());
         assert!(config.abandoned_threshold_days.is_none());
+        assert!(config.check_fresh_releases.is_none());
+        assert!(config.fresh_release_days.is_none());
         assert!(config.check_non_pypi.is_none());
         assert!(config.exclude_groups.is_none());
         assert!(config.target_python.is_none());
@@ -593,6 +599,25 @@ exclude_groups:
             result.err(),
             uncommented
         );
+        let config = result.unwrap();
+        assert_eq!(config.check_fresh_releases, Some(false));
+        assert_eq!(config.fresh_release_days, Some(7));
+    }
+
+    #[test]
+    fn test_load_config_with_fresh_release_keys() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        fs::write(
+            &config_path,
+            "check_fresh_releases: true\nfresh_release_days: 3\n",
+        )
+        .unwrap();
+
+        let config = load_config_from_path(&config_path).unwrap();
+        assert_eq!(config.check_fresh_releases, Some(true));
+        assert_eq!(config.fresh_release_days, Some(3));
+        assert!(config.unknown_fields.is_empty());
     }
 
     #[test]
@@ -631,7 +656,7 @@ exclude_groups:
         };
         assert_eq!(
             err.to_string(),
-            "Invalid config: format must be one of: json, markdown. Got: \"xml\""
+            "Invalid config: format must be one of: json, markdown, sarif. Got: \"xml\""
         );
     }
 
@@ -693,6 +718,52 @@ exclude_groups:
                 source
             );
         }
+    }
+
+    fn assert_read_failed_with(err: &ConfigError, needle: &str) {
+        match err {
+            ConfigError::ReadFailed { source, .. } => assert!(
+                source.to_string().contains(needle),
+                "expected '{needle}' in source, got: {source}"
+            ),
+            other => panic!("expected ReadFailed, got: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_config_file_at_size_limit_accepted() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        let mut content = "format: json\n".to_string();
+        content.push_str(&"#".repeat(MAX_CONFIG_SIZE as usize - content.len()));
+        fs::write(&config_path, content).unwrap();
+        let config = load_config_from_path(&config_path).unwrap();
+        assert_eq!(config.format.as_deref(), Some("json"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_config_device_file_rejected() {
+        let err = load_config_from_path(Path::new("/dev/null")).unwrap_err();
+        assert_read_failed_with(&err, "not a regular file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_config_fifo_rejected() {
+        let dir = TempDir::new().unwrap();
+        let fifo_path = dir.path().join("fifo_config.yml");
+        let created = std::process::Command::new("mkfifo")
+            .arg(&fifo_path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if !created {
+            return;
+        }
+
+        let err = load_config_from_path(&fifo_path).unwrap_err();
+        assert_read_failed_with(&err, "not a regular file");
     }
 
     #[cfg(unix)]

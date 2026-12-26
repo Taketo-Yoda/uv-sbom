@@ -1,10 +1,10 @@
 use crate::application::dto::OutputFormat;
+use crate::config::ConfigError;
 use crate::i18n::Locale;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::shared::Result;
 use pep440_rs::Version;
 use std::str::FromStr;
-use uv_sbom::config::ConfigError;
 
 /// Resolve `target_python` from CLI (highest priority) or config file, then validate
 /// that the resolved value parses as a PEP 440 version. This is the single point where
@@ -136,6 +136,15 @@ pub(super) fn resolve_abandoned_threshold_days(cli: Option<u64>, config: Option<
     cli.or(config).unwrap_or(DEFAULT_ABANDONED_THRESHOLD_DAYS)
 }
 
+/// Default age threshold (in days) for fresh-release detection when neither CLI
+/// nor config specifies one.
+pub(super) const DEFAULT_FRESH_RELEASE_DAYS: u64 = 7;
+
+/// Resolve `fresh_release_days`: CLI > config > default.
+pub(super) fn resolve_fresh_release_days(cli: Option<u64>, config: Option<u64>) -> u64 {
+    cli.or(config).unwrap_or(DEFAULT_FRESH_RELEASE_DAYS)
+}
+
 /// Resolve `baseline_file`: CLI > config > `None`.
 pub(super) fn resolve_baseline_file(
     cli: Option<&String>,
@@ -170,7 +179,7 @@ pub(super) fn validate_config_lang(
 /// explicitly chose a locale. Config values are validated by
 /// `validate_config_lang` before this function is called; the safety-net
 /// fallback is kept for defence-in-depth.
-pub(crate) fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
+pub fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
     cli.or_else(|| config.and_then(Locale::from_str))
         .unwrap_or(Locale::En)
 }
@@ -372,6 +381,25 @@ mod tests {
     // --- resolve_abandoned_threshold_days ---
 
     #[test]
+    fn test_resolve_fresh_release_days_cli_wins() {
+        assert_eq!(resolve_fresh_release_days(Some(3), Some(14)), 3);
+    }
+
+    #[test]
+    fn test_resolve_fresh_release_days_config_wins_over_default() {
+        assert_eq!(resolve_fresh_release_days(None, Some(14)), 14);
+    }
+
+    #[test]
+    fn test_resolve_fresh_release_days_default() {
+        assert_eq!(
+            resolve_fresh_release_days(None, None),
+            DEFAULT_FRESH_RELEASE_DAYS
+        );
+        assert_eq!(DEFAULT_FRESH_RELEASE_DAYS, 7);
+    }
+
+    #[test]
     fn test_resolve_abandoned_threshold_days_cli_wins() {
         assert_eq!(resolve_abandoned_threshold_days(Some(90), Some(365)), 90);
     }
@@ -417,7 +445,9 @@ mod tests {
 
     #[test]
     fn test_validate_config_format_accepts_valid_values() {
-        for value in ["json", "JSON", "Json", "markdown", "Markdown", "md", "MD"] {
+        for value in [
+            "json", "JSON", "Json", "markdown", "Markdown", "md", "MD", "sarif", "SARIF", "Sarif",
+        ] {
             assert!(
                 validate_config_format(Some(value)).is_ok(),
                 "rejected valid format: {value}"

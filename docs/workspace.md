@@ -57,9 +57,9 @@ Each member gets its own `sbom.json` containing only the packages reachable from
 
 ## Aggregate Summary
 
-After the per-member table, `--workspace` also prints an aggregate summary showing monorepo-wide health without opening every member's SBOM file: total CVE count, which members have license policy violations, and which members have abandoned / yanked / non-PyPI / Python-incompatible packages flagged. A line only appears for a check that was actually enabled for the run (e.g. `--check-license`); a check that wasn't run never prints a line, even an empty one.
+After the per-member table, `--workspace` also prints an aggregate summary showing monorepo-wide health without opening every member's SBOM file: total CVE count, which members have license policy violations, and which members have abandoned / yanked / fresh-release / non-PyPI / Python-incompatible packages flagged. A line only appears for a check that was actually enabled for the run (e.g. `--check-license`); a check that wasn't run never prints a line, even an empty one.
 
-Findings do not change the exit code in this mode. However, if a vulnerability in any member could not be evaluated because its details could not be fetched, the run exits with code `3` after writing all SBOMs (see [Incomplete Vulnerability Checks](security-checks.md#incomplete-vulnerability-checks)).
+The exit code combines all members and is decided only after every SBOM and the summaries are written. The run exits with code `1` if any member has a finding that would make a single-project run exit `1`: a vulnerability above the threshold, a license policy violation, an abandoned package, or a yanked package. Otherwise, if a vulnerability in any member could not be evaluated because its details could not be fetched, the run exits with code `3` (see [Incomplete Vulnerability Checks](security-checks.md#incomplete-vulnerability-checks)). A run with no findings exits `0`.
 
 ## Workspace Root Dependency Groups
 
@@ -86,6 +86,19 @@ Members with license policy violations: none
    Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning.
 ```
 
-> **Note:** `--workspace` and `--output` are mutually exclusive. In workspace mode, each member's SBOM is automatically written to `sbom.json` (or `sbom.md` for Markdown) inside the member's own directory.
+> **Note:** In workspace mode, each member's SBOM is automatically written to `sbom.json` (or `sbom.md` for Markdown) inside the member's own directory, so `--output` is not accepted.
+
+The following flags cannot be combined with `--workspace`. uv-sbom rejects the combination with an argument error and exits with code 2 before writing any file:
+
+- `--output`
+- `--diff`
+- `--init`
+- `--explain`
+- `--baseline` (and `--update-baseline`, which requires `--baseline`)
+- `--dry-run`
+- `--suggest-fix`
+- `--verify-links`
+
+The `baseline_file` config key is not supported in workspace mode either. Because a config file can be shared with single-project runs, uv-sbom does not reject it: it prints a warning on stderr, ignores the key, and applies no vulnerability baseline to any member. The warning does not affect the exit code.
 
 See [`examples/workspace/`](../examples/workspace/) for a runnable demo with two member packages (`api` and `worker`).

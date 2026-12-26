@@ -1,5 +1,5 @@
+use crate::config::IgnoreCve;
 use std::collections::HashSet;
-use uv_sbom::config::IgnoreCve;
 
 /// Merge two string lists and deduplicate.
 pub(super) fn merge_string_lists(cli: &[String], config: &Option<Vec<String>>) -> Vec<String> {

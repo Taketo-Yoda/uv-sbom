@@ -15,6 +15,7 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [License Compliance Check](#license-compliance-check)
 - [Abandoned Package Detection](#abandoned-package-detection)
 - [Yanked Version Detection](#yanked-version-detection)
+- [Fresh Release Detection](#fresh-release-detection)
 - [Non-PyPI Source Detection](#non-pypi-source-detection)
 - [Python Version Compatibility Check](#python-version-compatibility-check)
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
@@ -98,7 +99,7 @@ Such a finding cannot be compared with a threshold, so it affects the exit code 
 
 A failed detail request for a [malicious-package advisory](#malicious-packages) (`MAL-`) still gives exit code 1, because the ID alone is enough to fail the run.
 
-With `--workspace`, confirmed issues do not change the exit code, so only the exit code 3 rule applies (see [uv Workspace Support](workspace.md#aggregate-summary)).
+With `--workspace`, the same rules apply across all members: a confirmed issue in any member gives exit code 1, and otherwise an unevaluated finding in any member gives exit code 3 (see [uv Workspace Support](workspace.md#aggregate-summary)).
 
 Run uv-sbom again to retry. If the details of one advisory stay unavailable, review it manually and then ignore it with `--ignore-cve` or `ignore_cves` (neither applies to `--diff`). `--update-baseline` does not record findings with severity `UNKNOWN`.
 
@@ -145,7 +146,7 @@ When findings are suppressed, the Markdown vulnerability section includes a foot
 baseline_file: .uv-sbom-baseline.json
 ```
 
-**Mutual exclusion:** `--baseline` cannot be combined with `--no-check-cve` (baselines require vulnerability checking).
+**Mutual exclusion:** `--baseline` cannot be combined with `--no-check-cve` (baselines require vulnerability checking) or `--diff` (diff mode compares two lockfiles and does not apply baselines). When `baseline_file` is set in the config file and `--diff` is used, a warning is printed and the baseline is ignored.
 
 **CI workflow:**
 ```bash
@@ -164,7 +165,7 @@ Use the `--check-license` option to check packages against a configurable licens
 # Enable license compliance check (using config file policy)
 uv-sbom --check-license --format markdown
 
-# With inline policy (overrides config file)
+# With inline policy (overrides config file allow/deny lists; `unknown` still applies)
 uv-sbom --check-license --license-allow "MIT,Apache-2.0,BSD-*" --license-deny "GPL-3.0,AGPL-*"
 
 # Combined with vulnerability check
@@ -220,7 +221,7 @@ uv-sbom --check-abandoned --check-license --severity-threshold high
 **Output:**
 - **Summary table row**: `| Abandoned packages | N | ⚠️ |` when count > 0, `✅` when count == 0
 - **Abandoned Packages section**: Table with Package, Version, Last Release date, Days Inactive, and Type (Direct / Transitive)
-- When `--check-abandoned` is not passed, the section is omitted entirely and the Summary row shows `_Abandoned package check skipped._`
+- When `--check-abandoned` is not passed, the section is omitted entirely and `_Abandoned package check skipped._` is shown below the Summary table
 
 **Config file equivalent:**
 ```yaml
@@ -235,7 +236,7 @@ abandoned_threshold_days: 365  # optional, default: 730
   run: uv-sbom --check-abandoned --abandoned-threshold-days 730 --format markdown
 ```
 
-> **Note:** Abandoned package data is currently Markdown-only. CycloneDX JSON output is not affected.
+> **Note:** Abandoned package data appears in Markdown and [SARIF](ci-integration.md#github-code-scanning-sarif) output. CycloneDX JSON output is not affected.
 
 For a demo with guaranteed output, run:
 
@@ -267,7 +268,7 @@ uv-sbom --check-yanked --check-license --severity-threshold high
 **Output:**
 - **Summary table row**: `| Yanked packages | N | ⚠️ |` when count > 0, `✅` when count == 0
 - **Yanked Packages section**: Table with Package, Version, Type (Direct / Transitive), Reason, and Status
-- When `--check-yanked` is not passed, the section is omitted entirely and the Summary row shows `_Yanked package check skipped._`
+- When `--check-yanked` is not passed, the section is omitted entirely and `_Yanked package check skipped._` is shown below the Summary table
 
 **Config file equivalent:**
 ```yaml
@@ -281,7 +282,7 @@ check_yanked: true
   run: uv-sbom --check-yanked --format markdown
 ```
 
-> **Note:** Yanked version data is currently Markdown-only. CycloneDX JSON output is not affected.
+> **Note:** Yanked version data appears in Markdown and [SARIF](ci-integration.md#github-code-scanning-sarif) output. CycloneDX JSON output is not affected.
 
 For a demo with guaranteed output, run:
 
@@ -304,6 +305,70 @@ Packages whose locked versions have been yanked from PyPI. Yanked releases typic
 The process exits with code **1** because a yanked package was detected.
 
 See [`examples/yanked-versions-project/README.md`](../examples/yanked-versions-project/README.md) for a full walkthrough.
+
+## Fresh Release Detection
+
+Use the `--check-fresh-releases` option to flag locked package versions that were published to PyPI very recently. Supply-chain attacks such as a compromised maintainer account or a malicious release are often discovered and pulled within days of publication. A cooldown window gives the community time to review a release before it reaches your production environment.
+
+```bash
+# Enable fresh release detection (default window: 7 days)
+uv-sbom --check-fresh-releases --format markdown
+
+# Use a shorter cooldown window (e.g., 3 days)
+uv-sbom --check-fresh-releases --fresh-release-days 3
+
+# Combined with other supply-chain checks
+uv-sbom --check-fresh-releases --check-yanked --check-abandoned
+```
+
+`--fresh-release-days` requires `--check-fresh-releases`. `--check-fresh-releases` cannot be combined with `--incident`.
+
+**How it works:**
+- Queries the PyPI per-version endpoint (`https://pypi.org/pypi/{name}/{version}/json`) for each locked PyPI package and reads the upload time of that exact version
+- A version is reported when it was uploaded less than `--fresh-release-days` days ago. A version exactly N days old is not reported, and `0` reports nothing
+- Packages from non-PyPI sources (private registries, Git, local paths, direct URLs) are skipped
+- If a package's PyPI metadata cannot be fetched, it is skipped without aborting the run
+- Requires network access; adds one API call per PyPI package. Data fetched by `--check-abandoned` is not reused, because that check reads the latest release, not the locked version
+
+**Output:**
+- **Summary table row**: `| Fresh releases | N | ⚠️ |`, shown only when at least one fresh release is found. When nothing is found, neither the row nor the section appears
+- **Fresh Releases section**: Table with Package, Version, Upload Date (UTC), and Days Since Release, followed by a short note on why recent releases deserve review
+- With `--workspace`, each member's SBOM lists its own fresh releases, and the aggregate summary names the affected members (`Members with fresh releases: ...`)
+
+**Warning-only:** fresh releases never change the exit code. A run whose only findings are fresh releases exits with code **0**.
+
+**Config file equivalent:**
+```yaml
+check_fresh_releases: true
+fresh_release_days: 3  # optional, default: 7
+```
+
+> **Note:** Fresh release data appears only in Markdown output. CycloneDX JSON and SARIF output are not affected.
+
+Because the result depends on the current date, no example project produces output with the default 7-day window permanently. To see the section with real data, widen the window:
+
+```bash
+uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 30 --no-check-cve -f markdown
+```
+
+**Example output** (run on 2026-12-20; your dates and results will differ):
+
+```markdown
+| Fresh releases | 2 | ⚠️ |
+```
+
+```markdown
+## ⚠️ Fresh Releases
+
+2 locked package version(s) were published to PyPI within the last 30 day(s).
+
+| Package | Version | Upload Date (UTC) | Days Since Release |
+|---------|---------|-------------------|--------------------|
+| charset-normalizer | 3.5.3 | 2026-11-23 | 27 |
+| certifi | 2026.11.20 | 2026-11-20 | 29 |
+
+> Newly published versions have had little time for community review, and supply-chain attacks such as compromised maintainer accounts are often discovered within days of a release. Consider waiting until these versions pass the threshold, or review their changes before deploying to production.
+```
 
 ## Non-PyPI Source Detection
 

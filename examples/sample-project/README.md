@@ -130,6 +130,49 @@ uv-sbom -p examples/sample-project -f markdown \
 
 This exercises CVE, license, and abandoned detection in a single run.
 
+### Step 8: SARIF output for GitHub Code Scanning
+
+```bash
+uv-sbom -p examples/sample-project --format sarif --output uv-sbom.sarif \
+  --check-license --check-abandoned --check-yanked
+```
+
+`uv-sbom.sarif` holds one result per finding: a result per advisory for the vulnerable
+packages (e.g. `certifi`, `pillow`, `jinja2`), `uv-sbom/license-unknown` warnings, and an
+`uv-sbom/abandoned-package` note. One result from a real run:
+
+```json
+{
+  "ruleId": "uv-sbom/abandoned-package",
+  "ruleIndex": 154,
+  "level": "note",
+  "message": {
+    "text": "colorama 0.4.6 has had no releases for 1516 days (threshold: 730 days)."
+  },
+  "locations": [
+    {
+      "physicalLocation": {
+        "artifactLocation": {
+          "uri": "uv.lock"
+        }
+      }
+    }
+  ],
+  "partialFingerprints": {
+    "primaryLocationLineHash": "df178e8f4690028089f176df81c6ee8b29ab67cc0623dab0212954dbfe2a976f"
+  },
+  "properties": {
+    "tags": [
+      "maintenance"
+    ]
+  }
+}
+```
+
+The process exits with code `1` because vulnerabilities are found. Upload the file with
+`if: always()` so the findings still reach Code Scanning; see
+[GitHub Code Scanning (SARIF)](../../docs/ci-integration.md#github-code-scanning-sarif).
+
 ## Filtering by dependency groups
 
 `--exclude-groups` removes packages that are reachable *only* through the specified

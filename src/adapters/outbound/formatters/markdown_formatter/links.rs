@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use super::super::advisory_url::advisory_url;
 use super::table;
 
 /// Normalize package name for PyPI URL (lowercase, replace _ with -)
@@ -17,20 +18,13 @@ pub(super) fn package_to_pypi_link(name: &str) -> String {
     )
 }
 
-/// Generate a Markdown hyperlink for a vulnerability ID based on its prefix.
-///
-/// - `CVE-*` → NVD (NIST)
-/// - `GHSA-*` → GitHub Advisories
-/// - All others (PYSEC, RUSTSEC, etc.) → OSV.dev
+/// Generate a Markdown hyperlink to the advisory page of a vulnerability ID.
 pub(super) fn vulnerability_id_to_link(id: &str) -> String {
-    let url = if id.starts_with("CVE-") {
-        format!("https://nvd.nist.gov/vuln/detail/{}", id)
-    } else if id.starts_with("GHSA-") {
-        format!("https://github.com/advisories/{}", id)
-    } else {
-        format!("https://osv.dev/vulnerability/{}", id)
-    };
-    format!("[{}]({})", table::escape_markdown_table_cell(id), url)
+    format!(
+        "[{}]({})",
+        table::escape_markdown_table_cell(id),
+        advisory_url(id)
+    )
 }
 
 /// Format a package name as a PyPI link or plain text based on verification results.
@@ -110,6 +104,7 @@ mod tests {
             non_pypi_packages: None,
             python_compatibility: None,
             yanked_packages: None,
+            fresh_releases: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,

@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from urllib.request import urlretrieve
 
 # Version of uv-sbom to install
-UV_SBOM_VERSION = "4.3.1"
+UV_SBOM_VERSION = "4.4.0"
 
 # GitHub release URL template
 RELEASE_URL_TEMPLATE = (
@@ -125,7 +125,7 @@ def verify_checksum(archive_path, expected):
             f"  Actual:   {actual}\n"
             "The download may be corrupted or tampered with."
         )
-    print(f"✅ Checksum verified: {actual}")
+    print(f"Checksum verified: {actual}")
 
 
 def download_binary(platform_str, extension, dest_dir):
@@ -277,11 +277,11 @@ def ensure_binary():
         archive_path.unlink()
         print(f"Cleaned up {archive_path}")
 
-        print(f"✅ uv-sbom v{UV_SBOM_VERSION} installed successfully!")
+        print(f"uv-sbom v{UV_SBOM_VERSION} installed successfully!")
         return binary_path
 
     except Exception as e:
-        print(f"❌ Installation failed: {e}", file=sys.stderr)
+        print(f"Installation failed: {e}", file=sys.stderr)
         raise
 
 

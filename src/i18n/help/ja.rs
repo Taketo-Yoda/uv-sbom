@@ -12,7 +12,7 @@ pub(super) static JA_HELP_MESSAGES: HelpMessages = HelpMessages {
     usage_heading: "使い方",
     options_heading: "オプション",
 
-    format: "出力形式: json または markdown（デフォルト: json、--incident モードでは markdown）",
+    format: "出力形式: json, markdown, sarif（デフォルト: json、--incident モードでは markdown）",
     path: "プロジェクトディレクトリのパス（デフォルト: カレントディレクトリ）",
     output: "出力ファイルのパス（未指定の場合は stdout に出力）",
     exclude: "パターンに一致するパッケージを除外（ワイルドカード * 対応）。複数回指定可能: -e \"pkg-a\" -e \"debug-*\"",
@@ -29,6 +29,8 @@ pub(super) static JA_HELP_MESSAGES: HelpMessages = HelpMessages {
     check_abandoned: "放置・メンテナンスされていないパッケージをチェック（しきい値日数以内にアップストリームのリリースなし）",
     abandoned_threshold_days: "放置パッケージ検出の非アクティブしきい値（日数、デフォルト: 730）",
     check_yanked: "PyPI で取り下げ（yanked）されたロック済みバージョンをチェック",
+    check_fresh_releases: "過去 --fresh-release-days 日以内に PyPI で公開されたロック済みバージョンを警告",
+    fresh_release_days: "--check-fresh-releases の経過日数しきい値（日数、デフォルト: 7）",
     check_non_pypi: "PyPI 以外のソース（git、パス、URL、プライベートレジストリ）からのパッケージをチェック",
     check_exploitability: "CVE 結果に EPSS スコアと CISA KEV ステータスを追加（CVE チェックが必要）",
     license_allow: "許可するライセンスパターン（カンマ区切り、--check-license が必要）。ワイルドカード対応: \"MIT,Apache-2.0,BSD-*\"",

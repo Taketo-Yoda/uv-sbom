@@ -53,7 +53,7 @@ uv-sbom --config ./custom-config.yml
 設定ファイルの例（`uv-sbom.config.yml`）
 
 ```yaml
-# 出力形式：json、markdown、または md
+# 出力形式：json、markdown（md）、sarif
 format: markdown
 
 # 出力言語：en | ja
@@ -90,6 +90,12 @@ license_policy:
 # PyPI で取り下げられたロック済みバージョンを検出
 # check_yanked: false
 
+# fresh_release_days 日以内に PyPI で公開されたロック済みバージョンを警告
+# check_fresh_releases: false
+
+# 新規リリース検出の経過日数しきい値（デフォルト：7）
+# fresh_release_days: 7
+
 # CVE 結果を EPSS スコアと CISA KEV ステータスで強化
 # check_exploitability: false
 
@@ -101,7 +107,7 @@ license_policy:
 
 | フィールド | 型 | 必須 | 説明 |
 |-------|------|----------|-------------|
-| `format` | string | いいえ | 出力形式（`json` / `markdown` / `md`）。その他の値は設定エラー（終了コード `3`） |
+| `format` | string | いいえ | 出力形式（`json` / `markdown` / `md` / `sarif`）。その他の値は設定エラー（終了コード `3`） |
 | `exclude_packages` | string[] | いいえ | パッケージ除外パターン（ワイルドカード対応） |
 | `check_cve` | bool | いいえ | CVE チェック動作を上書き。未設定時のデフォルトは true |
 | `severity_threshold` | string | いいえ | 重大度しきい値（`low` / `medium` / `high` / `critical`） |
@@ -116,6 +122,8 @@ license_policy:
 | `check_abandoned` | bool | いいえ | 放置パッケージ検出を有効化（オプトイン、デフォルト：false） |
 | `abandoned_threshold_days` | integer | いいえ | 放置パッケージ検出の非アクティブしきい値（日数）（デフォルト：730） |
 | `check_yanked` | bool | いいえ | 取り下げバージョン検出を有効化（オプトイン、デフォルト：false） |
+| `check_fresh_releases` | bool | いいえ | 新規リリース検出を有効化（オプトイン、デフォルト：false） |
+| `fresh_release_days` | integer | いいえ | 新規リリース検出のクールダウン期間（日数）（デフォルト：7） |
 | `check_non_pypi` | bool | いいえ | 非 PyPI ソース検出を有効化（オプトイン、デフォルト：false） |
 | `exclude_groups` | string[] | いいえ | 排他的に到達可能なパッケージを SBOM から除外する依存グループ |
 | `check_exploitability` | bool | いいえ | CVE 結果を EPSS スコアと CISA KEV ステータスで強化（オプトイン、デフォルト：false） |
@@ -125,15 +133,17 @@ license_policy:
 
 ## 優先順位とマージルール
 
-- `format` の検証：受け入れられる値は `json`、`markdown`、`md`（大文字小文字を区別しない）。その他の値は設定エラーとなり、終了コード `3` で終了する。エラーメッセージ：`設定が不正です: format は json, markdown のいずれかである必要があります。指定値: "<値>"`。
+- `format` の検証：受け入れられる値は `json`、`markdown`、`md`、`sarif`（大文字小文字を区別しない）。その他の値は設定エラーとなり、終了コード `3` で終了する。エラーメッセージ：`設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: "<値>"`。
 - CLI 引数が設定ファイルの値を上書き（スカラーフィールド：`format`、`severity_threshold`、`cvss_threshold`）。明示的な `--format json` は設定の `format: markdown` も上書きする。
 - `check_cve` は未設定時のデフォルトが true。設定で false にして無効化。CLI フラグ `--no-check-cve` でオプトアウト。
 - `exclude_packages` は CLI と設定ファイルの両方からマージされ、重複排除される。
 - `ignore_cves` は CLI（`--ignore-cve`）と設定ファイルの両方からマージされ、ID で重複排除（重複時は CLI エントリが優先）。
 - `check_license` は CLI フラグまたは設定ファイルで設定されている場合に有効化（論理 OR、`check_cve` と同様）。
-- `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。
+- `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。CLI でリストを指定した場合も、設定ファイルの `license_policy.unknown` は引き続き適用される（デフォルト：`warn`）。
+- 許可/拒否リストが（CLI にも設定ファイルにも）ない状態で `--check-license` を指定すると、ライセンス名による検出が行われないため、標準エラー出力に警告が表示される。`license_policy.unknown` が `deny` の場合と JSON 出力の場合は警告を表示しない。
 - `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う。
 - `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化。
+- `check_fresh_releases` はオプトイン（デフォルト：false）。CLI フラグ `--check-fresh-releases` または設定ファイル `check_fresh_releases: true` で有効化。`fresh_release_days` の値は CLI > 設定ファイル > デフォルト（7）の解決順序に従う。
 - `check_non_pypi` はオプトイン（デフォルト：false）。CLI フラグ `--check-non-pypi` または設定ファイル `check_non_pypi: true` で有効化。
 - `check_exploitability` はオプトイン（デフォルト：false）。CLI フラグ `--check-exploitability` または設定ファイル `check_exploitability: true` で有効化。CVE チェックが必要（`--no-check-cve` と競合）。
 - `exclude_groups`：CLI `--exclude-groups` は設定ファイルの値を完全に上書き（マージではない）。`--production-only` は実行時にロックファイルからすべてのグループ名を解決し、CLI と設定の両方より優先される。

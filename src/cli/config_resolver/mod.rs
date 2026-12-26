@@ -4,19 +4,19 @@ mod list_merge;
 mod loader;
 
 use crate::application::dto::OutputFormat;
+use crate::config::{ConfigFile, IgnoreCve};
 use crate::sbom_generation::domain::license_policy::LicensePolicy;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::shared::Result;
-pub(crate) use field_resolvers::resolve_lang;
+pub use field_resolvers::resolve_lang;
 use field_resolvers::{
     resolve_abandoned_threshold_days, resolve_baseline_file, resolve_check_cve,
     resolve_cvss_threshold, resolve_exclude_groups, resolve_flag, resolve_format,
-    resolve_severity_threshold, resolve_target_python, validate_config_format,
-    validate_config_lang, validate_config_severity_threshold,
+    resolve_fresh_release_days, resolve_severity_threshold, resolve_target_python,
+    validate_config_format, validate_config_lang, validate_config_severity_threshold,
 };
 use license_policy_resolver::resolve_license_policy;
 use list_merge::{merge_ignore_cves, merge_string_lists};
-use uv_sbom::config::{ConfigFile, IgnoreCve};
 
 use super::Args;
 
@@ -34,9 +34,16 @@ pub struct MergedConfig {
     pub check_license: bool,
     pub license_policy: Option<LicensePolicy>,
     pub suggest_fix: bool,
+    /// True when the config file sets `suggest_fix: true` but the CLI omits `--suggest-fix`;
+    /// the caller emits a localized warning after locale resolution (#1297).
+    pub suggest_fix_config_ignored: bool,
     pub check_abandoned: bool,
     pub abandoned_threshold_days: u64,
     pub check_yanked: bool,
+    /// Whether to warn about locked package versions published to PyPI recently.
+    pub check_fresh_releases: bool,
+    /// Age threshold in days for fresh-release detection.
+    pub fresh_release_days: u64,
     pub check_non_pypi: bool,
     /// Whether to enrich CVE results with EPSS scores and CISA KEV status.
     pub check_exploitability: bool,
@@ -111,17 +118,21 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     );
     // suggest_fix triggers external command execution (uv lock), so it is
     // never activated by the config file alone — CLI --suggest-fix is required.
-    // Warn when the config sets it but the CLI does not.
+    // Flag when the config sets it but the CLI does not; the caller emits the
+    // localized warning after locale resolution (#1297).
     let suggest_fix = args.suggest_fix;
-    if !args.suggest_fix {
-        if let Some(true) = cfg.and_then(|c| c.suggest_fix) {
-            eprintln!(
-                "warning: suggest_fix: true in config file is ignored; pass --suggest-fix on the CLI to enable"
-            );
-        }
-    }
+    let suggest_fix_config_ignored =
+        !args.suggest_fix && cfg.and_then(|c| c.suggest_fix) == Some(true);
     let check_abandoned = resolve_flag(args.check_abandoned, cfg.and_then(|c| c.check_abandoned));
     let check_yanked = resolve_flag(args.check_yanked, cfg.and_then(|c| c.check_yanked));
+    let check_fresh_releases = resolve_flag(
+        args.check_fresh_releases,
+        cfg.and_then(|c| c.check_fresh_releases),
+    );
+    let fresh_release_days = resolve_fresh_release_days(
+        args.fresh_release_days,
+        cfg.and_then(|c| c.fresh_release_days),
+    );
     let check_non_pypi = resolve_flag(args.check_non_pypi, cfg.and_then(|c| c.check_non_pypi));
     let check_exploitability = resolve_flag(
         args.check_exploitability,
@@ -150,9 +161,12 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         check_license,
         license_policy,
         suggest_fix,
+        suggest_fix_config_ignored,
         check_abandoned,
         abandoned_threshold_days,
         check_yanked,
+        check_fresh_releases,
+        fresh_release_days,
         check_non_pypi,
         check_exploitability,
         exclude_groups,
@@ -359,10 +373,10 @@ mod tests {
         let result = merge_config(&args, &config);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        let config_err = err.downcast_ref::<crate::config::ConfigError>().unwrap();
         assert!(matches!(
             config_err,
-            uv_sbom::config::ConfigError::InvalidFormat { value } if value == "xml"
+            crate::config::ConfigError::InvalidFormat { value } if value == "xml"
         ));
     }
 
@@ -376,10 +390,10 @@ mod tests {
         let result = merge_config(&args, &config);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        let config_err = err.downcast_ref::<crate::config::ConfigError>().unwrap();
         assert!(matches!(
             config_err,
-            uv_sbom::config::ConfigError::InvalidSeverityThreshold { value } if value == "HIHG"
+            crate::config::ConfigError::InvalidSeverityThreshold { value } if value == "HIHG"
         ));
     }
 
@@ -393,10 +407,10 @@ mod tests {
         let result = merge_config(&args, &config);
         assert!(result.is_err());
         let err = result.unwrap_err();
-        let config_err = err.downcast_ref::<uv_sbom::config::ConfigError>().unwrap();
+        let config_err = err.downcast_ref::<crate::config::ConfigError>().unwrap();
         assert!(matches!(
             config_err,
-            uv_sbom::config::ConfigError::InvalidLang { value } if value == "fr"
+            crate::config::ConfigError::InvalidLang { value } if value == "fr"
         ));
     }
 
@@ -464,7 +478,7 @@ mod tests {
         let args = Args::parse_from(["uv-sbom"]);
         let config = Some(ConfigFile {
             check_license: Some(true),
-            license_policy: Some(uv_sbom::config::LicensePolicyConfig {
+            license_policy: Some(crate::config::LicensePolicyConfig {
                 allow: Some(vec!["MIT".to_string()]),
                 deny: Some(vec!["GPL-3.0".to_string()]),
                 unknown: Some("deny".to_string()),
@@ -486,7 +500,7 @@ mod tests {
         let args = Args::parse_from(["uv-sbom"]);
         let config = Some(ConfigFile {
             check_license: Some(true),
-            license_policy: Some(uv_sbom::config::LicensePolicyConfig {
+            license_policy: Some(crate::config::LicensePolicyConfig {
                 allow: None,
                 deny: None,
                 unknown: Some("allow".to_string()),
@@ -499,9 +513,9 @@ mod tests {
     }
 
     #[test]
-    fn test_merge_config_check_license_cli_lists_override_config_policy_entirely() {
-        // CLI --license-allow/--license-deny provided → CLI overrides config policy entirely,
-        // even though config also has check_license=true and its own policy.
+    fn test_merge_config_check_license_cli_lists_override_config_lists_keep_unknown() {
+        // CLI --license-allow/--license-deny provided → CLI lists replace the config
+        // lists, but the config's unknown handling is kept (#1279).
         let args = Args::parse_from([
             "uv-sbom",
             "--check-license",
@@ -510,7 +524,7 @@ mod tests {
         ]);
         let config = Some(ConfigFile {
             check_license: Some(true),
-            license_policy: Some(uv_sbom::config::LicensePolicyConfig {
+            license_policy: Some(crate::config::LicensePolicyConfig {
                 allow: Some(vec!["MIT".to_string()]),
                 deny: Some(vec!["GPL-3.0".to_string()]),
                 unknown: Some("deny".to_string()),
@@ -522,8 +536,8 @@ mod tests {
         assert_eq!(policy.allow.len(), 1);
         assert_eq!(policy.allow[0].as_str(), "Apache-2.0");
         assert!(policy.deny.is_empty());
-        // CLI-only construction always uses default (Warn) unknown handling
-        assert_eq!(policy.unknown, UnknownLicenseHandling::Warn);
+        // Config `unknown: deny` survives the CLI list override (#1279)
+        assert_eq!(policy.unknown, UnknownLicenseHandling::Deny);
     }
 
     #[test]
@@ -583,6 +597,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(!result.suggest_fix);
+        assert!(result.suggest_fix_config_ignored);
     }
 
     #[test]
@@ -595,6 +610,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(result.suggest_fix);
+        assert!(!result.suggest_fix_config_ignored);
     }
 
     #[test]
@@ -607,6 +623,7 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(result.suggest_fix);
+        assert!(!result.suggest_fix_config_ignored);
     }
 
     #[test]
@@ -618,6 +635,70 @@ mod tests {
         });
         let result = merge_config(&args, &config).unwrap();
         assert!(!result.suggest_fix);
+        assert!(!result.suggest_fix_config_ignored);
+    }
+
+    // --- check_fresh_releases / fresh_release_days merge tests ---
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_default() {
+        // No CLI flag, no config → check disabled, threshold 7
+        let args = Args::parse_from(["uv-sbom"]);
+        let result = merge_config(&args, &None).unwrap();
+        assert!(!result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 7);
+    }
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_cli_flag_uses_default_days() {
+        let args = Args::parse_from(["uv-sbom", "--check-fresh-releases"]);
+        let result = merge_config(&args, &Some(ConfigFile::default())).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 7);
+    }
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_cli_days() {
+        let args = Args::parse_from([
+            "uv-sbom",
+            "--check-fresh-releases",
+            "--fresh-release-days",
+            "3",
+        ]);
+        let result = merge_config(&args, &None).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 3);
+    }
+
+    #[test]
+    fn test_merge_config_check_fresh_releases_from_config() {
+        let args = Args::parse_from(["uv-sbom"]);
+        let config = Some(ConfigFile {
+            check_fresh_releases: Some(true),
+            fresh_release_days: Some(14),
+            ..Default::default()
+        });
+        let result = merge_config(&args, &config).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 14);
+    }
+
+    #[test]
+    fn test_merge_config_fresh_release_days_cli_wins_over_config() {
+        let args = Args::parse_from([
+            "uv-sbom",
+            "--check-fresh-releases",
+            "--fresh-release-days",
+            "3",
+        ]);
+        let config = Some(ConfigFile {
+            check_fresh_releases: Some(false),
+            fresh_release_days: Some(14),
+            ..Default::default()
+        });
+        let result = merge_config(&args, &config).unwrap();
+        assert!(result.check_fresh_releases);
+        assert_eq!(result.fresh_release_days, 3);
     }
 
     // --- check_abandoned / abandoned_threshold_days merge tests ---

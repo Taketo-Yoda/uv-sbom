@@ -15,6 +15,7 @@ uv-sbom は SBOM 生成と同時にセキュリティおよびサプライチェ
 - [ライセンスコンプライアンスチェック](#ライセンスコンプライアンスチェック)
 - [放置パッケージ検出](#放置パッケージ検出)
 - [取り下げバージョン検出](#取り下げバージョン検出)
+- [新規リリース検出](#新規リリース検出)
 - [非 PyPI ソース検出](#非-pypi-ソース検出)
 - [Python バージョン互換性チェック](#python-バージョン互換性チェック)
 - [悪用可能性の優先順位付け (`--check-exploitability`)](#悪用可能性の優先順位付け---check-exploitability)
@@ -97,7 +98,7 @@ uv-sbom は、まずパッケージに影響するアドバイザリの一覧を
 
 [悪意のあるパッケージ](#悪意のあるパッケージ)のアドバイザリ（`MAL-`）は ID だけで判定できるため、詳細情報を取得できなくても終了コードは 1 です。
 
-`--workspace` では確定した問題が終了コードに影響しないため、終了コード 3 の条件だけが適用されます（[ワークスペース](workspace.md#集計サマリー)を参照）。
+`--workspace` では、同じ条件がすべてのメンバーにまたがって適用されます。いずれかのメンバーに確定した問題があれば終了コード 1、それ以外でいずれかのメンバーに評価できなかった検出結果があれば終了コード 3 です（[ワークスペース](workspace.md#集計サマリー)を参照）。
 
 再試行するには uv-sbom をもう一度実行してください。特定のアドバイザリの詳細情報を継続して取得できない場合は、内容を手動で確認したうえで `--ignore-cve` または `ignore_cves` で無視できます（どちらも `--diff` には適用されません）。`--update-baseline` は重大度 `UNKNOWN` の検出結果を記録しません。
 
@@ -154,7 +155,7 @@ baseline_file: .uv-sbom-baseline.json
 
 相互排他
 
-`--baseline` は `--no-check-cve` と併用できません。ベースラインの照合には脆弱性チェックが必要です。
+`--baseline` は `--no-check-cve`（ベースラインの照合には脆弱性チェックが必要）および `--diff`（diff モードは二つの lockfile を比較し、ベースラインは適用されません）と併用できません。設定ファイルで `baseline_file` を設定した状態で `--diff` を使用した場合、警告が表示されベースラインは無視されます。
 
 CI ワークフロー
 
@@ -174,7 +175,7 @@ uv-sbom --baseline .uv-sbom-baseline.json --update-baseline
 # ライセンスコンプライアンスチェックを有効化（設定ファイルのポリシーを使用）
 uv-sbom --check-license --format markdown
 
-# インラインポリシーを使用（設定ファイルを上書き）
+# インラインポリシーを使用（設定ファイルの許可/拒否リストを上書き。`unknown` は引き続き適用）
 uv-sbom --check-license --license-allow "MIT,Apache-2.0,BSD-*" --license-deny "GPL-3.0,AGPL-*"
 
 # 脆弱性チェックと組み合わせ
@@ -230,7 +231,7 @@ uv-sbom --check-abandoned --check-license --severity-threshold high
 出力
 - サマリーテーブル行：カウント > 0 の場合 `| Abandoned packages | N | ⚠️ |`、カウント == 0 の場合 `✅`
 - Abandoned Packages セクション：Package、Version、Last Release 日、Days Inactive、Type（Direct / Transitive）のテーブル
-- `--check-abandoned` を指定しない場合、セクションは省略され、サマリー行は `_Abandoned package check skipped._` と表示されます
+- `--check-abandoned` を指定しない場合、セクションは省略され、サマリーテーブルの下に `_Abandoned package check skipped._` と表示されます
 
 設定ファイルでの指定
 
@@ -247,7 +248,7 @@ CI 連携の例
   run: uv-sbom --check-abandoned --abandoned-threshold-days 730 --format markdown
 ```
 
-> 放置パッケージデータは現在 Markdown のみです。CycloneDX JSON 出力には影響しません。
+> 放置パッケージデータは Markdown と [SARIF](ci-integration.md#github-code-scanning-連携) の出力に含まれます。CycloneDX JSON 出力には影響しません。
 
 出力が保証されるデモを実行するには以下を実行してください。
 
@@ -279,7 +280,7 @@ uv-sbom --check-yanked --check-license --severity-threshold high
 出力
 - サマリーテーブル行：カウント > 0 の場合 `| Yanked packages | N | ⚠️ |`、カウント == 0 の場合 `✅`
 - Yanked Packages セクション：Package、Version、Type（Direct / Transitive）、Reason、Status のテーブル
-- `--check-yanked` が渡されない場合、セクションは完全に省略され、サマリー行は `_Yanked package check skipped._` を表示します
+- `--check-yanked` が渡されない場合、セクションは完全に省略され、サマリーテーブルの下に `_Yanked package check skipped._` と表示されます
 
 設定ファイルでの指定
 ```yaml
@@ -293,7 +294,7 @@ CI 連携の例
   run: uv-sbom --check-yanked --format markdown
 ```
 
-> 取り下げバージョンデータは現在 Markdown のみです。CycloneDX JSON 出力には影響しません。
+> 取り下げバージョンデータは Markdown と [SARIF](ci-integration.md#github-code-scanning-連携) の出力に含まれます。CycloneDX JSON 出力には影響しません。
 
 出力が保証されるデモを実行できます。
 
@@ -316,6 +317,75 @@ uv-sbom -p examples/yanked-versions-project --check-yanked --no-check-cve -f mar
 取り下げ済みパッケージが検出されたため、終了コードは 1 になります。
 
 詳細なウォークスルーは [`examples/yanked-versions-project/README.md`](../../examples/yanked-versions-project/README.md) を参照してください。
+
+## 新規リリース検出
+
+`--check-fresh-releases` オプションで、ロックされたバージョンのうち PyPI で公開されてから日が浅いものを検出します。メンテナーアカウントの乗っ取りや悪意のあるリリースといったサプライチェーン攻撃は、公開から数日以内に発覚して取り下げられることが少なくありません。クールダウン期間を設けると、本番環境に届く前にコミュニティがリリースを検証する時間を確保できます。
+
+```bash
+# 新規リリース検出を有効化（デフォルトのクールダウン期間：7日）
+uv-sbom --check-fresh-releases --format markdown
+
+# クールダウン期間を短くする（例：3日）
+uv-sbom --check-fresh-releases --fresh-release-days 3
+
+# ほかのサプライチェーンチェックと組み合わせ
+uv-sbom --check-fresh-releases --check-yanked --check-abandoned
+```
+
+`--fresh-release-days` は `--check-fresh-releases` と一緒に指定する必要があります。`--check-fresh-releases` は `--incident` と併用できません。
+
+仕組み
+
+- ロックされた各 PyPI パッケージについて、PyPI バージョンエンドポイント（`https://pypi.org/pypi/{name}/{version}/json`）に問い合わせ、そのバージョンのアップロード日時を読み取ります。
+- アップロードから `--fresh-release-days` 日未満のバージョンを報告します。ちょうど N 日経ったバージョンは報告しません。`0` を指定すると何も報告しません。
+- 非 PyPI ソース（プライベートレジストリ、Git、ローカルパス、ダイレクト URL）のパッケージはスキップします。
+- パッケージの PyPI メタデータが取得できない場合、実行を中断せずにスキップします。
+- ネットワークアクセスが必要です。PyPI パッケージごとに1回の API 呼び出しが追加されます。`--check-abandoned` が取得したデータは再利用しません。放置パッケージ検出はロック済みバージョンではなく最新リリースを読み取るためです。
+
+出力
+
+- サマリーテーブル行：新規リリースが1件以上見つかった場合だけ `| 新規リリース | N | ⚠️ |` を表示します（英語出力では `| Fresh releases | N | ⚠️ |`）。見つからない場合は、行もセクションも表示しません。
+- 新規リリースセクション：パッケージ、バージョン、公開日（UTC）、経過日数のテーブルと、公開直後のリリースを確認すべき理由の短い注記
+- `--workspace` と併用した場合、各メンバーの SBOM にそのメンバーの新規リリースを表示し、集計サマリーに該当するメンバーを表示します（`新規リリースがあるメンバー: ...`）。
+
+警告のみ
+
+新規リリースが見つかっても終了コードは変わりません。検出結果が新規リリースだけの場合、終了コードは 0 です。
+
+設定ファイルでの指定
+
+```yaml
+check_fresh_releases: true
+fresh_release_days: 3  # オプション、デフォルト：7
+```
+
+> 新規リリースのデータは Markdown 出力にだけ含まれます。CycloneDX JSON と SARIF の出力には影響しません。
+
+結果は実行日によって変わるため、デフォルトの7日で常に出力が得られるサンプルプロジェクトはありません。実データでセクションを確認するには、期間を広げて実行してください。
+
+```bash
+uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 30 --no-check-cve -f markdown --lang ja
+```
+
+出力例（2026-12-20 に実行。日付と結果は実行日によって異なります）
+
+```markdown
+| 新規リリース | 2 | ⚠️ |
+```
+
+```markdown
+## ⚠️ 新規リリース
+
+ロックされた2件のパッケージバージョンが過去30日以内にPyPIで公開されています。
+
+| パッケージ | バージョン | 公開日（UTC） | 経過日数 |
+|-------|-------|----------|------|
+| charset-normalizer | 3.5.3 | 2026-11-23 | 27 |
+| certifi | 2026.11.20 | 2026-11-20 | 29 |
+
+> 公開されたばかりのバージョンはコミュニティによる検証期間が短く、メンテナーアカウントの乗っ取りなどのサプライチェーン攻撃はリリース後数日以内に発覚することが少なくありません。しきい値の期間が経過するまで待つか、本番環境へのデプロイ前に変更内容を確認してください。
+```
 
 ## 非 PyPI ソース検出
 

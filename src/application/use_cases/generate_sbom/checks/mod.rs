@@ -1,4 +1,5 @@
 mod abandoned;
+mod fresh_releases;
 mod license;
 mod non_pypi;
 mod python_compat;
@@ -9,14 +10,14 @@ mod yanked;
 use super::GenerateSbomUseCase;
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::{DependencyGraph, UvLockSimulator};
 use std::collections::HashSet;
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -28,6 +29,7 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Returns the set of direct dependency names from the graph.
     ///

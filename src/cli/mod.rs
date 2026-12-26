@@ -1,10 +1,13 @@
 pub mod config_resolver;
+pub mod entrypoint;
 pub mod error_display;
 pub mod exclude_groups;
 pub mod exit_code;
 pub mod incident;
 pub mod locale;
 pub mod runner;
+pub mod sarif_location;
+pub mod startup_warnings;
 pub mod workspace_summary;
 
 use std::ffi::OsString;
@@ -42,7 +45,7 @@ pub struct Args {
     #[arg(short, long = "exclude", value_name = "PATTERN")]
     pub exclude: Vec<String>,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "workspace")]
     pub dry_run: bool,
 
     #[arg(long)]
@@ -54,10 +57,10 @@ pub struct Args {
     #[arg(long, value_parser = parse_cvss_threshold, group = "threshold", conflicts_with = "no_check_cve")]
     pub cvss_threshold: Option<f32>,
 
-    #[arg(long, conflicts_with = "no_check_cve")]
+    #[arg(long, conflicts_with_all = ["no_check_cve", "workspace"])]
     pub suggest_fix: bool,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "workspace")]
     pub verify_links: bool,
 
     #[arg(short = 'c', long = "config", value_name = "PATH")]
@@ -82,6 +85,12 @@ pub struct Args {
     pub check_yanked: bool,
 
     #[arg(long)]
+    pub check_fresh_releases: bool,
+
+    #[arg(long, value_name = "DAYS", requires = "check_fresh_releases")]
+    pub fresh_release_days: Option<u64>,
+
+    #[arg(long)]
     pub check_non_pypi: bool,
 
     #[arg(long, conflicts_with = "no_check_cve")]
@@ -93,7 +102,7 @@ pub struct Args {
     #[arg(long, value_delimiter = ',', requires = "check_license")]
     pub license_deny: Vec<String>,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "workspace")]
     pub init: bool,
 
     #[arg(long, conflicts_with = "output")]
@@ -119,7 +128,7 @@ pub struct Args {
     #[arg(long, value_name = "PACKAGE_NAME", conflicts_with = "workspace")]
     pub explain: Option<String>,
 
-    #[arg(long, value_name = "PATH", conflicts_with = "no_check_cve")]
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["no_check_cve", "workspace", "diff"])]
     pub baseline: Option<String>,
 
     #[arg(long, requires = "baseline")]
@@ -189,6 +198,8 @@ pub fn build_command(locale: Locale) -> Command {
             a.help(h.abandoned_threshold_days)
         })
         .mut_arg("check_yanked", |a| a.help(h.check_yanked))
+        .mut_arg("check_fresh_releases", |a| a.help(h.check_fresh_releases))
+        .mut_arg("fresh_release_days", |a| a.help(h.fresh_release_days))
         .mut_arg("check_non_pypi", |a| a.help(h.check_non_pypi))
         .mut_arg("check_exploitability", |a| a.help(h.check_exploitability))
         .mut_arg("license_allow", |a| a.help(h.license_allow))
@@ -281,7 +292,7 @@ fn help_template(cmd: &Command, h: &HelpMessages) -> String {
 /// Flags rejected together with `--incident`: other modes, and checks or
 /// filters that do not apply to a single-advisory report. `--workspace` is
 /// allowed (#969); it still rejects `--output` on its own.
-const INCIDENT_CONFLICTS: [&str; 19] = [
+const INCIDENT_CONFLICTS: [&str; 20] = [
     "diff",
     "init",
     "dry_run",
@@ -294,6 +305,7 @@ const INCIDENT_CONFLICTS: [&str; 19] = [
     "check_license",
     "check_abandoned",
     "check_yanked",
+    "check_fresh_releases",
     "check_non_pypi",
     "check_exploitability",
     "target_python",
@@ -459,6 +471,128 @@ mod tests {
     }
 
     #[test]
+    fn test_workspace_conflicts_with_unsupported_flags() {
+        use clap::error::ErrorKind;
+
+        // Workspace mode never honored these flags; clap rejects them so they
+        // are not silently ignored (#1329, #1354).
+        for flags in [
+            &["--dry-run"][..],
+            &["--init"][..],
+            &["--baseline", "baseline.json"][..],
+            &["--suggest-fix"][..],
+            &["--verify-links"][..],
+        ] {
+            let mut argv = vec!["uv-sbom", "--workspace"];
+            argv.extend_from_slice(flags);
+            let result = Args::try_parse_from(&argv);
+            assert!(
+                result.is_err(),
+                "{flags:?} should conflict with --workspace"
+            );
+            assert_eq!(
+                result.unwrap_err().kind(),
+                ErrorKind::ArgumentConflict,
+                "{flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_diff_conflicts_with_baseline() {
+        use clap::error::ErrorKind;
+
+        let result =
+            Args::try_parse_from(["uv-sbom", "--diff", "HEAD", "--baseline", "baseline.json"]);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn test_diff_conflicts_with_update_baseline() {
+        use clap::error::ErrorKind;
+
+        let result = Args::try_parse_from([
+            "uv-sbom",
+            "--diff",
+            "HEAD",
+            "--baseline",
+            "baseline.json",
+            "--update-baseline",
+        ]);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn test_update_baseline_rejected_with_workspace() {
+        let result = Args::try_parse_from([
+            "uv-sbom",
+            "--workspace",
+            "--baseline",
+            "baseline.json",
+            "--update-baseline",
+        ]);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            clap::error::ErrorKind::ArgumentConflict
+        );
+    }
+
+    #[test]
+    fn test_suggest_fix_and_baseline_still_conflict_with_no_check_cve() {
+        use clap::error::ErrorKind;
+
+        for flags in [&["--suggest-fix"][..], &["--baseline", "baseline.json"][..]] {
+            let mut argv = vec!["uv-sbom", "--no-check-cve"];
+            argv.extend_from_slice(flags);
+            let result = Args::try_parse_from(&argv);
+            assert_eq!(
+                result.unwrap_err().kind(),
+                ErrorKind::ArgumentConflict,
+                "{flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_unsupported_workspace_flags_parse_without_workspace() {
+        let args = Args::try_parse_from([
+            "uv-sbom",
+            "--dry-run",
+            "--suggest-fix",
+            "--verify-links",
+            "--baseline",
+            "baseline.json",
+        ])
+        .unwrap();
+        assert!(args.dry_run && args.suggest_fix && args.verify_links);
+        assert_eq!(args.baseline.as_deref(), Some("baseline.json"));
+    }
+
+    #[test]
+    fn test_init_parses_without_workspace() {
+        let args = Args::try_parse_from(["uv-sbom", "--init"]).unwrap();
+        assert!(args.init);
+        assert!(!args.workspace);
+    }
+
+    #[test]
+    fn test_init_incident_workspace_rejected() {
+        let result = Args::try_parse_from([
+            "uv-sbom",
+            "--init",
+            "--incident",
+            "GHSA-xxxx-xxxx-xxxx",
+            "--workspace",
+        ]);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            clap::error::ErrorKind::ArgumentConflict
+        );
+    }
+
+    #[test]
     fn test_explain_allowed_with_format_markdown() {
         let result =
             Args::try_parse_from(["uv-sbom", "--format", "markdown", "--explain", "requests"]);
@@ -515,6 +649,35 @@ mod tests {
     }
 
     #[test]
+    fn test_check_fresh_releases_flag() {
+        let args = Args::parse_from(["uv-sbom", "--check-fresh-releases"]);
+        assert!(args.check_fresh_releases);
+        assert_eq!(args.fresh_release_days, None);
+    }
+
+    #[test]
+    fn test_fresh_release_days_flag() {
+        let args = Args::parse_from([
+            "uv-sbom",
+            "--check-fresh-releases",
+            "--fresh-release-days",
+            "3",
+        ]);
+        assert_eq!(args.fresh_release_days, Some(3));
+    }
+
+    #[test]
+    fn test_fresh_release_days_requires_check_fresh_releases() {
+        use clap::error::ErrorKind;
+
+        let result = Args::try_parse_from(["uv-sbom", "--fresh-release-days", "3"]);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            ErrorKind::MissingRequiredArgument
+        );
+    }
+
+    #[test]
     fn test_incident_flag_keeps_raw_value() {
         // Classification and validation happen in `cli::incident`, after the
         // locale is known.
@@ -526,7 +689,7 @@ mod tests {
     fn test_incident_conflicts_with_each_listed_flag() {
         use clap::error::ErrorKind;
 
-        let cases: [&[&str]; 19] = [
+        let cases: [&[&str]; 20] = [
             &["--diff", "HEAD"],
             &["--init"],
             &["--dry-run"],
@@ -539,6 +702,7 @@ mod tests {
             &["--check-license"],
             &["--check-abandoned"],
             &["--check-yanked"],
+            &["--check-fresh-releases"],
             &["--check-non-pypi"],
             &["--check-exploitability"],
             &["--target-python", "3.13"],
@@ -646,7 +810,7 @@ mod tests {
                 .get_arguments()
                 .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
                 .collect();
-            assert_eq!(options.len(), 34, "Args option count changed");
+            assert_eq!(options.len(), 36, "Args option count changed");
             for arg in options {
                 let text = arg.get_help().map(|s| s.to_string()).unwrap_or_default();
                 assert!(!text.is_empty(), "--{} has no help text", arg.get_id());

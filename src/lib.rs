@@ -19,6 +19,7 @@
 
 pub mod adapters;
 pub mod application;
+pub mod cli;
 pub mod config;
 pub mod i18n;
 pub mod ports;
@@ -34,7 +35,9 @@ pub mod prelude {
     pub use crate::adapters::outbound::filesystem::{
         FileSystemReader, FileSystemWriter, StdoutPresenter,
     };
-    pub use crate::adapters::outbound::formatters::{CycloneDxFormatter, MarkdownFormatter};
+    pub use crate::adapters::outbound::formatters::{
+        CycloneDxFormatter, MarkdownFormatter, SarifFormatter,
+    };
     pub use crate::adapters::outbound::network::PyPiLicenseRepository;
     pub use crate::application::dto::{
         OutputFormat, SbomRequest, SbomRequestBuilder, SbomResponse,

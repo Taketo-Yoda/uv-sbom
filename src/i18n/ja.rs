@@ -32,6 +32,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     // Progress messages
     progress_generating_json: "📝 CycloneDX JSON形式で出力を生成中...",
     progress_generating_markdown: "📝 Markdown形式で出力を生成中...",
+    progress_generating_sarif: "📝 SARIF形式で出力を生成中...",
     progress_verifying_links: "🔗 PyPIリンクを検証中...",
     progress_fetching_license: "🔍 ライセンス情報を取得中...",
     progress_fetching_vulns: "🔍 脆弱性情報を取得中...",
@@ -62,6 +63,11 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_incident_spec_multiple_upper: "上限は 1 つだけ指定できます。修正バージョンには <、影響を受ける最後のバージョンには <= を使ってください。",
     error_incident_spec_empty_range: "範囲 '{}' に含まれるバージョンがありません。",
 
+    // SARIF unsupported mode errors (CLI layer)
+    error_sarif_unsupported_workspace: "SARIF形式は --workspace と併用できません。--format json または --format markdown を使用してください。",
+    error_sarif_unsupported_diff: "SARIF形式は --diff と併用できません。--format json または --format markdown を使用してください。",
+    error_sarif_unsupported_incident: "SARIF形式は --incident と併用できません。--format json または --format markdown を使用してください。",
+
     // SBOM generation error messages (application layer, GenerateSbomUseCase)
     error_all_packages_excluded: "指定されたフィルターにより {} 個のパッケージがすべて除外されました。SBOM が空になります。除外パターンを見直してください。",
     error_pyproject_not_found: "プロジェクトディレクトリに pyproject.toml が見つかりません。",
@@ -73,7 +79,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     error_config_parse_failed: "設定ファイルの解析に失敗しました: {}\n\n💡 ヒント: ファイルが有効な YAML 構文であることを確認してください。",
     error_config_empty_ignore_cve_id: "設定が不正です: ignore_cves[{}].id は空にできません。\n\n💡 ヒント: ignore_cves の各エントリには空でない 'id' フィールドが必要です（例: \"CVE-2024-1234\"）。",
     error_config_invalid_unknown_license_handling: "設定が不正です: license_policy.unknown は warn, deny, allow のいずれかである必要があります。指定値: \"{}\"",
-    error_config_invalid_format: "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"{}\"",
+    error_config_invalid_format: "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_severity_threshold: "設定が不正です: severity_threshold は low, medium, high, critical のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_lang: "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"{}\"",
     error_config_invalid_cvss_threshold: "設定が不正です: cvss_threshold は 0.0 から 10.0 の範囲内である必要があります。指定値: {}",
@@ -110,6 +116,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     warn_check_license_no_effect: "⚠️  警告: JSON形式では --check-license は効果がありません。",
     warn_check_license_json_detail: "   ライセンスコンプライアンス情報はJSON出力には含まれません。",
     warn_check_license_json_hint: "   ライセンスコンプライアンスレポートを表示するには --format markdown を使用してください。",
+    warn_check_license_no_policy: "⚠️  警告: --check-license が有効ですが、ライセンスの許可/拒否リストが設定されていないため、ライセンス名による検出は行われません。--license-allow / --license-deny または設定ファイルの license_policy を使用してください。",
     warn_verify_links_no_effect: "⚠️  警告: JSON形式では --verify-links は効果がありません。",
     warn_verify_links_json_detail: "   PyPIリンク検証はMarkdown出力にのみ適用されます。",
     warn_verify_links_json_hint: "   リンク検証を使用するには --format markdown を使用してください。",
@@ -123,6 +130,7 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     warn_ignored_cve_no_reason: "⚠ {} をパッケージ {} で無視しました (理由の指定なし)",
     warn_dependency_chain_truncated: "⚠️  警告: 最大再帰深度 ({}) に達しました（パッケージ: '{}'）。依存関係チェーンが切り詰められる可能性があります。",
     warn_exclude_pattern_unmatched: "⚠️  警告: 除外パターン '{}' はどの依存関係にも一致しませんでした。",
+    warn_suggest_fix_config_ignored: "警告: 設定ファイルの suggest_fix: true は無視されます。有効にするには CLI で --suggest-fix を指定してください",
     warn_suggest_fix_requires_uv: "⚠ --suggest-fix には `uv` CLI が必要です。インストール: curl -LsSf https://astral.sh/uv/install.sh | sh",
     warn_suggest_fix_requires_pyproject: "⚠ --suggest-fix にはプロジェクトディレクトリに pyproject.toml が必要です。",
     progress_baseline_loaded: "📋 脆弱性ベースラインを読み込みました: {}",
@@ -142,6 +150,9 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     progress_fetching_yanked: "🔍 yankedパッケージバージョンを確認中...",
     progress_yanked_found: "✅ yankedチェック完了: {}件のパッケージがyanked（直接: {}件、間接: {}件）",
     progress_yanked_none: "✅ yankedチェック完了: yankedパッケージはありません",
+    progress_fetching_fresh_releases: "🔍 ロックされたパッケージバージョンの公開日を確認中...",
+    progress_fresh_releases_found: "✅ 新規リリースチェック完了: {}件のパッケージが過去{}日以内に公開されています",
+    progress_fresh_releases_none: "✅ 新規リリースチェック完了: 過去{}日以内に公開されたパッケージはありません",
 
     // Section description paragraphs
     desc_sbom_report: "このプロジェクトに含まれるすべてのソフトウェアコンポーネントとライブラリの一覧です。",
@@ -219,11 +230,14 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     workspace_aggregate_license_violations: "ライセンスポリシー違反があるメンバー: {}",
     workspace_aggregate_abandoned: "メンテナンス停止パッケージがあるメンバー: {}",
     workspace_aggregate_yanked: "取り下げ済みパッケージがあるメンバー: {}",
+    workspace_aggregate_fresh_releases: "新規リリースがあるメンバー: {}",
     workspace_aggregate_non_pypi: "非PyPIパッケージがあるメンバー: {}",
     workspace_aggregate_python_incompatible: "Python非互換パッケージがあるメンバー: {}",
     workspace_aggregate_none: "なし",
     warn_workspace_root_groups_uncovered: "⚠️  警告: どのメンバーの SBOM にも含まれないワークスペースルートの依存グループ: {}",
     warn_workspace_root_groups_uncovered_hint: "   これらのグループからのみ到達するパッケージは、どの SBOM にも含まれません。この警告を抑止するには、これらのグループを --exclude-groups に追加してください。",
+    warn_workspace_baseline_file_ignored: "⚠️  警告: 設定項目 'baseline_file' は --workspace モードではサポートされていないため、無視されます。脆弱性ベースラインは適用されません。",
+    warn_diff_baseline_file_ignored: "⚠️  警告: 設定項目 'baseline_file' は --diff モードではサポートされていないため、無視されます。脆弱性ベースラインは適用されません。",
 
     // Executive summary section
     section_summary: "## サマリー",
@@ -277,6 +291,14 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     label_no_yanked_packages: "取り下げ済みパッケージは検出されませんでした。",
     col_yanked_reason: "理由",
     label_yanked_no_reason: "（理由なし）",
+
+    // Fresh releases section
+    section_fresh_releases: "## ⚠️ 新規リリース",
+    summary_fresh_releases: "ロックされた{}件のパッケージバージョンが過去{}日以内にPyPIで公開されています。",
+    note_fresh_releases: "> 公開されたばかりのバージョンはコミュニティによる検証期間が短く、メンテナーアカウントの乗っ取りなどのサプライチェーン攻撃はリリース後数日以内に発覚することが少なくありません。しきい値の期間が経過するまで待つか、本番環境へのデプロイ前に変更内容を確認してください。",
+    label_fresh_releases: "新規リリース",
+    col_upload_date: "公開日（UTC）",
+    col_days_since_release: "経過日数",
 
     // Dependency explanation section
     section_explain: "## 依存関係の説明",
@@ -566,7 +588,7 @@ mod tests {
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_format, &["xml"]),
-            "設定が不正です: format は json, markdown のいずれかである必要があります。指定値: \"xml\""
+            "設定が不正です: format は json, markdown, sarif のいずれかである必要があります。指定値: \"xml\""
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),
@@ -666,6 +688,14 @@ mod tests {
         assert_eq!(
             msgs.warn_workspace_root_groups_uncovered_hint,
             "   これらのグループからのみ到達するパッケージは、どの SBOM にも含まれません。この警告を抑止するには、これらのグループを --exclude-groups に追加してください。"
+        );
+        assert_eq!(
+            msgs.warn_workspace_baseline_file_ignored,
+            "⚠️  警告: 設定項目 'baseline_file' は --workspace モードではサポートされていないため、無視されます。脆弱性ベースラインは適用されません。"
+        );
+        assert_eq!(
+            msgs.warn_diff_baseline_file_ignored,
+            "⚠️  警告: 設定項目 'baseline_file' は --diff モードではサポートされていないため、無視されます。脆弱性ベースラインは適用されません。"
         );
     }
 
@@ -854,6 +884,24 @@ mod tests {
         assert_eq!(msgs.col_last_release, "最終リリース");
         assert_eq!(msgs.col_days_inactive, "非アクティブ日数");
         assert_eq!(msgs.col_type, "種別");
+    }
+
+    #[test]
+    fn test_messages_fresh_releases_section_ja() {
+        let msgs = Messages::for_locale(Locale::Ja);
+        assert_eq!(msgs.section_fresh_releases, "## ⚠️ 新規リリース");
+        assert_eq!(
+            Messages::format(msgs.summary_fresh_releases, &["2", "7"]),
+            "ロックされた2件のパッケージバージョンが過去7日以内にPyPIで公開されています。"
+        );
+        assert!(msgs.note_fresh_releases.starts_with("> "));
+        assert_eq!(msgs.label_fresh_releases, "新規リリース");
+        assert_eq!(msgs.col_upload_date, "公開日（UTC）");
+        assert_eq!(msgs.col_days_since_release, "経過日数");
+        assert_eq!(
+            Messages::format(msgs.workspace_aggregate_fresh_releases, &["api"]),
+            "新規リリースがあるメンバー: api"
+        );
     }
 
     #[test]

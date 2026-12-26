@@ -244,9 +244,19 @@ Per `.claude/conventions/docs-structure.md` → "README Landing Page Rules" and 
 - [ ] `examples/sample-project/config/uv-sbom.config.yml` includes the new config key
   (commented out with the default value, matching the style of existing entries)
 
-#### D. Example project documentation
+#### D. Example project documentation and proof of non-empty output
+
+Same standard as `/implement` Step 4.3.D (#669, hardened here in #1334):
 
 - [ ] At least one example project README demonstrates the new flag
+- [ ] The flag was actually run against a shipped example project — e.g.
+  `cargo run -- -p examples/sample-project --<new-flag> -f markdown` — and produced
+  non-empty, feature-specific output (not an empty section, not a "no results" message),
+  and the README example shows that real output. A README mention alone does
+  NOT satisfy this gate; never fabricate example output by hand
+- [ ] If no shipped example project's `uv.lock` triggers non-empty output, that
+  is a gap to fix now (add or extend an example project or its `uv.lock`), or
+  defer only via this gate's tracking-Issue path below — not a pass
 
 **If any checkbox is unchecked**, output:
 
@@ -258,7 +268,7 @@ Per `.claude/conventions/docs-structure.md` → "README Landing Page Rules" and 
 > - [ ] `docs/cli-reference.md` CLI options listing
 > - [ ] README.md / README-JP.md landing-page summary line
 > - [ ] Example config file entry
-> - [ ] Example project README
+> - [ ] Example project README with proof of real, non-empty output
 >
 > Please update the missing documentation and commit the changes before creating the PR.
 > Type **yes** to proceed anyway (only if all gaps are intentionally deferred with a

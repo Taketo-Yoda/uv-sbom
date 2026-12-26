@@ -93,8 +93,8 @@ const LAYERS: &[Layer] = &[
     },
     Layer {
         root: "config",
-        may_depend_on: &[],
-        because: "the config file struct stays free of any i18n or layer dependency",
+        may_depend_on: &["shared"],
+        because: "the config file struct depends only on shared utilities; never on i18n or another layer",
     },
     Layer {
         root: "i18n",

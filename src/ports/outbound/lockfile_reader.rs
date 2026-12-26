@@ -35,6 +35,11 @@ pub enum PackageSourceKind {
 }
 
 impl PackageSourceKind {
+    /// Returns `true` when this source is the canonical PyPI registry.
+    pub fn is_pypi(&self) -> bool {
+        matches!(self, Self::PyPi)
+    }
+
     /// Returns `true` for sources that are external but not the canonical PyPI registry.
     ///
     /// `PrivateRegistry`, `Git`, and `DirectUrl` are considered non-PyPI external.
@@ -74,6 +79,15 @@ impl PackageSourceKind {
 /// Keyed by the package name as it appears in `uv.lock`. Packages without a
 /// `source` field are omitted from the map.
 pub type PackageSourceMap = HashMap<String, PackageSourceKind>;
+
+/// Returns `true` when `name` is sourced from PyPI or absent from the map.
+///
+/// A package absent from the source map is treated as PyPI-sourced, matching
+/// the convention that only packages with an explicit non-PyPI `source` field
+/// in `uv.lock` appear in the map.
+pub fn is_pypi_sourced(source_map: &PackageSourceMap, name: &str) -> bool {
+    source_map.get(name).is_none_or(|kind| kind.is_pypi())
+}
 
 /// LockfileReader port for reading and parsing lockfile contents
 ///
@@ -203,6 +217,39 @@ pub trait LockfileReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_package_source_kind_is_pypi() {
+        assert!(PackageSourceKind::PyPi.is_pypi());
+        assert!(!PackageSourceKind::PrivateRegistry("url".to_string()).is_pypi());
+        assert!(!PackageSourceKind::Git("url".to_string()).is_pypi());
+        assert!(!PackageSourceKind::LocalPath("path".to_string()).is_pypi());
+        assert!(!PackageSourceKind::DirectUrl("url".to_string()).is_pypi());
+        assert!(!PackageSourceKind::WorkspaceMember.is_pypi());
+    }
+
+    #[test]
+    fn test_is_pypi_sourced_absent_from_map() {
+        let map = PackageSourceMap::new();
+        assert!(is_pypi_sourced(&map, "any-package"));
+    }
+
+    #[test]
+    fn test_is_pypi_sourced_pypi_in_map() {
+        let mut map = PackageSourceMap::new();
+        map.insert("requests".to_string(), PackageSourceKind::PyPi);
+        assert!(is_pypi_sourced(&map, "requests"));
+    }
+
+    #[test]
+    fn test_is_pypi_sourced_non_pypi_in_map() {
+        let mut map = PackageSourceMap::new();
+        map.insert(
+            "git-pkg".to_string(),
+            PackageSourceKind::Git("https://github.com/x/y".to_string()),
+        );
+        assert!(!is_pypi_sourced(&map, "git-pkg"));
+    }
 
     #[test]
     fn test_package_source_kind_is_non_pypi_external() {

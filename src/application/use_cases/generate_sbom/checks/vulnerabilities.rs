@@ -3,16 +3,16 @@ use crate::application::dto::SbomRequest;
 use crate::application::use_cases::CheckVulnerabilitiesUseCase;
 use crate::i18n::Messages;
 use crate::ports::outbound::{
-    ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    is_pypi_sourced, ExploitabilityRepository, LicenseRepository, LockfileReader,
+    MaintenanceRepository, ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository,
+    ReleaseRepository, VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::services::ThresholdConfig;
 use crate::sbom_generation::domain::{Package, UvLockSimulator};
 use crate::shared::Result;
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -24,12 +24,22 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Checks vulnerabilities if CVE check is requested
     ///
     /// This method delegates to CheckVulnerabilitiesUseCase for the actual
     /// vulnerability fetching, ensuring single source of truth for vulnerability
     /// checking logic.
+    ///
+    /// Only PyPI-sourced packages are sent to the vulnerability repository (OSV).
+    /// Packages from git, direct URLs, local paths, private registries, or
+    /// workspace members are never queried, so internal package names do not
+    /// leak to a third-party service and cannot be misattributed to a public
+    /// PyPI package of the same name (#1283). A package absent from the source
+    /// map is treated as PyPI, matching the yanked and fresh-release checks.
+    /// This filter affects vulnerability checking only — the SBOM still lists
+    /// every package.
     ///
     /// # Arguments
     /// * `request` - The SBOM request
@@ -57,9 +67,20 @@ where
             .progress_reporter
             .report(msgs.progress_fetching_vulns);
 
+        // Only PyPI-sourced packages are queried against OSV (#1283)
+        let source_map = self
+            .required
+            .lockfile_reader
+            .read_and_parse_package_sources(&request.project_path)?;
+        let pypi_packages: Vec<Package> = packages
+            .iter()
+            .filter(|p| is_pypi_sourced(&source_map, p.name()))
+            .cloned()
+            .collect();
+
         // Delegate to CheckVulnerabilitiesUseCase for vulnerability fetching
         let vuln_use_case = CheckVulnerabilitiesUseCase::new(repo.clone());
-        let vulnerabilities = vuln_use_case.check_with_progress(packages.to_vec()).await?;
+        let vulnerabilities = vuln_use_case.check_with_progress(pypi_packages).await?;
 
         // Report completion based on results
         let (total_vulns, affected_packages) =
@@ -207,6 +228,100 @@ mod tests {
                 .unwrap();
 
             assert!(result.is_some());
+        }
+
+        #[tokio::test]
+        async fn test_check_vulnerabilities_excludes_non_pypi_packages() {
+            use crate::application::use_cases::test_doubles::MockVulnerabilityRepository;
+            use crate::ports::outbound::{PackageSourceKind, PackageSourceMap};
+
+            let mut source_map = PackageSourceMap::new();
+            source_map.insert(
+                "git-pkg".to_string(),
+                PackageSourceKind::Git("https://github.com/org/git-pkg".to_string()),
+            );
+            source_map.insert(
+                "reg-pkg".to_string(),
+                PackageSourceKind::PrivateRegistry("https://private.example.com/simple".into()),
+            );
+            source_map.insert(
+                "path-pkg".to_string(),
+                PackageSourceKind::LocalPath("../path-pkg".to_string()),
+            );
+            source_map.insert(
+                "url-pkg".to_string(),
+                PackageSourceKind::DirectUrl("https://example.com/url-pkg.tar.gz".to_string()),
+            );
+            source_map.insert("ws-pkg".to_string(), PackageSourceKind::WorkspaceMember);
+            source_map.insert("requests".to_string(), PackageSourceKind::PyPi);
+            // "six" is intentionally absent from the map: treated as PyPI.
+
+            let repo = MockVulnerabilityRepository::new();
+            let queried = repo.queried.clone();
+            let use_case = UseCaseBuilder::default()
+                .with_vuln_repo_instance(repo)
+                .with_source_map(source_map)
+                .build();
+            let packages = vec![
+                pkg("git-pkg", "1.0.0"),
+                pkg("reg-pkg", "1.0.0"),
+                pkg("path-pkg", "1.0.0"),
+                pkg("url-pkg", "1.0.0"),
+                pkg("ws-pkg", "1.0.0"),
+                pkg("requests", "2.31.0"),
+                pkg("six", "1.16.0"),
+            ];
+            let request = SbomRequest::builder()
+                .project_path("/test/project")
+                .check_cve(true)
+                .build()
+                .unwrap();
+
+            let result = use_case
+                .check_vulnerabilities_if_requested(&request, &packages)
+                .await
+                .unwrap();
+
+            assert!(result.is_some());
+            let mut sent = queried.lock().unwrap().clone();
+            sent.sort();
+            assert_eq!(sent, vec!["requests".to_string(), "six".to_string()]);
+        }
+
+        #[tokio::test]
+        async fn test_execute_keeps_non_pypi_packages_in_sbom() {
+            use crate::application::use_cases::test_doubles::MockVulnerabilityRepository;
+            use crate::ports::outbound::{PackageSourceKind, PackageSourceMap};
+
+            let mut source_map = PackageSourceMap::new();
+            source_map.insert(
+                "internal-auth".to_string(),
+                PackageSourceKind::Git("https://github.com/org/internal-auth".to_string()),
+            );
+            let repo = MockVulnerabilityRepository::new();
+            let queried = repo.queried.clone();
+            let use_case = UseCaseBuilder::default()
+                .with_lockfile(vec![
+                    pkg("internal-auth", "1.0.0"),
+                    pkg("requests", "2.31.0"),
+                ])
+                .with_vuln_repo_instance(repo)
+                .with_source_map(source_map)
+                .build();
+            let request = SbomRequest::builder()
+                .project_path("/test/project")
+                .check_cve(true)
+                .build()
+                .unwrap();
+
+            let response = use_case.execute(request).await.unwrap();
+
+            assert_eq!(response.enriched_packages.len(), 2);
+            assert!(response
+                .enriched_packages
+                .iter()
+                .any(|p| p.package.name() == "internal-auth"));
+            assert_eq!(*queried.lock().unwrap(), vec!["requests".to_string()]);
         }
 
         #[test]

@@ -6,8 +6,8 @@ use crate::application::read_models::dependency_tree_view::{
 use crate::application::read_models::explain_view::ExplainView;
 use crate::ports::outbound::{
     ExploitabilityRepository, LicenseRepository, LockfileReader, MaintenanceRepository,
-    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, VulnerabilityRepository,
-    YankedStatusRepository,
+    ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
+    VulnerabilityRepository, YankedStatusRepository,
 };
 use crate::sbom_generation::domain::services::{DependencyTreeBuilder, TreeNode};
 use crate::sbom_generation::domain::{
@@ -15,8 +15,8 @@ use crate::sbom_generation::domain::{
 };
 use std::collections::HashMap;
 
-impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
-    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO>
+impl<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
+    GenerateSbomUseCase<LR, PCR, LREPO, PR, VREPO, MREPO, PCREPO, USIM, EREPO, YREPO, RREPO>
 where
     LR: LockfileReader,
     PCR: ProjectConfigReader,
@@ -28,6 +28,7 @@ where
     USIM: UvLockSimulator,
     EREPO: ExploitabilityRepository,
     YREPO: YankedStatusRepository + Clone,
+    RREPO: ReleaseRepository + Clone,
 {
     /// Builds the `--explain` dependency-path view when `explain_package` is set.
     ///

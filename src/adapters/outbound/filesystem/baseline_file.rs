@@ -1,6 +1,8 @@
 use crate::ports::outbound::baseline_repository::BaselineRepository;
 use crate::sbom_generation::domain::baseline::{BaselineEntry, VulnerabilityBaseline};
-use crate::shared::security::{read_file_with_security, MAX_FILE_SIZE};
+use crate::shared::security::{
+    read_file_with_security, validate_parent_not_symlinked, MAX_FILE_SIZE,
+};
 use crate::shared::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -95,6 +97,8 @@ impl BaselineRepository for BaselineFileRepository {
                 .into());
             }
         }
+
+        validate_parent_not_symlinked(path)?;
 
         let dto = BaselineFileDto {
             version: SUPPORTED_VERSION,
@@ -243,6 +247,23 @@ mod tests {
         let repo = BaselineFileRepository::new();
         let baseline = make_baseline(vec![]);
         let result = repo.save(&link_path, &baseline);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("symbolic link"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_save_symlinked_parent_rejected() {
+        let base_dir = TempDir::new().unwrap();
+        let escape_target = TempDir::new().unwrap();
+        let link_dir = base_dir.path().join("escape_link");
+        std::os::unix::fs::symlink(escape_target.path(), &link_dir).unwrap();
+
+        let file_path = link_dir.join("baseline.json");
+        let repo = BaselineFileRepository::new();
+        let baseline = make_baseline(vec![]);
+        let result = repo.save(&file_path, &baseline);
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
         assert!(err.contains("symbolic link"));

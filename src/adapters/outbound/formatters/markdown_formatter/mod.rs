@@ -60,8 +60,8 @@ impl MarkdownFormatter {
 
     /// Renders the conditional sections when present: dependencies, dependency
     /// tree, dependency explanation, vulnerabilities, license compliance,
-    /// abandoned packages, non-PyPI packages, Python compatibility, and
-    /// resolution guide.
+    /// abandoned packages, yanked packages, fresh releases, non-PyPI packages,
+    /// Python compatibility, and resolution guide.
     fn render_optional_sections(&self, output: &mut String, model: &SbomReadModel) {
         if let Some(deps) = &model.dependencies {
             sections::dependencies::render(
@@ -95,6 +95,11 @@ impl MarkdownFormatter {
         }
         if let Some(report) = &model.yanked_packages {
             sections::yanked_packages::render(self.messages, output, report);
+        }
+        if let Some(report) = &model.fresh_releases {
+            if !report.is_empty() {
+                sections::fresh_releases::render(self.messages, output, report);
+            }
         }
         if let Some(report) = &model.non_pypi_packages {
             if !report.is_empty() {
@@ -185,6 +190,7 @@ mod tests {
                 non_pypi_packages: None,
                 python_compatibility: None,
                 yanked_packages: None,
+                fresh_releases: None,
                 explain_view: None,
                 dependency_tree: None,
                 baseline_suppressed_count: 0,
@@ -429,6 +435,88 @@ mod tests {
                 "## Abandoned Packages",
                 "## ⚠️ Non-PyPI Package Sources",
                 "## Vulnerability Resolution Guide",
+            ],
+        );
+    }
+
+    // ===== Fresh releases section tests =====
+
+    fn fresh_release_report(names: &[&str]) -> crate::application::read_models::FreshReleaseReport {
+        use crate::application::read_models::{FreshReleaseReport, FreshReleaseView};
+        use chrono::{TimeZone, Utc};
+
+        FreshReleaseReport {
+            findings: names
+                .iter()
+                .map(|name| FreshReleaseView {
+                    name: name.to_string(),
+                    version: "1.0.0".to_string(),
+                    upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                    days_since_release: 2,
+                })
+                .collect(),
+            threshold_days: 7,
+        }
+    }
+
+    #[test]
+    fn test_fresh_releases_section_absent_when_none() {
+        let model = test_fixtures::base_model(); // fresh_releases: None
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        assert!(!markdown.contains("Fresh Releases"));
+    }
+
+    #[test]
+    fn test_fresh_releases_section_absent_when_empty() {
+        let mut model = test_fixtures::base_model();
+        model.fresh_releases = Some(fresh_release_report(&[]));
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        assert!(!markdown.contains("Fresh Releases"));
+        assert!(!markdown.contains("Fresh releases"));
+    }
+
+    #[test]
+    fn test_fresh_releases_section_present_ja() {
+        let mut model = test_fixtures::base_model();
+        model.fresh_releases = Some(fresh_release_report(&["new-lib"]));
+        let markdown = MarkdownFormatter::new(Locale::Ja).format(&model).unwrap();
+        assert!(markdown.contains("## ⚠️ 新規リリース"));
+        assert!(markdown.contains("| new-lib | 1.0.0 | 2026-12-18 | 2 |"));
+    }
+
+    #[test]
+    fn test_fresh_releases_section_order_after_yanked_before_non_pypi() {
+        use crate::application::read_models::{
+            NonPyPiPackageView, NonPyPiPackagesReport, YankedPackageView, YankedPackagesReport,
+        };
+
+        let mut model = test_fixtures::base_model();
+        model.yanked_packages = Some(YankedPackagesReport {
+            packages: vec![YankedPackageView {
+                name: "yanked-lib".to_string(),
+                version: "1.0.0".to_string(),
+                reason: None,
+                is_direct: true,
+            }],
+        });
+        model.fresh_releases = Some(fresh_release_report(&["new-lib"]));
+        model.non_pypi_packages = Some(NonPyPiPackagesReport {
+            packages: vec![NonPyPiPackageView {
+                name: "dev-tool".to_string(),
+                version: "1.0.0".to_string(),
+                source_label: "Git".to_string(),
+                source_location: "https://github.com/example/repo".to_string(),
+                is_direct: true,
+            }],
+        });
+
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        assert_section_order(
+            &markdown,
+            &[
+                "## Yanked Packages",
+                "## ⚠️ Fresh Releases",
+                "## ⚠️ Non-PyPI Package Sources",
             ],
         );
     }

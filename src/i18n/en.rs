@@ -32,6 +32,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     // Progress messages
     progress_generating_json: "📝 Generating CycloneDX JSON format output...",
     progress_generating_markdown: "📝 Generating Markdown format output...",
+    progress_generating_sarif: "📝 Generating SARIF format output...",
     progress_verifying_links: "🔗 Verifying PyPI links...",
     progress_fetching_license: "🔍 Fetching license information...",
     progress_fetching_vulns: "🔍 Fetching vulnerability information...",
@@ -62,6 +63,11 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_incident_spec_multiple_upper: "Only one upper bound is allowed: use < for the fixed version, or <= for the last affected version.",
     error_incident_spec_empty_range: "The range '{}' contains no versions.",
 
+    // SARIF unsupported mode errors (CLI layer)
+    error_sarif_unsupported_workspace: "SARIF format is not supported with --workspace. Use --format json or --format markdown.",
+    error_sarif_unsupported_diff: "SARIF format is not supported with --diff. Use --format json or --format markdown.",
+    error_sarif_unsupported_incident: "SARIF format is not supported with --incident. Use --format json or --format markdown.",
+
     // SBOM generation error messages (application layer, GenerateSbomUseCase)
     error_all_packages_excluded: "All {} package(s) were excluded by the provided filters. The SBOM would be empty. Please adjust your exclusion patterns.",
     error_pyproject_not_found: "pyproject.toml not found in project directory",
@@ -73,7 +79,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_parse_failed: "Failed to parse config file: {}\n\n💡 Hint: Ensure the file contains valid YAML syntax.",
     error_config_empty_ignore_cve_id: "Invalid config: ignore_cves[{}].id must not be empty.\n\n💡 Hint: Each ignore_cves entry must have a non-empty 'id' field (e.g., \"CVE-2024-1234\").",
     error_config_invalid_unknown_license_handling: "Invalid config: license_policy.unknown must be one of: warn, deny, allow. Got: \"{}\"",
-    error_config_invalid_format: "Invalid config: format must be one of: json, markdown. Got: \"{}\"",
+    error_config_invalid_format: "Invalid config: format must be one of: json, markdown, sarif. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
     error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
     error_config_invalid_cvss_threshold: "Invalid config: cvss_threshold must be between 0.0 and 10.0. Got: {}",
@@ -110,6 +116,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     warn_check_license_no_effect: "⚠️  Warning: --check-license has no effect with JSON format.",
     warn_check_license_json_detail: "   License compliance data is not included in JSON output.",
     warn_check_license_json_hint: "   Use --format markdown to see license compliance report.",
+    warn_check_license_no_policy: "⚠️  Warning: --check-license is enabled but no license allow/deny list is configured, so no license is flagged by name. Use --license-allow / --license-deny or license_policy in the config file.",
     warn_verify_links_no_effect: "⚠️  Warning: --verify-links has no effect with JSON format.",
     warn_verify_links_json_detail: "   PyPI link verification only applies to Markdown output.",
     warn_verify_links_json_hint: "   Use --format markdown to use link verification.",
@@ -123,6 +130,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     warn_ignored_cve_no_reason: "⚠ Ignored {} for package {} (no reason provided)",
     warn_dependency_chain_truncated: "⚠️  Warning: Maximum recursion depth ({}) reached for package '{}'. Dependency chain may be truncated.",
     warn_exclude_pattern_unmatched: "⚠️  Warning: Exclude pattern '{}' did not match any dependencies.",
+    warn_suggest_fix_config_ignored: "warning: suggest_fix: true in config file is ignored; pass --suggest-fix on the CLI to enable",
     warn_suggest_fix_requires_uv: "⚠ --suggest-fix requires `uv` CLI. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh",
     warn_suggest_fix_requires_pyproject: "⚠ --suggest-fix requires pyproject.toml in the project directory.",
     progress_baseline_loaded: "📋 Loaded vulnerability baseline from {}",
@@ -142,6 +150,9 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     progress_fetching_yanked: "🔍 Checking for yanked package versions...",
     progress_yanked_found: "✅ Yanked check complete: {} package(s) yanked ({} direct, {} transitive)",
     progress_yanked_none: "✅ Yanked check complete: No yanked packages found",
+    progress_fetching_fresh_releases: "🔍 Checking release dates of locked package versions...",
+    progress_fresh_releases_found: "✅ Fresh release check complete: {} package(s) published within the last {} day(s)",
+    progress_fresh_releases_none: "✅ Fresh release check complete: No packages published within the last {} day(s)",
 
     // Section description paragraphs
     desc_sbom_report: "A comprehensive list of all software components and libraries included in this project.",
@@ -216,11 +227,14 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     workspace_aggregate_license_violations: "Members with license policy violations: {}",
     workspace_aggregate_abandoned: "Members with abandoned packages: {}",
     workspace_aggregate_yanked: "Members with yanked packages: {}",
+    workspace_aggregate_fresh_releases: "Members with fresh releases: {}",
     workspace_aggregate_non_pypi: "Members with non-PyPI packages: {}",
     workspace_aggregate_python_incompatible: "Members with Python-incompatible packages: {}",
     workspace_aggregate_none: "none",
     warn_workspace_root_groups_uncovered: "⚠️  Warning: Workspace root dependency group(s) not covered by any member SBOM: {}",
     warn_workspace_root_groups_uncovered_hint: "   Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning.",
+    warn_workspace_baseline_file_ignored: "⚠️  Warning: The config key 'baseline_file' is not supported in --workspace mode and is ignored. No vulnerability baseline is applied.",
+    warn_diff_baseline_file_ignored: "⚠️  Warning: The config key 'baseline_file' is not supported in --diff mode and is ignored. No vulnerability baseline is applied.",
 
     // Executive summary section
     section_summary: "## Summary",
@@ -274,6 +288,14 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     label_no_yanked_packages: "No yanked packages detected.",
     col_yanked_reason: "Reason",
     label_yanked_no_reason: "(no reason given)",
+
+    // Fresh releases section
+    section_fresh_releases: "## ⚠️ Fresh Releases",
+    summary_fresh_releases: "{} locked package version(s) were published to PyPI within the last {} day(s).",
+    note_fresh_releases: "> Newly published versions have had little time for community review, and supply-chain attacks such as compromised maintainer accounts are often discovered within days of a release. Consider waiting until these versions pass the threshold, or review their changes before deploying to production.",
+    label_fresh_releases: "Fresh releases",
+    col_upload_date: "Upload Date (UTC)",
+    col_days_since_release: "Days Since Release",
 
     // Dependency explanation section
     section_explain: "## Dependency Explanation",
@@ -557,7 +579,7 @@ mod tests {
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_format, &["xml"]),
-            "Invalid config: format must be one of: json, markdown. Got: \"xml\""
+            "Invalid config: format must be one of: json, markdown, sarif. Got: \"xml\""
         );
         assert_eq!(
             Messages::format(msgs.error_config_invalid_severity_threshold, &["HIHG"]),
@@ -663,6 +685,14 @@ mod tests {
         assert_eq!(
             msgs.warn_workspace_root_groups_uncovered_hint,
             "   Packages reachable only through these groups are not in any SBOM. Add them to --exclude-groups to silence this warning."
+        );
+        assert_eq!(
+            msgs.warn_workspace_baseline_file_ignored,
+            "⚠️  Warning: The config key 'baseline_file' is not supported in --workspace mode and is ignored. No vulnerability baseline is applied."
+        );
+        assert_eq!(
+            msgs.warn_diff_baseline_file_ignored,
+            "⚠️  Warning: The config key 'baseline_file' is not supported in --diff mode and is ignored. No vulnerability baseline is applied."
         );
     }
 
@@ -892,6 +922,24 @@ mod tests {
         assert_eq!(msgs.col_last_release, "Last Release");
         assert_eq!(msgs.col_days_inactive, "Days Inactive");
         assert_eq!(msgs.col_type, "Type");
+    }
+
+    #[test]
+    fn test_messages_fresh_releases_section_en() {
+        let msgs = Messages::for_locale(Locale::En);
+        assert_eq!(msgs.section_fresh_releases, "## ⚠️ Fresh Releases");
+        assert_eq!(
+            Messages::format(msgs.summary_fresh_releases, &["2", "7"]),
+            "2 locked package version(s) were published to PyPI within the last 7 day(s)."
+        );
+        assert!(msgs.note_fresh_releases.starts_with("> "));
+        assert_eq!(msgs.label_fresh_releases, "Fresh releases");
+        assert_eq!(msgs.col_upload_date, "Upload Date (UTC)");
+        assert_eq!(msgs.col_days_since_release, "Days Since Release");
+        assert_eq!(
+            Messages::format(msgs.workspace_aggregate_fresh_releases, &["api"]),
+            "Members with fresh releases: api"
+        );
     }
 
     #[test]

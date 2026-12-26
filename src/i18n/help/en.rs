@@ -11,7 +11,7 @@ pub(super) static EN_HELP_MESSAGES: HelpMessages = HelpMessages {
     usage_heading: "Usage",
     options_heading: "Options",
 
-    format: "Output format: json or markdown (default: json; markdown in --incident mode)",
+    format: "Output format: json, markdown, or sarif (default: json; markdown in --incident mode)",
     path: "Path to the project directory (defaults to current directory)",
     output: "Output file path (if not specified, outputs to stdout)",
     exclude: "Exclude packages matching patterns (supports wildcards: *) Can be specified multiple times: -e \"pkg-a\" -e \"debug-*\"",
@@ -28,6 +28,8 @@ pub(super) static EN_HELP_MESSAGES: HelpMessages = HelpMessages {
     check_abandoned: "Check for abandoned/unmaintained packages (no upstream release within threshold days)",
     abandoned_threshold_days: "Inactivity threshold in days for abandoned-package detection (default: 730)",
     check_yanked: "Check for locked package versions that have been yanked on PyPI",
+    check_fresh_releases: "Warn about locked package versions published to PyPI within the last --fresh-release-days days",
+    fresh_release_days: "Age threshold in days for --check-fresh-releases (default: 7)",
     check_non_pypi: "Check for packages sourced from non-PyPI origins (git, path, url, private registries)",
     check_exploitability: "Enrich CVE results with EPSS scores and CISA KEV status (requires CVE checking)",
     license_allow: "Allowed license patterns (comma-separated, requires --check-license) Supports wildcards: \"MIT,Apache-2.0,BSD-*\"",

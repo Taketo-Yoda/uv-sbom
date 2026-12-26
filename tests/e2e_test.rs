@@ -188,6 +188,69 @@ async fn test_e2e_markdown_format() {
 }
 
 #[tokio::test]
+async fn test_e2e_sarif_format() {
+    let project_path = PathBuf::from("tests/fixtures/sample-project");
+
+    let lockfile_reader = FileSystemReader::new();
+    let project_config_reader = FileSystemReader::new();
+    let license_repository = create_test_license_repository();
+    let progress_reporter = StderrProgressReporter::new(uv_sbom::i18n::Locale::En);
+
+    let use_case: GenerateSbomUseCase<_, _, _, _, (), (), ()> = GenerateSbomUseCase::new(
+        RequiredPorts {
+            lockfile_reader,
+            project_config_reader,
+            license_repository,
+            progress_reporter,
+        },
+        OptionalPorts::default(),
+        uv_sbom::i18n::Locale::En,
+    );
+
+    let request = SbomRequest::builder()
+        .project_path(project_path)
+        .build()
+        .unwrap();
+    let result = use_case.execute(request).await;
+
+    assert!(result.is_ok());
+    let response = result.unwrap();
+
+    let applied_group_filter = response.applied_group_filter;
+    let check_results = uv_sbom::application::dto::CheckResults {
+        vulnerability_check_result: response.vulnerability_check_result,
+        license_compliance_result: response.license_compliance_result,
+        baseline_suppressed_count: response.baseline_suppressed_count,
+        ..Default::default()
+    };
+    let read_model = uv_sbom::application::read_models::SbomReadModelBuilder::build_with_project(
+        response.enriched_packages,
+        &response.metadata,
+        response.dependency_graph.as_ref(),
+        None,
+        None,
+        &check_results,
+        &applied_group_filter,
+    );
+    let formatter = SarifFormatter::new("uv.lock");
+    let sarif_output = formatter.format(&read_model);
+
+    assert!(sarif_output.is_ok());
+    let sarif = sarif_output.unwrap();
+
+    // Verify SARIF 2.1.0 structure
+    let json: serde_json::Value = serde_json::from_str(&sarif).expect("SARIF must be valid JSON");
+    assert_eq!(json["version"], "2.1.0");
+    assert!(json["$schema"]
+        .as_str()
+        .unwrap()
+        .contains("sarif-schema-2.1.0"));
+    assert!(json["runs"].is_array());
+    assert_eq!(json["runs"][0]["tool"]["driver"]["name"], "uv-sbom");
+    assert!(json["runs"][0]["results"].is_array());
+}
+
+#[tokio::test]
 async fn test_e2e_nonexistent_project() {
     let project_path = PathBuf::from("tests/fixtures/nonexistent");
 
@@ -1180,5 +1243,128 @@ mod help_output_tests {
             help_stdout(&["--lang", "en", "--help"], &[("LANG", "ja_JP.UTF-8")]),
             EN_LONG
         );
+    }
+}
+
+// SARIF format wiring (#1315)
+mod sarif_format_tests {
+    use assert_cmd::cargo::cargo_bin_cmd;
+    use predicates::prelude::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn copy_project(src: &str) -> TempDir {
+        let temp = TempDir::new().unwrap();
+        let src_path = std::path::Path::new(src);
+        for name in ["uv.lock", "pyproject.toml"] {
+            let from = src_path.join(name);
+            if from.exists() {
+                fs::copy(&from, temp.path().join(name)).unwrap();
+            }
+        }
+        temp
+    }
+
+    #[test]
+    fn test_sarif_format_produces_valid_sarif_json() {
+        let temp = copy_project("tests/fixtures/sample-project");
+        let output = cargo_bin_cmd!("uv-sbom")
+            .args([
+                "-p",
+                temp.path().to_str().unwrap(),
+                "--no-check-cve",
+                "--format",
+                "sarif",
+            ])
+            .assert()
+            .code(0)
+            .get_output()
+            .stdout
+            .clone();
+
+        let json: serde_json::Value =
+            serde_json::from_slice(&output).expect("stdout must be valid JSON");
+        assert_eq!(json["version"], "2.1.0");
+        assert!(json["$schema"]
+            .as_str()
+            .unwrap()
+            .contains("sarif-schema-2.1.0"));
+        assert_eq!(json["runs"][0]["tool"]["driver"]["name"], "uv-sbom");
+    }
+
+    #[test]
+    fn test_sarif_rejected_with_workspace() {
+        cargo_bin_cmd!("uv-sbom")
+            .args([
+                "-p",
+                "tests/fixtures/workspace",
+                "--format",
+                "sarif",
+                "--workspace",
+            ])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(
+                "SARIF format is not supported with --workspace",
+            ));
+    }
+
+    #[test]
+    fn test_sarif_rejected_with_diff() {
+        let temp = copy_project("tests/fixtures/sample-project");
+        cargo_bin_cmd!("uv-sbom")
+            .args([
+                "-p",
+                temp.path().to_str().unwrap(),
+                "--format",
+                "sarif",
+                "--diff",
+                "HEAD",
+            ])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(
+                "SARIF format is not supported with --diff",
+            ));
+    }
+
+    #[test]
+    fn test_sarif_rejected_with_incident() {
+        let temp = copy_project("tests/fixtures/sample-project");
+        cargo_bin_cmd!("uv-sbom")
+            .args([
+                "-p",
+                temp.path().to_str().unwrap(),
+                "--format",
+                "sarif",
+                "--incident",
+                "CVE-2023-32681",
+            ])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(
+                "SARIF format is not supported with --incident",
+            ));
+    }
+
+    #[test]
+    fn test_sarif_rejected_with_incident_localized_ja() {
+        let temp = copy_project("tests/fixtures/sample-project");
+        cargo_bin_cmd!("uv-sbom")
+            .args([
+                "-p",
+                temp.path().to_str().unwrap(),
+                "--format",
+                "sarif",
+                "--incident",
+                "CVE-2023-32681",
+                "--lang",
+                "ja",
+            ])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(
+                "SARIF形式は --incident と併用できません",
+            ));
     }
 }

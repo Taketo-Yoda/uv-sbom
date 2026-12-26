@@ -12,7 +12,11 @@ pub(in super::super) fn render(
     let license_compliance = model.license_compliance.as_ref();
     let abandoned_packages = model.abandoned_packages.as_ref();
     let yanked_packages = model.yanked_packages.as_ref();
+    let fresh_releases = model.fresh_releases.as_ref();
     let group_filter = &model.applied_group_filter;
+    // Notes for disabled checks. Collected here and written after the last row:
+    // a non-row line inside the table ends it, and later rows render as text.
+    let mut skip_notes: Vec<&'static str> = Vec::new();
     output.push_str(messages.section_summary);
     output.push_str("\n\n");
 
@@ -114,7 +118,7 @@ pub(in super::super) fn render(
             ));
         }
     } else {
-        output.push_str(&format!("\n{}\n", messages.label_vuln_check_skipped));
+        skip_notes.push(messages.label_vuln_check_skipped);
     }
 
     // License violations row
@@ -147,11 +151,7 @@ pub(in super::super) fn render(
                 messages.label_abandoned_packages, n, abandoned_status
             ));
         }
-        None => {
-            output.push('\n');
-            output.push_str(messages.label_abandoned_check_skipped);
-            output.push('\n');
-        }
+        None => skip_notes.push(messages.label_abandoned_check_skipped),
     }
 
     // Yanked packages row
@@ -169,11 +169,25 @@ pub(in super::super) fn render(
                 messages.label_yanked_packages, n, yanked_status
             ));
         }
-        None => {
-            output.push('\n');
-            output.push_str(messages.label_yanked_check_skipped);
-            output.push('\n');
-        }
+        None => skip_notes.push(messages.label_yanked_check_skipped),
+    }
+
+    // Fresh releases row: emitted only when present, like the malicious row, so
+    // runs without findings (or without the check) keep their output unchanged.
+    if let Some(report) = fresh_releases.filter(|r| !r.is_empty()) {
+        has_warning = true;
+        output.push_str(&format!(
+            "| {} | {} | ⚠️ |\n",
+            messages.label_fresh_releases,
+            report.total_count()
+        ));
+    }
+
+    // Each note is its own paragraph, separated by a blank line.
+    for note in skip_notes {
+        output.push('\n');
+        output.push_str(note);
+        output.push('\n');
     }
 
     // Overall line
@@ -193,9 +207,9 @@ pub(in super::super) fn render(
 mod tests {
     use super::*;
     use crate::application::read_models::{
-        AbandonedPackageView, AbandonedPackagesReport, ComponentView, LicenseComplianceSummary,
-        LicenseComplianceView, SbomMetadataView, SeverityView, VulnerabilityReportView,
-        VulnerabilityView,
+        AbandonedPackageView, AbandonedPackagesReport, ComponentView, FreshReleaseReport,
+        FreshReleaseView, LicenseComplianceSummary, LicenseComplianceView, SbomMetadataView,
+        SeverityView, VulnerabilityReportView, VulnerabilityView, YankedPackagesReport,
     };
     use crate::i18n::{Locale, Messages};
     use chrono::NaiveDate;
@@ -219,6 +233,7 @@ mod tests {
             non_pypi_packages: None,
             python_compatibility: None,
             yanked_packages: None,
+            fresh_releases: None,
             explain_view: None,
             dependency_tree: None,
             baseline_suppressed_count: 0,
@@ -687,5 +702,170 @@ mod tests {
             None,
         );
         assert!(!output.contains("UNKNOWN"));
+    }
+
+    // ===== Fresh releases row tests =====
+
+    fn make_fresh_report(count: usize) -> FreshReleaseReport {
+        use chrono::{TimeZone, Utc};
+        FreshReleaseReport {
+            findings: (0..count)
+                .map(|i| FreshReleaseView {
+                    name: format!("pkg-{}", i),
+                    version: "1.0.0".to_string(),
+                    upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
+                    days_since_release: 2,
+                })
+                .collect(),
+            threshold_days: 7,
+        }
+    }
+
+    fn render_summary_with_fresh(
+        locale: Locale,
+        vulnerabilities: Option<VulnerabilityReportView>,
+        fresh_releases: Option<FreshReleaseReport>,
+    ) -> String {
+        let mut model = base_model();
+        model.vulnerabilities = vulnerabilities;
+        model.fresh_releases = fresh_releases;
+        let mut output = String::new();
+        render(Messages::for_locale(locale), &mut output, &model);
+        output
+    }
+
+    #[test]
+    fn test_fresh_releases_row_present_en() {
+        let output = render_summary_with_fresh(Locale::En, None, Some(make_fresh_report(2)));
+        assert!(output.contains("| Fresh releases | 2 | ⚠️ |"));
+        assert!(output.contains("**Overall: Attention recommended**"));
+    }
+
+    #[test]
+    fn test_fresh_releases_row_present_ja() {
+        let output = render_summary_with_fresh(Locale::Ja, None, Some(make_fresh_report(1)));
+        assert!(output.contains("| 新規リリース | 1 | ⚠️ |"));
+        assert!(output.contains(Messages::for_locale(Locale::Ja).overall_attention_recommended));
+    }
+
+    #[test]
+    fn test_fresh_releases_row_absent_when_none() {
+        let output = render_summary_with_fresh(Locale::En, None, None);
+        assert!(!output.contains("Fresh releases"));
+        assert!(!output.contains("Fresh release"));
+        assert!(output.contains("**Overall: No issues found** ✅"));
+    }
+
+    #[test]
+    fn test_fresh_releases_row_absent_when_empty() {
+        let output = render_summary_with_fresh(Locale::En, None, Some(make_fresh_report(0)));
+        assert!(!output.contains("Fresh releases"));
+        assert!(output.contains("**Overall: No issues found** ✅"));
+    }
+
+    #[test]
+    fn test_fresh_releases_warning_does_not_override_critical() {
+        let report = VulnerabilityReportView {
+            actionable: vec![make_vuln(SeverityView::Critical)],
+            ..Default::default()
+        };
+        let output =
+            render_summary_with_fresh(Locale::En, Some(report), Some(make_fresh_report(1)));
+        assert!(output.contains("| Fresh releases | 1 | ⚠️ |"));
+        assert!(output.contains("**Overall: Action required**"));
+    }
+
+    // ===== Skip-note placement tests =====
+
+    /// Renders the English summary with each check enabled (no findings) or disabled.
+    fn render_summary_with_checks(
+        vuln: bool,
+        abandoned: bool,
+        yanked: bool,
+        fresh: bool,
+    ) -> String {
+        let mut model = base_model();
+        model.vulnerabilities = vuln.then(VulnerabilityReportView::default);
+        model.abandoned_packages = abandoned.then(|| make_abandoned_report(0));
+        model.yanked_packages = yanked.then(|| YankedPackagesReport { packages: vec![] });
+        model.fresh_releases = fresh.then(|| make_fresh_report(1));
+        let mut output = String::new();
+        render(Messages::for_locale(Locale::En), &mut output, &model);
+        output
+    }
+
+    #[test]
+    fn test_render_every_check_combination_keeps_single_table() {
+        for bits in 0..16u8 {
+            let [vuln, abandoned, yanked, fresh] = [1, 2, 4, 8].map(|mask| bits & mask != 0);
+            let output = render_summary_with_checks(vuln, abandoned, yanked, fresh);
+            let context = format!(
+                "vuln={vuln} abandoned={abandoned} yanked={yanked} fresh={fresh}\n{output}"
+            );
+
+            let lines: Vec<&str> = output.lines().collect();
+            let first_row = lines.iter().position(|l| l.starts_with('|')).unwrap();
+            let last_row = lines.iter().rposition(|l| l.starts_with('|')).unwrap();
+            assert!(
+                lines[first_row..=last_row]
+                    .iter()
+                    .all(|l| l.starts_with('|')),
+                "table is not contiguous: {context}"
+            );
+
+            let overall = lines
+                .iter()
+                .position(|l| l.starts_with("**Overall"))
+                .unwrap();
+            for (enabled, row, note) in [
+                (
+                    vuln,
+                    "| Vulnerabilities (CRITICAL) | 0 | ✅ |",
+                    "_Vulnerability check skipped._",
+                ),
+                (
+                    abandoned,
+                    "| Abandoned packages | 0 | ✅ |",
+                    "_Abandoned package check skipped._",
+                ),
+                (
+                    yanked,
+                    "| Yanked packages | 0 | ✅ |",
+                    "_Yanked package check skipped._",
+                ),
+            ] {
+                assert_eq!(lines.contains(&row), enabled, "{row}: {context}");
+                let note_line = lines.iter().position(|l| *l == note);
+                assert_eq!(note_line.is_none(), enabled, "{note}: {context}");
+                if let Some(i) = note_line {
+                    assert!(last_row < i && i < overall, "{note}: {context}");
+                }
+            }
+            assert_eq!(
+                lines.contains(&"| Fresh releases | 1 | ⚠️ |"),
+                fresh,
+                "{context}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_render_all_checks_skipped_separates_notes_with_blank_lines() {
+        let output = render_summary_with_checks(false, false, false, false);
+        assert!(output.ends_with(
+            "| License violations | 0 | ✅ |\n\n\
+             _Vulnerability check skipped._\n\n\
+             _Abandoned package check skipped._\n\n\
+             _Yanked package check skipped._\n\n\
+             **Overall: No issues found** ✅\n\n"
+        ));
+    }
+
+    #[test]
+    fn test_render_no_check_skipped_puts_overall_after_table() {
+        let output = render_summary_with_checks(true, true, true, false);
+        assert!(
+            output.ends_with("| Yanked packages | 0 | ✅ |\n\n**Overall: No issues found** ✅\n\n")
+        );
     }
 }

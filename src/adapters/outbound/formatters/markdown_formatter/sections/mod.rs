@@ -3,6 +3,7 @@ pub(super) mod components;
 pub(super) mod dependencies;
 pub(super) mod dependency_tree;
 pub(super) mod explain;
+pub(super) mod fresh_releases;
 pub(super) mod header;
 pub(super) mod license_compliance;
 pub(super) mod non_pypi_packages;

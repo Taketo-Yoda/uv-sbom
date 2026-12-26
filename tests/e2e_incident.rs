@@ -234,7 +234,7 @@ mod incident_tests {
             .assert()
             .code(3)
             .stderr(predicate::str::contains(
-                "Invalid config: format must be one of: json, markdown. Got: \"xml\"",
+                "Invalid config: format must be one of: json, markdown, sarif. Got: \"xml\"",
             ));
     }
 

@@ -4,6 +4,7 @@ use crate::ports::outbound::ReleaseRepository;
 use crate::sbom_generation::domain::advisory::ReleaseStatus;
 use crate::shared::Result;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 #[derive(Debug, Default, Deserialize)]
@@ -18,6 +19,10 @@ struct PyPiReleaseInfo {
 struct PyPiReleaseFile {
     #[serde(default)]
     yanked: bool,
+    /// Kept as a string so that a malformed timestamp cannot fail the whole
+    /// response, which `release_status` and `fetch_yanked_status` also parse.
+    #[serde(default)]
+    upload_time_iso_8601: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -28,11 +33,12 @@ struct PyPiVersionResponse {
     urls: Vec<PyPiReleaseFile>,
 }
 
-/// PyPiReleaseClient adapter for checking whether a specific version is published on PyPI
+/// PyPiReleaseClient adapter for querying release metadata of a specific version on PyPI
 ///
 /// Queries the version-level endpoint (`/pypi/{name}/{version}/json`) and
 /// classifies the version as released, yanked, or not found. Used by
-/// `--incident` mode to decide whether a fixed version is installable.
+/// `--incident` mode to decide whether a fixed version is installable. Also
+/// reports the version's yanked reason and its latest file upload time.
 #[derive(Clone)]
 pub struct PyPiReleaseClient {
     client: reqwest::Client,
@@ -102,6 +108,23 @@ impl PyPiReleaseClient {
         Ok(Some(serde_json::from_slice::<PyPiVersionResponse>(&bytes)?))
     }
 
+    /// Runs [`Self::fetch_from_pypi`] with the shared retry policy.
+    async fn fetch_with_retry(
+        &self,
+        package_name: &str,
+        version: &str,
+    ) -> Result<Option<PyPiVersionResponse>> {
+        crate::shared::http_retry::fetch_with_retry(Self::MAX_RETRIES, || {
+            self.fetch_from_pypi(package_name, version)
+        })
+        .await
+    }
+
+    /// Builds the error for a version that PyPI does not know (HTTP 404).
+    fn version_not_found(package_name: &str, version: &str) -> anyhow::Error {
+        anyhow::anyhow!("Package version not found on PyPI: {package_name}=={version}")
+    }
+
     /// A version is yanked when PyPI marks the release yanked, or when it has
     /// files and every one of them is yanked. A partially yanked release is
     /// still installable, so it counts as released.
@@ -114,26 +137,45 @@ impl PyPiReleaseClient {
             ReleaseStatus::Released
         }
     }
+
+    /// Returns the latest `upload_time_iso_8601` across the version's files.
+    ///
+    /// PyPI reports upload times only per file (`urls[]`), not in `info`.
+    /// Missing and malformed timestamps are skipped.
+    fn parse_latest_upload_time(response: &PyPiVersionResponse) -> Option<DateTime<Utc>> {
+        response
+            .urls
+            .iter()
+            .filter_map(|file| file.upload_time_iso_8601.as_deref())
+            .filter_map(|s| DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&Utc))
+            .max()
+    }
 }
 
 #[async_trait]
 impl ReleaseRepository for PyPiReleaseClient {
     async fn release_status(&self, package_name: &str, version: &str) -> Result<ReleaseStatus> {
-        let response = crate::shared::http_retry::fetch_with_retry(Self::MAX_RETRIES, || {
-            self.fetch_from_pypi(package_name, version)
-        })
-        .await?;
+        let response = self.fetch_with_retry(package_name, version).await?;
         Ok(response.map_or(ReleaseStatus::NotFound, |r| Self::classify(&r)))
+    }
+
+    async fn latest_upload_time(
+        &self,
+        package_name: &str,
+        version: &str,
+    ) -> Result<Option<DateTime<Utc>>> {
+        self.fetch_with_retry(package_name, version)
+            .await?
+            .map(|r| Self::parse_latest_upload_time(&r))
+            .ok_or_else(|| Self::version_not_found(package_name, version))
     }
 }
 
 #[async_trait]
 impl YankedStatusRepository for PyPiReleaseClient {
     async fn fetch_yanked_status(&self, package_name: &str, version: &str) -> Result<YankedStatus> {
-        let response = crate::shared::http_retry::fetch_with_retry(Self::MAX_RETRIES, || {
-            self.fetch_from_pypi(package_name, version)
-        })
-        .await?;
+        let response = self.fetch_with_retry(package_name, version).await?;
         match response {
             Some(r) => {
                 let reason = r.info.yanked_reason.filter(|s| !s.is_empty());
@@ -142,9 +184,7 @@ impl YankedStatusRepository for PyPiReleaseClient {
                     reason,
                 })
             }
-            None => Err(anyhow::anyhow!(
-                "Package version not found on PyPI: {package_name}=={version}"
-            )),
+            None => Err(Self::version_not_found(package_name, version)),
         }
     }
 }
@@ -310,6 +350,145 @@ mod tests {
         );
     }
 
+    // --- latest_upload_time tests ---
+
+    fn latest_upload_time_of(urls: serde_json::Value) -> Option<String> {
+        let response: PyPiVersionResponse =
+            serde_json::from_value(serde_json::json!({ "info": {}, "urls": urls })).unwrap();
+        PyPiReleaseClient::parse_latest_upload_time(&response).map(|dt| dt.to_rfc3339())
+    }
+
+    #[test]
+    fn test_parse_latest_upload_time_single_file_keeps_sub_day_precision() {
+        let time = latest_upload_time_of(serde_json::json!([
+            { "upload_time_iso_8601": "2023-05-22T15:12:44.175995Z" }
+        ]));
+        assert_eq!(time.as_deref(), Some("2023-05-22T15:12:44.175995+00:00"));
+    }
+
+    #[test]
+    fn test_parse_latest_upload_time_multiple_files_returns_latest() {
+        let time = latest_upload_time_of(serde_json::json!([
+            { "upload_time_iso_8601": "2024-08-18T21:39:07Z" },
+            { "upload_time_iso_8601": "2024-11-02T08:00:00Z" },
+            { "upload_time_iso_8601": "2024-08-18T22:13:47Z" }
+        ]));
+        assert_eq!(time.as_deref(), Some("2024-11-02T08:00:00+00:00"));
+    }
+
+    #[test]
+    fn test_parse_latest_upload_time_offset_is_normalized_to_utc() {
+        let time = latest_upload_time_of(serde_json::json!([
+            { "upload_time_iso_8601": "2024-01-02T03:00:00+09:00" }
+        ]));
+        assert_eq!(time.as_deref(), Some("2024-01-01T18:00:00+00:00"));
+    }
+
+    #[test]
+    fn test_parse_latest_upload_time_without_usable_timestamp_is_none() {
+        for urls in [
+            serde_json::json!([]),
+            serde_json::json!([{ "upload_time_iso_8601": null }]),
+            serde_json::json!([{ "filename": "a.whl" }]),
+            serde_json::json!([{ "upload_time_iso_8601": "not-a-date" }]),
+        ] {
+            assert_eq!(latest_upload_time_of(urls.clone()), None, "urls: {urls}");
+        }
+    }
+
+    #[test]
+    fn test_parse_latest_upload_time_skips_unusable_entries() {
+        let time = latest_upload_time_of(serde_json::json!([
+            { "upload_time_iso_8601": "not-a-date" },
+            { "upload_time_iso_8601": "2024-05-20T16:08:19Z" },
+            { "upload_time_iso_8601": null }
+        ]));
+        assert_eq!(time.as_deref(), Some("2024-05-20T16:08:19+00:00"));
+    }
+
+    /// Serves `response` for `RELEASE_PATH`, expecting `calls` requests, and
+    /// returns the port's answer.
+    async fn fetch_latest_upload_time(
+        response: ResponseTemplate,
+        calls: u64,
+    ) -> Result<Option<DateTime<Utc>>> {
+        let mock_server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(RELEASE_PATH))
+            .respond_with(response)
+            .expect(calls)
+            .mount(&mock_server)
+            .await;
+
+        let client = PyPiReleaseClient::new_with_base_url(mock_server.uri()).unwrap();
+        client.latest_upload_time("requests", "2.31.0").await
+    }
+
+    #[tokio::test]
+    async fn test_latest_upload_time_returns_time_of_requested_version() {
+        let body = serde_json::json!({
+            "info": { "name": "requests", "version": "2.31.0" },
+            "urls": [
+                { "upload_time_iso_8601": "2023-05-22T15:12:42Z" },
+                { "upload_time_iso_8601": "2023-05-22T15:12:44Z" }
+            ]
+        });
+        let time = fetch_latest_upload_time(ResponseTemplate::new(200).set_body_json(body), 1)
+            .await
+            .unwrap();
+        assert_eq!(
+            time.map(|dt| dt.to_rfc3339()).as_deref(),
+            Some("2023-05-22T15:12:44+00:00")
+        );
+    }
+
+    #[tokio::test]
+    async fn test_latest_upload_time_unknown_is_ok_none() {
+        let body = serde_json::json!({ "info": {}, "urls": [{ "upload_time_iso_8601": null }] });
+        let time = fetch_latest_upload_time(ResponseTemplate::new(200).set_body_json(body), 1)
+            .await
+            .unwrap();
+        assert_eq!(time, None);
+    }
+
+    #[tokio::test]
+    async fn test_latest_upload_time_not_found_is_error_without_retry() {
+        let err = fetch_latest_upload_time(ResponseTemplate::new(404), 1)
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("not found"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_latest_upload_time_server_error_is_retried_then_err() {
+        let err = fetch_latest_upload_time(
+            ResponseTemplate::new(500),
+            PyPiReleaseClient::MAX_RETRIES as u64,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("500"), "unexpected error: {err}");
+    }
+
+    #[tokio::test]
+    async fn test_latest_upload_time_invalid_version_rejected() {
+        let client = PyPiReleaseClient::new_with_base_url("http://127.0.0.1:1").unwrap();
+        assert!(client.latest_upload_time("requests", "../x").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_release_status_unaffected_by_malformed_upload_time() {
+        let status = status_for(serde_json::json!({
+            "info": { "yanked": false },
+            "urls": [{ "yanked": false, "upload_time_iso_8601": "not-a-date" }]
+        }))
+        .await;
+        assert_eq!(status, ReleaseStatus::Released);
+    }
+
     // --- YankedStatusRepository tests ---
 
     async fn yanked_status_for(body: serde_json::Value) -> YankedStatus {
@@ -375,6 +554,17 @@ mod tests {
         .await;
         assert!(!status.yanked);
         assert!(status.reason.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_yanked_status_unaffected_by_malformed_upload_time() {
+        let status = yanked_status_for(serde_json::json!({
+            "info": { "yanked": true, "yanked_reason": "broken" },
+            "urls": [{ "yanked": true, "upload_time_iso_8601": "not-a-date" }]
+        }))
+        .await;
+        assert!(status.yanked);
+        assert_eq!(status.reason.as_deref(), Some("broken"));
     }
 
     #[tokio::test]

@@ -46,6 +46,11 @@ pub struct SbomRequest {
     pub check_non_pypi: bool,
     /// Whether to check for yanked package versions on PyPI.
     pub check_yanked: bool,
+    /// Whether to check for locked package versions published to PyPI recently.
+    pub check_fresh_releases: bool,
+    /// Age threshold in days for fresh-release detection.
+    /// Only meaningful when `check_fresh_releases` is true.
+    pub fresh_release_days: u64,
     /// Whether to enrich CVE results with EPSS scores and CISA KEV status.
     pub check_exploitability: bool,
     /// Dependency group names to exclude from the SBOM (e.g. ["dev", "lint"]).
@@ -134,6 +139,8 @@ pub struct SbomRequestBuilder {
     abandoned_threshold_days: u64,
     check_non_pypi: bool,
     check_yanked: bool,
+    check_fresh_releases: bool,
+    fresh_release_days: u64,
     check_exploitability: bool,
     exclude_groups: Vec<String>,
     workspace_member: Option<String>,
@@ -173,6 +180,8 @@ impl SbomRequestBuilder {
             abandoned_threshold_days: 730,
             check_non_pypi: false,
             check_yanked: false,
+            check_fresh_releases: false,
+            fresh_release_days: 7,
             check_exploitability: false,
             exclude_groups: Vec::new(),
             workspace_member: None,
@@ -283,6 +292,18 @@ impl SbomRequestBuilder {
         self
     }
 
+    /// Sets whether to check for locked package versions published to PyPI recently.
+    pub fn check_fresh_releases(mut self, check: bool) -> Self {
+        self.check_fresh_releases = check;
+        self
+    }
+
+    /// Sets the age threshold in days for fresh-release detection.
+    pub fn fresh_release_days(mut self, days: u64) -> Self {
+        self.fresh_release_days = days;
+        self
+    }
+
     /// Sets whether to enrich CVE results with EPSS scores and CISA KEV status.
     pub fn check_exploitability(mut self, check: bool) -> Self {
         self.check_exploitability = check;
@@ -363,6 +384,8 @@ impl SbomRequestBuilder {
             abandoned_threshold_days: self.abandoned_threshold_days,
             check_non_pypi: self.check_non_pypi,
             check_yanked: self.check_yanked,
+            check_fresh_releases: self.check_fresh_releases,
+            fresh_release_days: self.fresh_release_days,
             check_exploitability: self.check_exploitability,
             exclude_groups: self.exclude_groups,
             workspace_member: self.workspace_member,

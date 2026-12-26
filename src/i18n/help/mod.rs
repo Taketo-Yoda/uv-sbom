@@ -51,6 +51,8 @@ pub struct HelpMessages {
     pub check_abandoned: &'static str,
     pub abandoned_threshold_days: &'static str,
     pub check_yanked: &'static str,
+    pub check_fresh_releases: &'static str,
+    pub fresh_release_days: &'static str,
     pub check_non_pypi: &'static str,
     pub check_exploitability: &'static str,
     pub license_allow: &'static str,
@@ -109,9 +111,9 @@ mod tests {
         }};
     }
 
-    /// 33 options + `about` + 2 section headings + 3 built-in flag descriptions
+    /// 36 options + `about` + 2 section headings + 3 built-in flag descriptions
     /// + 2 long-help notes.
-    fn help_fields() -> [(&'static str, &'static str, &'static str); 42] {
+    fn help_fields() -> [(&'static str, &'static str, &'static str); 44] {
         all_help_fields!(
             about,
             usage_heading,
@@ -133,6 +135,8 @@ mod tests {
             check_abandoned,
             abandoned_threshold_days,
             check_yanked,
+            check_fresh_releases,
+            fresh_release_days,
             check_non_pypi,
             check_exploitability,
             license_allow,
