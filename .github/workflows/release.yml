@@ -137,7 +137,7 @@ jobs:
           cat checksums-sha256.txt
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3.0.5
+        uses: softprops/action-gh-release@v3.0.6
         with:
           files: |
             uv-sbom-*-linux-gnu/*.tar.gz
