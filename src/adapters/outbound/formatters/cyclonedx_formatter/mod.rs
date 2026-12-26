@@ -6,7 +6,7 @@ use crate::application::ports::SbomFormatter;
 use crate::application::read_models::SbomReadModel;
 use crate::shared::Result;
 
-/// CycloneDxFormatter adapter for generating CycloneDX 1.6 JSON format
+/// CycloneDxFormatter adapter for generating CycloneDX 1.7 JSON format
 ///
 /// This adapter implements the SbomFormatter port for CycloneDX format.
 pub struct CycloneDxFormatter;
@@ -32,7 +32,7 @@ impl SbomFormatter for CycloneDxFormatter {
 
         let bom = Bom {
             bom_format: "CycloneDX".to_string(),
-            spec_version: "1.6".to_string(),
+            spec_version: "1.7".to_string(),
             version: 1,
             serial_number: model.metadata.serial_number.clone(),
             metadata: builders::metadata::build(&model.metadata),
@@ -122,7 +122,7 @@ mod tests {
         assert!(result.is_ok());
         let json = result.unwrap();
         assert!(json.contains("\"bomFormat\": \"CycloneDX\""));
-        assert!(json.contains("\"specVersion\": \"1.6\""));
+        assert!(json.contains("\"specVersion\": \"1.7\""));
         assert!(json.contains("\"serialNumber\": \"urn:uuid:test-123\""));
         assert!(json.contains("\"name\": \"uv-sbom\""));
         assert!(json.contains("requests"));

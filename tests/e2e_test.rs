@@ -121,7 +121,7 @@ async fn test_e2e_json_format() {
 
     // Verify JSON structure
     assert!(json.contains("\"bomFormat\": \"CycloneDX\""));
-    assert!(json.contains("\"specVersion\": \"1.6\""));
+    assert!(json.contains("\"specVersion\": \"1.7\""));
     assert!(json.contains("requests"));
     assert!(json.contains("urllib3"));
 }
