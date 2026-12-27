@@ -61,7 +61,7 @@ impl MarkdownFormatter {
     /// Renders the conditional sections when present: dependencies, dependency
     /// tree, dependency explanation, vulnerabilities, license compliance,
     /// abandoned packages, yanked packages, fresh releases, non-PyPI packages,
-    /// Python compatibility, and resolution guide.
+    /// Python compatibility, resolution guide, and minimum-elements check.
     fn render_optional_sections(&self, output: &mut String, model: &SbomReadModel) {
         if let Some(deps) = &model.dependencies {
             sections::dependencies::render(
@@ -118,6 +118,9 @@ impl MarkdownFormatter {
                     model.upgrade_recommendations.as_ref(),
                 );
             }
+        }
+        if let Some(report) = &model.minimum_elements {
+            sections::minimum_elements::render(self.messages, output, report);
         }
     }
 }
@@ -678,6 +681,66 @@ mod tests {
                 "## Transitive Dependencies",
                 "## Dependency Tree",
                 "## Dependency Explanation",
+            ],
+        );
+    }
+
+    // ===== Minimum-elements check section tests =====
+
+    #[test]
+    fn test_minimum_elements_section_absent_when_none() {
+        let model = test_fixtures::base_model(); // minimum_elements: None
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        assert!(!markdown.contains("## Minimum Elements Check"));
+    }
+
+    #[test]
+    fn test_minimum_elements_section_rendered_for_each_profile() {
+        use crate::application::use_cases::check_minimum_elements;
+        use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+
+        for (profile, heading) in [
+            (
+                MinimumElementsProfile::Cisa2026,
+                "## Minimum Elements Check (CISA 2026)",
+            ),
+            (
+                MinimumElementsProfile::Bsi,
+                "## Minimum Elements Check (BSI TR-03183-2)",
+            ),
+            (
+                MinimumElementsProfile::Cra,
+                "## Minimum Elements Check (EU CRA)",
+            ),
+        ] {
+            let mut model = test_fixtures::base_model();
+            model.minimum_elements = Some(check_minimum_elements(&model, profile));
+            let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+            assert!(markdown.contains(heading), "missing {heading}:\n{markdown}");
+            // base_model has no root component and no dependency graph.
+            assert!(markdown.contains("- ✗ **Supplier Name**"));
+            assert!(markdown.contains("- ✗ **Dependency Relationship**"));
+            assert!(markdown.contains("- ✓ **Component Name**"));
+        }
+    }
+
+    #[test]
+    fn test_minimum_elements_section_order_after_vulnerabilities() {
+        use crate::application::use_cases::check_minimum_elements;
+        use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+
+        let mut model = test_fixtures::with_critical_vuln();
+        model.minimum_elements = Some(check_minimum_elements(&model, MinimumElementsProfile::Bsi));
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        // base_model components lack SHA-256 hashes but all carry a license.
+        assert!(markdown.contains("- ✗ **Component Hash**"));
+        assert!(markdown.contains("- ✓ **License Information**"));
+        assert_section_order(
+            &markdown,
+            &[
+                "## Component Inventory",
+                "## Vulnerability Report",
+                "## Minimum Elements Check (BSI TR-03183-2)",
             ],
         );
     }
