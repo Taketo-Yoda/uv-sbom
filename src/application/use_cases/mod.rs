@@ -1,6 +1,7 @@
 /// Use cases module containing application business logic orchestration
 mod check_abandoned_packages;
 mod check_fresh_releases;
+mod check_minimum_elements;
 mod check_python_compatibility;
 mod check_vulnerabilities;
 mod check_yanked_packages;
@@ -18,6 +19,7 @@ pub(crate) mod test_doubles;
 pub use check_abandoned_packages::CheckAbandonedPackagesUseCase;
 #[allow(unused_imports)]
 pub use check_fresh_releases::CheckFreshReleasesUseCase;
+pub use check_minimum_elements::check_minimum_elements;
 pub use check_python_compatibility::CheckPythonCompatibilityUseCase;
 pub use check_vulnerabilities::CheckVulnerabilitiesUseCase;
 #[allow(unused_imports)]

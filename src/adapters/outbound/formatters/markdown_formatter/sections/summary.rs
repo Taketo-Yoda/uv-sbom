@@ -240,6 +240,7 @@ mod tests {
             dependency_tree: None,
             baseline_suppressed_count: 0,
             applied_group_filter: vec![],
+            minimum_elements: None,
         }
     }
 
