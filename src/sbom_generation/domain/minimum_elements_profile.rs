@@ -204,10 +204,7 @@ mod tests {
             MinimumElementsProfile::Cra,
         ] {
             let fields = profile.required_fields();
-            assert!(
-                !fields.is_empty(),
-                "{profile:?} has no required fields"
-            );
+            assert!(!fields.is_empty(), "{profile:?} has no required fields");
         }
     }
 
@@ -245,8 +242,15 @@ mod tests {
 
     #[test]
     fn test_all_profiles_share_base_fields() {
-        let base_ids = ["supplier_name", "component_name", "component_version",
-                        "unique_identifier", "dependency_relationship", "author_name", "timestamp"];
+        let base_ids = [
+            "supplier_name",
+            "component_name",
+            "component_version",
+            "unique_identifier",
+            "dependency_relationship",
+            "author_name",
+            "timestamp",
+        ];
         for profile in [
             MinimumElementsProfile::Cisa2026,
             MinimumElementsProfile::Bsi,

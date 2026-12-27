@@ -1,8 +1,8 @@
 use crate::application::dto::OutputFormat;
 use crate::config::ConfigError;
 use crate::i18n::Locale;
-use crate::sbom_generation::domain::MinimumElementsProfile;
 use crate::sbom_generation::domain::vulnerability::Severity;
+use crate::sbom_generation::domain::MinimumElementsProfile;
 use crate::shared::Result;
 use pep440_rs::Version;
 use std::str::FromStr;
@@ -616,7 +616,9 @@ mod tests {
         let result = validate_config_check_minimum_elements(Some("nist"));
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(matches!(err, ConfigError::InvalidCheckMinimumElements { value } if value == "nist"));
+        assert!(
+            matches!(err, ConfigError::InvalidCheckMinimumElements { value } if value == "nist")
+        );
     }
 
     // --- resolve_check_minimum_elements ---

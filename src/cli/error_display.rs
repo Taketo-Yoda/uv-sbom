@@ -58,10 +58,9 @@ pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
                 &max.to_string(),
             ],
         ),
-        ConfigError::InvalidCheckMinimumElements { value } => Messages::format(
-            msgs.error_config_invalid_check_minimum_elements,
-            &[value],
-        ),
+        ConfigError::InvalidCheckMinimumElements { value } => {
+            Messages::format(msgs.error_config_invalid_check_minimum_elements, &[value])
+        }
     }
 }
 
