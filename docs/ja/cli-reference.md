@@ -67,6 +67,7 @@ Options:
                                      （演算子 >=, <, <= のみ）
                                      --workspace と併用で、1つの統合レポートですべてのメンバーをレポート
                                      --diff やチェックフラグとは併用不可（インシデント対応を参照）
+      --check-minimum-elements <PROFILE>  最小要素プロファイルに対して SBOM を検証（cisa2026/bsi/cra）
   -h, --help                         ヘルプを表示
   -V, --version                      バージョンを表示
 ```
@@ -136,7 +137,7 @@ Secondary dependencies introduced by the primary packages.
 ```json
 {
   "bomFormat": "CycloneDX",
-  "specVersion": "1.6",
+  "specVersion": "1.7",
   "version": 1,
   "serialNumber": "urn:uuid:...",
   "metadata": {

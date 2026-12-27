@@ -19,6 +19,7 @@ uv-sbom は SBOM 生成と同時にセキュリティおよびサプライチェ
 - [非 PyPI ソース検出](#非-pypi-ソース検出)
 - [Python バージョン互換性チェック](#python-バージョン互換性チェック)
 - [悪用可能性の優先順位付け (`--check-exploitability`)](#悪用可能性の優先順位付け---check-exploitability)
+- [最小要素バリデーション (`--check-minimum-elements`)](#最小要素バリデーション---check-minimum-elements)
 - [PyPI リンク検証](#pypi-リンク検証)
 - [除外パターンの入力バリデーション](#除外パターンの入力バリデーション)
 
@@ -550,6 +551,110 @@ check_exploitability: true
 ```
 
 > `--check-exploitability` は CVE チェックが有効である必要があり、`--no-check-cve` と併用できません。SBOM 生成ごとに2つのネットワークリクエスト（FIRST.org EPSS API と CISA KEV カタログフィード）が追加されます。
+
+## 最小要素バリデーション (`--check-minimum-elements`)
+
+`--check-minimum-elements <PROFILE>` を使用して、uv-sbom が収集した SBOM データが規制プロファイルで必須とされるフィールドを含んでいるかを検証します。このチェックは CycloneDX JSON 出力（`--format json`）に書き出されるデータを対象に、選択したプロファイルの組み込みチェックリストと比較します。
+
+このチェックは情報提供のみであり、終了コードには影響しません。
+
+```bash
+# CISA 2026 最小要素プロファイルに対して検証
+uv-sbom -p . --check-minimum-elements cisa2026 -f markdown
+
+# BSI TR-03183-2 プロファイルに対して検証
+uv-sbom -p . --check-minimum-elements bsi -f markdown
+
+# EU サイバーレジリエンス法プロファイルに対して検証
+uv-sbom -p . --check-minimum-elements cra -f markdown
+```
+
+### 利用可能なプロファイル
+
+| プロファイル | 規格 | チェック項目数 |
+|---------|----------|----------------|
+| `cisa2026` | CISA Minimum Elements (2026) | 7 |
+| `bsi` | BSI TR-03183-2 | 9 |
+| `cra` | EU Cyber Resilience Act | 8 |
+
+### 出力
+
+各フィールドは以下のいずれかで報告されます。
+
+- **✓**（あり）— すべてのコンポーネントにフィールドが存在
+- **◐**（一部のみ）— 一部のコンポーネントにのみフィールドが存在
+- **✗**（なし）— フィールドが完全に欠落
+
+**例 — CISA 2026**（[`examples/sample-project`](../../examples/sample-project) に対して実行）：
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown --lang ja
+```
+
+```markdown
+## 最小要素チェック (CISA 2026)
+
+7 項目を確認：一部のみ 0 件、なし 0 件。
+
+- ✓ **サプライヤー名**: SBOMメタデータ内のルートプロジェクトコンポーネント（名前とバージョン）。サプライヤー情報そのものは確認しません
+- ✓ **コンポーネント名**: 各コンポーネントの名前
+- ✓ **コンポーネントのバージョン**: 各コンポーネントのバージョン
+- ✓ **一意な識別子**: 各コンポーネントのPackage URL（PURL）
+- ✓ **依存関係**: コンポーネント間の依存関係グラフ
+- ✓ **SBOMデータの作成者**: SBOMを生成したツールの名前
+- ✓ **タイムスタンプ**: SBOMの生成日時
+```
+
+**例 — BSI TR-03183-2**（CISA 2026 に加えて追加フィールドあり）：
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown --lang ja
+```
+
+```markdown
+## 最小要素チェック (BSI TR-03183-2)
+
+9 項目を確認：一部のみ 2 件、なし 0 件。
+
+- ✓ **サプライヤー名**: SBOMメタデータ内のルートプロジェクトコンポーネント（名前とバージョン）。サプライヤー情報そのものは確認しません
+- ✓ **コンポーネント名**: 各コンポーネントの名前
+- ✓ **コンポーネントのバージョン**: 各コンポーネントのバージョン
+- ✓ **一意な識別子**: 各コンポーネントのPackage URL（PURL）
+- ✓ **依存関係**: コンポーネント間の依存関係グラフ
+- ✓ **SBOMデータの作成者**: SBOMを生成したツールの名前
+- ✓ **タイムスタンプ**: SBOMの生成日時
+- ◐ **コンポーネントのハッシュ** （一部のみ：全コンポーネントではありません）: 各コンポーネントのSHA-256ハッシュ
+- ◐ **ライセンス情報** （一部のみ：全コンポーネントではありません）: 各コンポーネントのライセンス
+```
+
+**例 — EU CRA**（[`examples/sample-project`](../../examples/sample-project) に対して実行）：
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cra -f markdown --lang ja
+```
+
+```markdown
+## 最小要素チェック (EU CRA)
+
+8 項目を確認：一部のみ 1 件、なし 0 件。
+
+- ✓ **サプライヤー名**: SBOMメタデータ内のルートプロジェクトコンポーネント（名前とバージョン）。サプライヤー情報そのものは確認しません
+- ✓ **コンポーネント名**: 各コンポーネントの名前
+- ✓ **コンポーネントのバージョン**: 各コンポーネントのバージョン
+- ✓ **一意な識別子**: 各コンポーネントのPackage URL（PURL）
+- ✓ **依存関係**: コンポーネント間の依存関係グラフ
+- ✓ **SBOMデータの作成者**: SBOMを生成したツールの名前
+- ✓ **タイムスタンプ**: SBOMの生成日時
+- ◐ **コンポーネントのハッシュ** （一部のみ：全コンポーネントではありません）: 各コンポーネントのSHA-256ハッシュ
+```
+
+設定ファイルでの指定
+
+```yaml
+check_minimum_elements: cisa2026
+```
+
+> バリデーションは uv-sbom が CycloneDX JSON 出力に書き出すデータを対象としています。Markdown レポートにはチェック対象のすべてのフィールドが表示されるわけではありません（例：依存関係は JSON の `dependencies` 配列にあり、Markdown テーブルには含まれません）。◐（一部のみ）ステータスは、一部のコンポーネントにフィールドがないことを意味します。コンポーネントのハッシュやライセンス情報では、PyPI メタデータが特定のパッケージで不完全な場合に一般的です。
 
 ## PyPI リンク検証
 
