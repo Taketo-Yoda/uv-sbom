@@ -264,6 +264,8 @@ role, wiring, or history matters.
 | `GroupRoots` | `src/ports/outbound/lockfile_reader.rs` | Type alias mapping dependency group name → root package names |
 | `GenerationContext` | `src/application/read_models/sbom_read_model.rs` | Read model carrying SBOM generation provenance (git commit, lockfile SHA-256, uv version); emitted as CycloneDX `metadata.properties` (#1404, parent #1248) |
 | `MinimumElementsProfile` / `RequiredField` | `src/sbom_generation/domain/minimum_elements_profile.rs` | Domain enum (Cisa2026/Bsi/Cra) with per-profile required SBOM field sets for regulatory compliance validation (#1405, parent #1248) |
+| `FieldStatus` / `MinimumElementsFieldEntry` / `MinimumElementsReport` | `src/application/read_models/minimum_elements_report.rs` | Read model for minimum-elements validation; per-field Present/Partial/Missing status (#1406, parent #1248) |
+| `check_minimum_elements` | `src/application/use_cases/check_minimum_elements.rs` | Pure function validating `SbomReadModel` against a `MinimumElementsProfile` (#1406, parent #1248) |
 | `NonPyPiPackageView` / `NonPyPiPackagesReport` | `src/application/read_models/non_pypi_package.rs` | Read model for packages sourced from non-PyPI origins |
 | `PythonIncompatibilityView` / `PythonCompatibilityReport` | `src/application/read_models/python_compatibility.rs` | Read model for packages incompatible with a target Python version |
 | `CheckPythonCompatibilityUseCase` | `src/application/use_cases/check_python_compatibility.rs` | Fetches `requires_python` for all packages concurrently |
