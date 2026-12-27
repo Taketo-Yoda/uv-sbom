@@ -156,6 +156,9 @@ pub struct Args {
         conflicts_with_all = INCIDENT_CONFLICTS,
     )]
     pub incident: Option<String>,
+
+    #[arg(long, value_name = "PROFILE")]
+    pub check_minimum_elements: Option<String>,
 }
 
 /// Builds the clap [`Command`] for [`Args`] with every help string taken from
@@ -225,6 +228,9 @@ pub fn build_command(locale: Locale) -> Command {
         })
         .mut_arg("dependency_tree_depth", |a| a.help(h.dependency_tree_depth))
         .mut_arg("incident", |a| a.help(h.incident))
+        .mut_arg("check_minimum_elements", |a| {
+            a.help(h.check_minimum_elements)
+        })
         // Added after every `Args` option, so they render last, help before
         // version, as clap's auto-generated flags did.
         .arg(
@@ -292,7 +298,7 @@ fn help_template(cmd: &Command, h: &HelpMessages) -> String {
 /// Flags rejected together with `--incident`: other modes, and checks or
 /// filters that do not apply to a single-advisory report. `--workspace` is
 /// allowed (#969); it still rejects `--output` on its own.
-const INCIDENT_CONFLICTS: [&str; 20] = [
+const INCIDENT_CONFLICTS: [&str; 21] = [
     "diff",
     "init",
     "dry_run",
@@ -313,6 +319,7 @@ const INCIDENT_CONFLICTS: [&str; 20] = [
     "cvss_threshold",
     "ignore_cve",
     "verify_links",
+    "check_minimum_elements",
 ];
 
 /// Default depth limit for `--show-dependency-tree` when `--dependency-tree-depth`
@@ -689,7 +696,7 @@ mod tests {
     fn test_incident_conflicts_with_each_listed_flag() {
         use clap::error::ErrorKind;
 
-        let cases: [&[&str]; 20] = [
+        let cases: [&[&str]; 21] = [
             &["--diff", "HEAD"],
             &["--init"],
             &["--dry-run"],
@@ -710,6 +717,7 @@ mod tests {
             &["--cvss-threshold", "7.0"],
             &["--ignore-cve", "CVE-2024-1"],
             &["--verify-links"],
+            &["--check-minimum-elements", "cisa2026"],
         ];
         assert_eq!(cases.len(), INCIDENT_CONFLICTS.len());
         for extra in cases {
@@ -810,7 +818,7 @@ mod tests {
                 .get_arguments()
                 .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
                 .collect();
-            assert_eq!(options.len(), 36, "Args option count changed");
+            assert_eq!(options.len(), 37, "Args option count changed");
             for arg in options {
                 let text = arg.get_help().map(|s| s.to_string()).unwrap_or_default();
                 assert!(!text.is_empty(), "--{} has no help text", arg.get_id());

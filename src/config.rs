@@ -99,6 +99,11 @@ pub enum ConfigError {
     /// maximum size.
     #[error("Config file too large: {path} ({size} bytes exceeds {max} byte limit)")]
     FileTooLarge { path: PathBuf, size: u64, max: u64 },
+
+    /// `resolve_check_minimum_elements` found a value that does not match any
+    /// `MinimumElementsProfile` variant (accepted: `cisa2026`, `bsi`, `cra`).
+    #[error("Invalid config: check_minimum_elements must be one of: cisa2026, bsi, cra. Got: \"{value}\"")]
+    InvalidCheckMinimumElements { value: String },
 }
 
 /// Template content for `uv-sbom.config.yml`.
@@ -183,6 +188,9 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 
 # Path to vulnerability baseline file for suppressing previously-accepted CVE findings
 # baseline_file: .uv-sbom-baseline.json
+
+# Validate SBOM against a minimum-elements profile: cisa2026 | bsi | cra
+# check_minimum_elements: cisa2026
 "#;
 
 /// Generate a config template file in the specified directory.
@@ -236,6 +244,7 @@ pub struct ConfigFile {
     pub exclude_groups: Option<Vec<String>>,
     pub target_python: Option<String>,
     pub baseline_file: Option<String>,
+    pub check_minimum_elements: Option<String>,
     /// Captures unknown fields for warnings.
     #[serde(flatten)]
     pub unknown_fields: HashMap<String, serde_yaml_ng::Value>,

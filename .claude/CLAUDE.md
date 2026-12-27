@@ -263,6 +263,7 @@ role, wiring, or history matters.
 | `GroupReachabilityAnalyzer` | `src/sbom_generation/domain/services/group_reachability_analyzer.rs` | Pure domain service for BFS-based group reachability traversal |
 | `GroupRoots` | `src/ports/outbound/lockfile_reader.rs` | Type alias mapping dependency group name → root package names |
 | `GenerationContext` | `src/application/read_models/sbom_read_model.rs` | Read model carrying SBOM generation provenance (git commit, lockfile SHA-256, uv version); emitted as CycloneDX `metadata.properties` (#1404, parent #1248) |
+| `MinimumElementsProfile` / `RequiredField` | `src/sbom_generation/domain/minimum_elements_profile.rs` | Domain enum (Cisa2026/Bsi/Cra) with per-profile required SBOM field sets for regulatory compliance validation (#1405, parent #1248) |
 | `NonPyPiPackageView` / `NonPyPiPackagesReport` | `src/application/read_models/non_pypi_package.rs` | Read model for packages sourced from non-PyPI origins |
 | `PythonIncompatibilityView` / `PythonCompatibilityReport` | `src/application/read_models/python_compatibility.rs` | Read model for packages incompatible with a target Python version |
 | `CheckPythonCompatibilityUseCase` | `src/application/use_cases/check_python_compatibility.rs` | Fetches `requires_python` for all packages concurrently |
