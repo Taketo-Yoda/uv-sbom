@@ -52,8 +52,9 @@ mod tests {
     use super::*;
     use crate::application::ports::SbomFormatter;
     use crate::application::read_models::{
-        ComponentView, DependencyView, LicenseView, SbomMetadataView, SbomReadModel, SeverityView,
-        VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
+        ComponentView, DependencyView, GenerationContext, LicenseView, SbomMetadataView,
+        SbomReadModel, SeverityView, VulnerabilityReportView, VulnerabilitySummary,
+        VulnerabilityView,
     };
     use crate::i18n::Locale;
     use std::collections::HashMap;
@@ -66,6 +67,7 @@ mod tests {
                 tool_version: "1.0.0".to_string(),
                 serial_number: "urn:uuid:test-123".to_string(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![
                 ComponentView {

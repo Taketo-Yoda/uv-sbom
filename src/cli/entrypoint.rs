@@ -19,7 +19,7 @@ use crate::application::dto::{
     DiffRequest, IncidentRequest, OutputFormat, SbomRequest, SbomResponse, WorkspaceIncidentRequest,
 };
 use crate::application::read_models::incident_report::IncidentVerdictView;
-use crate::application::read_models::SbomReadModelBuilder;
+use crate::application::read_models::{GenerationContext, SbomReadModelBuilder};
 use crate::application::use_cases::{
     GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
     RespondToIncidentUseCase,
@@ -314,9 +314,65 @@ fn resolve_project_component(
         })
 }
 
+fn gather_generation_context(project_path: &Path) -> GenerationContext {
+    GenerationContext {
+        git_commit: gather_git_commit(project_path),
+        lockfile_sha256: gather_lockfile_sha256(project_path),
+        uv_version: gather_uv_version(),
+    }
+}
+
+fn gather_git_commit(project_path: &Path) -> Option<String> {
+    std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(project_path)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let s = String::from_utf8(o.stdout).ok()?;
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        })
+}
+
+fn gather_lockfile_sha256(project_path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+
+    let lockfile_path = project_path.join("uv.lock");
+    crate::shared::security::validate_and_get_metadata(
+        &lockfile_path,
+        "lockfile",
+        crate::shared::security::MAX_FILE_SIZE,
+    )
+    .ok()?;
+    let content = std::fs::read(&lockfile_path).ok()?;
+    let hash = Sha256::digest(&content);
+    Some(hash.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn gather_uv_version() -> Option<String> {
+    std::process::Command::new("uv")
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let s = String::from_utf8(o.stdout).ok()?;
+            let trimmed = s.trim();
+            // Output format: "uv 0.6.14 (abcdef 2026-01-01)"
+            trimmed.split_whitespace().nth(1).map(String::from)
+        })
+}
+
 /// Builds the read model, optionally verifies PyPI links, formats, and writes
 /// the output via the given presenter. Returns whether vulnerabilities,
 /// license violations, or abandoned packages were detected above threshold.
+#[allow(clippy::too_many_arguments)]
 async fn render_and_present(
     response: SbomResponse,
     project_component_info: Option<(String, String)>,
@@ -325,6 +381,7 @@ async fn render_and_present(
     verify_links: bool,
     locale: Locale,
     lockfile_uri: &str,
+    generation_context: GenerationContext,
 ) -> Result<ExitCode> {
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
@@ -353,6 +410,7 @@ async fn render_and_present(
         response.upgrade_recommendations.as_deref(),
         &check_results,
         &applied_group_filter,
+        generation_context,
     );
 
     let verified_packages = if verify_links && format == OutputFormat::Markdown {
@@ -674,6 +732,7 @@ async fn run(args: Args) -> Result<ExitCode> {
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
     let lockfile_uri = resolve_lockfile_uri(&project_path);
+    let generation_context = gather_generation_context(&project_path);
     let exit_code = render_and_present(
         response,
         project_component_info,
@@ -682,6 +741,7 @@ async fn run(args: Args) -> Result<ExitCode> {
         verify_links,
         locale,
         &lockfile_uri,
+        generation_context,
     )
     .await?;
     warn_if_unevaluated(unevaluated_count, msgs);
@@ -765,6 +825,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     let mut summary: Vec<(String, PathBuf)> = Vec::new();
     let mut member_findings: Vec<MemberFindings> = Vec::new();
     let mut any_has_issues = false;
+    let generation_context = gather_generation_context(&workspace_root);
 
     for member in &members {
         if crate::shared::security::validate_path_containment(
@@ -826,6 +887,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
             false,
             locale,
             "uv.lock",
+            generation_context.clone(),
         )
         .await?;
         // Only a confirmed issue counts here; an unevaluated finding (exit 3) is

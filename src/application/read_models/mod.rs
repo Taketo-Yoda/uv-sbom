@@ -47,7 +47,9 @@ pub use python_compatibility::{PythonCompatibilityReport, PythonIncompatibilityV
 #[allow(unused_imports)]
 pub use resolution_guide_view::{IntroducedByView, ResolutionEntryView, ResolutionGuideView};
 #[allow(unused_imports)]
-pub use sbom_read_model::{MetadataComponentView, SbomMetadataView, SbomReadModel};
+pub use sbom_read_model::{
+    GenerationContext, MetadataComponentView, SbomMetadataView, SbomReadModel,
+};
 #[allow(unused_imports)]
 pub use sbom_read_model_builder::SbomReadModelBuilder;
 #[allow(unused_imports)]

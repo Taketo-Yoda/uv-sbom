@@ -35,7 +35,7 @@ pub(in super::super) fn render(
 #[cfg(test)]
 mod test_support {
     use crate::application::read_models::{
-        ComponentView, LicenseView, SbomMetadataView, SbomReadModel,
+        ComponentView, GenerationContext, LicenseView, SbomMetadataView, SbomReadModel,
     };
 
     pub(super) fn create_test_read_model() -> SbomReadModel {
@@ -46,6 +46,7 @@ mod test_support {
                 tool_version: "1.0.0".to_string(),
                 serial_number: "urn:uuid:test-123".to_string(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![
                 ComponentView {

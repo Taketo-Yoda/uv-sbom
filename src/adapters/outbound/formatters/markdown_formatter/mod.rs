@@ -140,8 +140,8 @@ mod tests {
 
     mod test_fixtures {
         use crate::application::read_models::{
-            ComponentView, LicenseView, SbomMetadataView, SbomReadModel, SeverityView,
-            VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
+            ComponentView, GenerationContext, LicenseView, SbomMetadataView, SbomReadModel,
+            SeverityView, VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
         };
 
         pub(super) fn base_model() -> SbomReadModel {
@@ -152,6 +152,7 @@ mod tests {
                     tool_version: "1.0.0".to_string(),
                     serial_number: "urn:uuid:test-123".to_string(),
                     component: None,
+                    generation_context: GenerationContext::default(),
                 },
                 components: vec![
                     ComponentView {

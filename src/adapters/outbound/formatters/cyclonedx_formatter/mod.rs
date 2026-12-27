@@ -56,8 +56,8 @@ impl SbomFormatter for CycloneDxFormatter {
 mod tests {
     use super::*;
     use crate::application::read_models::{
-        ComponentView, DependencyView, LicenseView, SbomMetadataView, SeverityView,
-        VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
+        ComponentView, DependencyView, GenerationContext, LicenseView, SbomMetadataView,
+        SeverityView, VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
     };
     use std::collections::HashMap;
 
@@ -69,6 +69,7 @@ mod tests {
                 tool_version: "1.0.0".to_string(),
                 serial_number: "urn:uuid:test-123".to_string(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![
                 ComponentView {

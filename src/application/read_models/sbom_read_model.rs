@@ -68,6 +68,17 @@ pub struct SbomReadModel {
     pub applied_group_filter: Vec<String>,
 }
 
+/// Optional generation-environment context for SBOM metadata.
+///
+/// Each field is `None` when the data could not be gathered
+/// (e.g. not in a git repo, lockfile unreadable, uv not installed).
+#[derive(Debug, Clone, Default)]
+pub struct GenerationContext {
+    pub git_commit: Option<String>,
+    pub lockfile_sha256: Option<String>,
+    pub uv_version: Option<String>,
+}
+
 /// View representation of SBOM metadata
 #[derive(Debug, Clone)]
 pub struct SbomMetadataView {
@@ -81,6 +92,8 @@ pub struct SbomMetadataView {
     pub serial_number: String,
     /// The main project component being analyzed
     pub component: Option<MetadataComponentView>,
+    /// Generation context metadata (git commit, lockfile hash, uv version).
+    pub generation_context: GenerationContext,
 }
 
 /// View representation of the main project component in metadata

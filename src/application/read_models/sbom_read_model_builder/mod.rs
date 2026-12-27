@@ -12,7 +12,7 @@ mod upgrade_recommendation_builder;
 mod vulnerability_builder;
 
 use super::resolution_guide_view::ResolutionGuideView;
-use super::sbom_read_model::SbomReadModel;
+use super::sbom_read_model::{GenerationContext, SbomReadModel};
 use crate::application::dto::CheckResults;
 use crate::sbom_generation::domain::services::{ResolutionAnalyzer, VulnerabilityCheckResult};
 use crate::sbom_generation::domain::vulnerability::PackageVulnerabilities;
@@ -29,6 +29,7 @@ pub struct SbomReadModelBuilder;
 
 impl SbomReadModelBuilder {
     /// Builds a SbomReadModel from domain objects with optional project metadata component
+    #[allow(clippy::too_many_arguments)]
     pub fn build_with_project(
         packages: Vec<EnrichedPackage>,
         metadata: &SbomMetadata,
@@ -37,8 +38,10 @@ impl SbomReadModelBuilder {
         upgrade_recommendations: Option<&[UpgradeRecommendation]>,
         check_results: &CheckResults,
         applied_group_filter: &[String],
+        generation_context: GenerationContext,
     ) -> SbomReadModel {
-        let metadata_view = metadata_builder::build_metadata(metadata, project_component);
+        let metadata_view =
+            metadata_builder::build_metadata(metadata, project_component, generation_context);
         let components = component_builder::build_components(&packages, dependency_graph);
 
         let vulnerability_result = check_results.vulnerability_check_result.as_ref();
@@ -232,6 +235,7 @@ mod tests {
             None,
             &CheckResults::default(),
             &[],
+            GenerationContext::default(),
         );
 
         assert_eq!(read_model.metadata.tool_name, "uv-sbom");
@@ -256,6 +260,7 @@ mod tests {
             None,
             &CheckResults::default(),
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.components.is_empty());
@@ -290,6 +295,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         let carried = read_model
@@ -328,6 +334,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         let carried = read_model
@@ -348,6 +355,7 @@ mod tests {
             None,
             &CheckResults::default(),
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.fresh_releases.is_none());
@@ -378,6 +386,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         let carried = read_model
@@ -416,6 +425,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         let carried = read_model
@@ -454,6 +464,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.vulnerabilities.is_some());
@@ -503,6 +514,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.resolution_guide.is_some());
@@ -539,6 +551,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.resolution_guide.is_none());
@@ -558,6 +571,7 @@ mod tests {
             None,
             &CheckResults::default(),
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.resolution_guide.is_none());
@@ -591,6 +605,7 @@ mod tests {
             None,
             &check_results,
             &[],
+            GenerationContext::default(),
         );
 
         // requests is a direct dep, so ResolutionAnalyzer skips it → empty → None
@@ -610,6 +625,7 @@ mod tests {
             None,
             &CheckResults::default(),
             &[],
+            GenerationContext::default(),
         );
 
         assert!(read_model.metadata.component.is_some());

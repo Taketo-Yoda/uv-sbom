@@ -208,8 +208,9 @@ mod tests {
     use super::*;
     use crate::application::read_models::{
         AbandonedPackageView, AbandonedPackagesReport, ComponentView, FreshReleaseReport,
-        FreshReleaseView, LicenseComplianceSummary, LicenseComplianceView, SbomMetadataView,
-        SeverityView, VulnerabilityReportView, VulnerabilityView, YankedPackagesReport,
+        FreshReleaseView, GenerationContext, LicenseComplianceSummary, LicenseComplianceView,
+        SbomMetadataView, SeverityView, VulnerabilityReportView, VulnerabilityView,
+        YankedPackagesReport,
     };
     use crate::i18n::{Locale, Messages};
     use chrono::NaiveDate;
@@ -222,6 +223,7 @@ mod tests {
                 tool_version: String::new(),
                 serial_number: String::new(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![],
             dependencies: None,

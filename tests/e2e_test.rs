@@ -112,6 +112,7 @@ async fn test_e2e_json_format() {
         None,
         &check_results,
         &applied_group_filter,
+        uv_sbom::application::read_models::GenerationContext::default(),
     );
     let formatter = CycloneDxFormatter::new();
     let json_output = formatter.format(&read_model);
@@ -172,6 +173,7 @@ async fn test_e2e_markdown_format() {
         None,
         &check_results,
         &applied_group_filter,
+        uv_sbom::application::read_models::GenerationContext::default(),
     );
     let formatter = MarkdownFormatter::new(uv_sbom::i18n::Locale::En);
     let markdown_output = formatter.format(&read_model);
@@ -231,6 +233,7 @@ async fn test_e2e_sarif_format() {
         None,
         &check_results,
         &applied_group_filter,
+        uv_sbom::application::read_models::GenerationContext::default(),
     );
     let formatter = SarifFormatter::new("uv.lock");
     let sarif_output = formatter.format(&read_model);
@@ -597,6 +600,7 @@ async fn test_e2e_exclude_root_project_markdown_output() {
         None,
         &check_results,
         &applied_group_filter,
+        uv_sbom::application::read_models::GenerationContext::default(),
     );
     let formatter = MarkdownFormatter::new(uv_sbom::i18n::Locale::En);
     let markdown_output = formatter.format(&read_model);
