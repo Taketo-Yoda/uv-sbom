@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **CycloneDX JSON output now writes lowercase severity values** — `vulnerabilities[].ratings[].severity` was emitted in uppercase (`"HIGH"`, `"UNKNOWN"`), but the CycloneDX schema defines it as a lowercase enum (`critical`, `high`, `medium`, `low`, `info`, `none`, `unknown`), so consumers that validate the BOM strictly rejected documents containing vulnerabilities. Severity values are now lowercase enum members; Markdown and other formatters keep their current labels. Consumers that matched the uppercase values in CycloneDX output need to switch to lowercase (#1420)
+
 ## [4.4.0] - 2026-12-26
 
 ### Added
