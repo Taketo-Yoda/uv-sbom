@@ -21,18 +21,20 @@ pub struct RequiredField {
     pub label: &'static str,
 }
 
-impl MinimumElementsProfile {
-    /// Parse a profile name from CLI/config string input (case-insensitive).
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Option<Self> {
+impl std::str::FromStr for MinimumElementsProfile {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_ascii_lowercase().as_str() {
-            "cisa2026" => Some(Self::Cisa2026),
-            "bsi" => Some(Self::Bsi),
-            "cra" => Some(Self::Cra),
-            _ => None,
+            "cisa2026" => Ok(Self::Cisa2026),
+            "bsi" => Ok(Self::Bsi),
+            "cra" => Ok(Self::Cra),
+            _ => Err(()),
         }
     }
+}
 
+impl MinimumElementsProfile {
     /// Returns the set of required field descriptors for this profile.
     ///
     /// Each descriptor names one SBOM element the profile considers mandatory.
@@ -160,40 +162,40 @@ mod tests {
     #[test]
     fn test_from_str_valid_profiles() {
         assert_eq!(
-            MinimumElementsProfile::from_str("cisa2026"),
-            Some(MinimumElementsProfile::Cisa2026)
+            "cisa2026".parse::<MinimumElementsProfile>(),
+            Ok(MinimumElementsProfile::Cisa2026)
         );
         assert_eq!(
-            MinimumElementsProfile::from_str("bsi"),
-            Some(MinimumElementsProfile::Bsi)
+            "bsi".parse::<MinimumElementsProfile>(),
+            Ok(MinimumElementsProfile::Bsi)
         );
         assert_eq!(
-            MinimumElementsProfile::from_str("cra"),
-            Some(MinimumElementsProfile::Cra)
+            "cra".parse::<MinimumElementsProfile>(),
+            Ok(MinimumElementsProfile::Cra)
         );
     }
 
     #[test]
     fn test_from_str_case_insensitive() {
         assert_eq!(
-            MinimumElementsProfile::from_str("CISA2026"),
-            Some(MinimumElementsProfile::Cisa2026)
+            "CISA2026".parse::<MinimumElementsProfile>(),
+            Ok(MinimumElementsProfile::Cisa2026)
         );
         assert_eq!(
-            MinimumElementsProfile::from_str("Bsi"),
-            Some(MinimumElementsProfile::Bsi)
+            "Bsi".parse::<MinimumElementsProfile>(),
+            Ok(MinimumElementsProfile::Bsi)
         );
         assert_eq!(
-            MinimumElementsProfile::from_str("CRA"),
-            Some(MinimumElementsProfile::Cra)
+            "CRA".parse::<MinimumElementsProfile>(),
+            Ok(MinimumElementsProfile::Cra)
         );
     }
 
     #[test]
     fn test_from_str_invalid() {
-        assert_eq!(MinimumElementsProfile::from_str("unknown"), None);
-        assert_eq!(MinimumElementsProfile::from_str(""), None);
-        assert_eq!(MinimumElementsProfile::from_str("nist"), None);
+        assert!("unknown".parse::<MinimumElementsProfile>().is_err());
+        assert!("".parse::<MinimumElementsProfile>().is_err());
+        assert!("nist".parse::<MinimumElementsProfile>().is_err());
     }
 
     #[test]

@@ -195,7 +195,7 @@ pub(super) fn validate_config_check_minimum_elements(
     config_value: Option<&str>,
 ) -> std::result::Result<(), ConfigError> {
     if let Some(value) = config_value {
-        if MinimumElementsProfile::from_str(value).is_none() {
+        if value.parse::<MinimumElementsProfile>().is_err() {
             return Err(ConfigError::InvalidCheckMinimumElements {
                 value: value.to_string(),
             });
@@ -213,7 +213,7 @@ pub(super) fn resolve_check_minimum_elements(
     cli: Option<&str>,
     config: Option<&str>,
 ) -> Option<MinimumElementsProfile> {
-    cli.or(config).and_then(MinimumElementsProfile::from_str)
+    cli.or(config).and_then(|s| s.parse().ok())
 }
 
 /// Resolve `exclude_groups`: CLI overrides config entirely (not merged/deduplicated
