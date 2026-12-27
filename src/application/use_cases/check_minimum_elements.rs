@@ -31,19 +31,14 @@ pub fn check_minimum_elements(
 fn evaluate_field(model: &SbomReadModel, field_id: &str) -> FieldStatus {
     match field_id {
         "supplier_name" => {
-            if model.metadata.component.is_some() {
-                FieldStatus::Present
-            } else {
-                FieldStatus::Missing
-            }
+            // uv-sbom does not currently have a supplier data source distinct
+            // from the project name; report Missing to avoid overstating
+            // compliance.
+            FieldStatus::Missing
         }
-        "component_name" | "component_version" | "unique_identifier" => {
-            if model.components.is_empty() {
-                FieldStatus::Missing
-            } else {
-                FieldStatus::Present
-            }
-        }
+        "component_name" => check_per_component(model, |c| !c.name.is_empty()),
+        "component_version" => check_per_component(model, |c| !c.version.is_empty()),
+        "unique_identifier" => check_per_component(model, |c| !c.purl.is_empty()),
         "dependency_relationship" => {
             if model.dependencies.is_some() {
                 FieldStatus::Present
@@ -52,11 +47,10 @@ fn evaluate_field(model: &SbomReadModel, field_id: &str) -> FieldStatus {
             }
         }
         "author_name" => {
-            if model.metadata.tool_name.is_empty() {
-                FieldStatus::Missing
-            } else {
-                FieldStatus::Present
-            }
+            // tool_name identifies the generating tool, not the human/org
+            // author of the SBOM data; report Missing to avoid overstating
+            // compliance.
+            FieldStatus::Missing
         }
         "timestamp" => {
             if model.metadata.timestamp.is_empty() {
@@ -158,27 +152,50 @@ mod tests {
     }
 
     #[test]
-    fn test_cisa2026_full_data_all_present() {
+    fn test_cisa2026_full_data_unsupported_fields_missing() {
         let model = full_model();
         let report = check_minimum_elements(&model, MinimumElementsProfile::Cisa2026);
-        assert!(report.all_present());
         assert_eq!(report.entries.len(), 7);
+        // supplier_name and author_name have no real data source → Missing
+        let supplier = report
+            .entries
+            .iter()
+            .find(|e| e.field_id == "supplier_name")
+            .unwrap();
+        assert_eq!(supplier.status, FieldStatus::Missing);
+        let author = report
+            .entries
+            .iter()
+            .find(|e| e.field_id == "author_name")
+            .unwrap();
+        assert_eq!(author.status, FieldStatus::Missing);
+        // All other fields should be Present
+        for entry in &report.entries {
+            if entry.field_id != "supplier_name" && entry.field_id != "author_name" {
+                assert_eq!(
+                    entry.status,
+                    FieldStatus::Present,
+                    "{} should be Present",
+                    entry.field_id
+                );
+            }
+        }
     }
 
     #[test]
-    fn test_bsi_full_data_all_present() {
+    fn test_bsi_full_data_unsupported_fields_missing() {
         let model = full_model();
         let report = check_minimum_elements(&model, MinimumElementsProfile::Bsi);
-        assert!(report.all_present());
         assert_eq!(report.entries.len(), 9);
+        assert_eq!(report.missing_count(), 2); // supplier_name, author_name
     }
 
     #[test]
-    fn test_cra_full_data_all_present() {
+    fn test_cra_full_data_unsupported_fields_missing() {
         let model = full_model();
         let report = check_minimum_elements(&model, MinimumElementsProfile::Cra);
-        assert!(report.all_present());
         assert_eq!(report.entries.len(), 8);
+        assert_eq!(report.missing_count(), 2); // supplier_name, author_name
     }
 
     #[test]
@@ -230,9 +247,9 @@ mod tests {
     }
 
     #[test]
-    fn test_no_supplier_missing() {
-        let mut model = full_model();
-        model.metadata.component = None;
+    fn test_supplier_name_always_missing() {
+        // supplier_name has no real data source; always Missing regardless of model state
+        let model = full_model();
         let report = check_minimum_elements(&model, MinimumElementsProfile::Cisa2026);
         let entry = report
             .entries
@@ -279,6 +296,42 @@ mod tests {
                 "{field_id} should be Missing when components is empty"
             );
         }
+    }
+
+    #[test]
+    fn test_partial_component_version() {
+        let mut model = full_model();
+        let mut comp_empty_ver = make_component("empty-ver", Some("abc"), Some("MIT"));
+        comp_empty_ver.version = String::new();
+        model.components = vec![
+            make_component("requests", Some("abc123"), Some("Apache-2.0")),
+            comp_empty_ver,
+        ];
+        let report = check_minimum_elements(&model, MinimumElementsProfile::Cisa2026);
+        let entry = report
+            .entries
+            .iter()
+            .find(|e| e.field_id == "component_version")
+            .unwrap();
+        assert_eq!(entry.status, FieldStatus::Partial);
+    }
+
+    #[test]
+    fn test_partial_component_purl() {
+        let mut model = full_model();
+        let mut comp_empty_purl = make_component("no-purl", Some("abc"), Some("MIT"));
+        comp_empty_purl.purl = String::new();
+        model.components = vec![
+            make_component("requests", Some("abc123"), Some("Apache-2.0")),
+            comp_empty_purl,
+        ];
+        let report = check_minimum_elements(&model, MinimumElementsProfile::Cisa2026);
+        let entry = report
+            .entries
+            .iter()
+            .find(|e| e.field_id == "unique_identifier")
+            .unwrap();
+        assert_eq!(entry.status, FieldStatus::Partial);
     }
 
     #[test]
