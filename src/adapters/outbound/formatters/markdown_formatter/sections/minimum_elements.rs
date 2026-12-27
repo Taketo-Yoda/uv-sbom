@@ -156,9 +156,7 @@ mod tests {
         let output = render_en(&all_present(MinimumElementsProfile::Cisa2026));
         assert!(output.contains("## Minimum Elements Check (CISA 2026)"));
         assert_eq!(bullet_count(&output), 7);
-        assert!(output.contains(
-            "- ✓ **Supplier Name**: root project component (name and version) in the SBOM metadata"
-        ));
+        assert!(output.contains("- ✓ **Component Name**: name of each component"));
         assert!(output.contains("- ✓ **Timestamp**: time the SBOM was generated"));
         assert!(!output.contains("Component Hash"));
         assert!(!output.contains("License Information"));
@@ -198,6 +196,26 @@ mod tests {
         );
         assert!(output.contains("- ✓ **License Information**"));
         assert!(output.contains("9 fields checked: 1 partial, 1 missing."));
+    }
+
+    #[test]
+    fn test_unsupported_fields_missing_descriptions_en() {
+        let report = report_with(MinimumElementsProfile::Cisa2026, |id| match id {
+            "supplier_name" | "author_name" => FieldStatus::Missing,
+            "component_version" => FieldStatus::Partial,
+            _ => FieldStatus::Present,
+        });
+        let output = render_en(&report);
+        assert!(output.contains(
+            "- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing"
+        ));
+        assert!(output.contains(
+            "- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing"
+        ));
+        assert!(output.contains(
+            "- ◐ **Component Version** (partial: not all components): version of each component"
+        ));
+        assert!(output.contains("7 fields checked: 1 partial, 2 missing."));
     }
 
     #[test]
