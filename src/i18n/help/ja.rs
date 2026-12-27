@@ -49,6 +49,8 @@ pub(super) static JA_HELP_MESSAGES: HelpMessages = HelpMessages {
     dependency_tree_depth: "依存関係ツリー可視化の最大深度（デフォルト: 3）",
     incident: "インシデント対応: 1つのアドバイザリ（GHSA-、PYSEC-、CVE-、OSV-、MAL- の ID）がこのプロジェクトに影響するか、修正がリリース済みか、実行すべきコマンドは何かを確認します。OSV に未登録のアドバイザリには、代わりにクォートしたパッケージ範囲を渡します。例: \"foo<2.3.2\" または \"foo>=2.0,<2.3.2\"（演算子は >=, <, <= のみ。< はシェルのリダイレクトになるためクォートが必要）。--format を指定しない限り Markdown で出力します。--workspace と併用すると、すべてのワークスペースメンバーを評価して1つの統合レポートを出力します。このモードでは設定ファイルの `format` と脆弱性・ライセンス・メンテナンスのチェック用キーは無視されます",
 
+    check_minimum_elements: "最小要素プロファイルに対して SBOM を検証（cisa2026/bsi/cra）",
+
     help: "ヘルプを表示（'--help' で詳細を表示）",
     help_long: "ヘルプを表示（'-h' で概要を表示）",
     version: "バージョンを表示",

@@ -84,6 +84,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",
     error_config_invalid_cvss_threshold: "Invalid config: cvss_threshold must be between 0.0 and 10.0. Got: {}",
     error_config_file_too_large: "Config file too large: {} ({} bytes exceeds {} byte limit)",
+    error_config_invalid_check_minimum_elements: "Invalid config: check_minimum_elements must be one of: cisa2026, bsi, cra. Got: \"{}\"",
 
     // Progress messages (use case layer)
     progress_loading_lockfile: "📖 Loading uv.lock file from: {}",
