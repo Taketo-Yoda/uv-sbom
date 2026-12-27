@@ -323,10 +323,10 @@ fn gather_generation_context(project_path: &Path) -> GenerationContext {
 }
 
 fn gather_git_commit(project_path: &Path) -> Option<String> {
-    std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(project_path)
-        .output()
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["rev-parse", "HEAD"]).current_dir(project_path);
+    crate::shared::security::sanitize_command_env(&mut cmd);
+    cmd.output()
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| {
@@ -356,9 +356,10 @@ fn gather_lockfile_sha256(project_path: &Path) -> Option<String> {
 }
 
 fn gather_uv_version() -> Option<String> {
-    std::process::Command::new("uv")
-        .arg("--version")
-        .output()
+    let mut cmd = std::process::Command::new("uv");
+    cmd.arg("--version");
+    crate::shared::security::sanitize_uv_command_env(&mut cmd);
+    cmd.output()
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| {
@@ -369,20 +370,21 @@ fn gather_uv_version() -> Option<String> {
         })
 }
 
-/// Builds the read model, optionally verifies PyPI links, formats, and writes
-/// the output via the given presenter. Returns whether vulnerabilities,
-/// license violations, or abandoned packages were detected above threshold.
-#[allow(clippy::too_many_arguments)]
-async fn render_and_present(
-    response: SbomResponse,
+/// Presentation-layer parameters for [`render_and_present`].
+struct RenderContext<'a> {
     project_component_info: Option<(String, String)>,
     presenter_type: PresenterType,
     format: OutputFormat,
     verify_links: bool,
     locale: Locale,
-    lockfile_uri: &str,
+    lockfile_uri: &'a str,
     generation_context: GenerationContext,
-) -> Result<ExitCode> {
+}
+
+/// Builds the read model, optionally verifies PyPI links, formats, and writes
+/// the output via the given presenter. Returns whether vulnerabilities,
+/// license violations, or abandoned packages were detected above threshold.
+async fn render_and_present(response: SbomResponse, ctx: RenderContext<'_>) -> Result<ExitCode> {
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
     let applied_group_filter = response.applied_group_filter;
@@ -404,17 +406,17 @@ async fn render_and_present(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        project_component_info
+        ctx.project_component_info
             .as_ref()
             .map(|(n, v)| (n.as_str(), v.as_str())),
         response.upgrade_recommendations.as_deref(),
         &check_results,
         &applied_group_filter,
-        generation_context,
+        ctx.generation_context,
     );
 
-    let verified_packages = if verify_links && format == OutputFormat::Markdown {
-        let msgs = Messages::for_locale(locale);
+    let verified_packages = if ctx.verify_links && ctx.format == OutputFormat::Markdown {
+        let msgs = Messages::for_locale(ctx.locale);
         eprintln!("{}", msgs.progress_verifying_links);
         let pypi_verifier = PyPiLicenseRepository::new()?;
         let package_names: Vec<String> = read_model
@@ -427,10 +429,11 @@ async fn render_and_present(
         None
     };
 
-    let formatter = FormatterFactory::create(format, verified_packages, locale, lockfile_uri);
+    let formatter =
+        FormatterFactory::create(ctx.format, verified_packages, ctx.locale, ctx.lockfile_uri);
     let formatted_output = formatter.format(&read_model)?;
 
-    let presenter = PresenterFactory::create(presenter_type, locale);
+    let presenter = PresenterFactory::create(ctx.presenter_type, ctx.locale);
     presenter.present(&formatted_output)?;
 
     let has_abandoned = check_results
@@ -735,13 +738,15 @@ async fn run(args: Args) -> Result<ExitCode> {
     let generation_context = gather_generation_context(&project_path);
     let exit_code = render_and_present(
         response,
-        project_component_info,
-        presenter_type,
-        merged.format,
-        verify_links,
-        locale,
-        &lockfile_uri,
-        generation_context,
+        RenderContext {
+            project_component_info,
+            presenter_type,
+            format: merged.format,
+            verify_links,
+            locale,
+            lockfile_uri: &lockfile_uri,
+            generation_context,
+        },
     )
     .await?;
     warn_if_unevaluated(unevaluated_count, msgs);
@@ -881,13 +886,15 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         // "workspace"; clap rejects the combination at parse time.
         let member_exit_code = render_and_present(
             response,
-            None,
-            presenter_type,
-            merged.format,
-            false,
-            locale,
-            "uv.lock",
-            generation_context.clone(),
+            RenderContext {
+                project_component_info: None,
+                presenter_type,
+                format: merged.format,
+                verify_links: false,
+                locale,
+                lockfile_uri: "uv.lock",
+                generation_context: generation_context.clone(),
+            },
         )
         .await?;
         // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
