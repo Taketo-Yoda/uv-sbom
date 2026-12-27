@@ -75,6 +75,8 @@ pub(super) struct Metadata {
     pub(super) tools: Vec<Tool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) component: Option<MetadataComponent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) properties: Option<Vec<Property>>,
 }
 
 #[derive(Debug, Serialize)]
