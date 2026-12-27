@@ -581,11 +581,11 @@ uv-sbom -p . --check-minimum-elements cra -f markdown
 
 各フィールドは以下のいずれかで報告されます。
 
-- **✓**（あり）— すべてのコンポーネントにフィールドが存在
-- **◐**（一部のみ）— 一部のコンポーネントにのみフィールドが存在
-- **✗**（なし）— フィールドが完全に欠落
+- **✓**（あり）：すべてのコンポーネントにフィールドが存在
+- **◐**（一部のみ）：一部のコンポーネントにのみフィールドが存在
+- **✗**（なし）：フィールドが完全に欠落
 
-**例 — CISA 2026**（[`examples/sample-project`](../../examples/sample-project) に対して実行）：
+**例: CISA 2026**（[`examples/sample-project`](../../examples/sample-project) に対して実行）
 
 ```bash
 uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown --lang ja
@@ -605,7 +605,7 @@ uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown
 - ✓ **タイムスタンプ**: SBOMの生成日時
 ```
 
-**例 — BSI TR-03183-2**（CISA 2026 に加えて追加フィールドあり）：
+**例: BSI TR-03183-2**（CISA 2026 に加えて追加フィールドあり）
 
 ```bash
 uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown --lang ja
@@ -627,7 +627,7 @@ uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown --la
 - ◐ **ライセンス情報** （一部のみ：全コンポーネントではありません）: 各コンポーネントのライセンス
 ```
 
-**例 — EU CRA**（[`examples/sample-project`](../../examples/sample-project) に対して実行）：
+**例: EU CRA**（[`examples/sample-project`](../../examples/sample-project) に対して実行）
 
 ```bash
 uv-sbom -p examples/sample-project --check-minimum-elements cra -f markdown --lang ja
