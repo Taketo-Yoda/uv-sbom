@@ -156,9 +156,7 @@ mod tests {
         let output = render_en(&all_present(MinimumElementsProfile::Cisa2026));
         assert!(output.contains("## Minimum Elements Check (CISA 2026)"));
         assert_eq!(bullet_count(&output), 7);
-        assert!(output.contains(
-            "- ✓ **Supplier Name**: root project component (name and version) in the SBOM metadata"
-        ));
+        assert!(output.contains("- ✓ **Supplier Name**: supplier information is not collected"));
         assert!(output.contains("- ✓ **Timestamp**: time the SBOM was generated"));
         assert!(!output.contains("Component Hash"));
         assert!(!output.contains("License Information"));
