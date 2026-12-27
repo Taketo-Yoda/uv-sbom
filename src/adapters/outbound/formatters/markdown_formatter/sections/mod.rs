@@ -6,6 +6,7 @@ pub(super) mod explain;
 pub(super) mod fresh_releases;
 pub(super) mod header;
 pub(super) mod license_compliance;
+pub(super) mod minimum_elements;
 pub(super) mod non_pypi_packages;
 pub(super) mod python_compatibility;
 pub(super) mod resolution_guide;
