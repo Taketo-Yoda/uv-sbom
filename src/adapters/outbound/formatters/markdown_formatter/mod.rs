@@ -717,8 +717,9 @@ mod tests {
             model.minimum_elements = Some(check_minimum_elements(&model, profile));
             let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
             assert!(markdown.contains(heading), "missing {heading}:\n{markdown}");
-            // base_model has no root component and no dependency graph.
+            // Supplier and author have no data source; base_model has no dependency graph.
             assert!(markdown.contains("- ✗ **Supplier Name**"));
+            assert!(markdown.contains("- ✗ **Author of SBOM Data**"));
             assert!(markdown.contains("- ✗ **Dependency Relationship**"));
             assert!(markdown.contains("- ✓ **Component Name**"));
         }
