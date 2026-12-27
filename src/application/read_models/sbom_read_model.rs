@@ -10,6 +10,7 @@ use super::dependency_view::DependencyView;
 use super::explain_view::ExplainView;
 use super::fresh_release::FreshReleaseReport;
 use super::license_compliance_view::LicenseComplianceView;
+use super::minimum_elements_report::MinimumElementsReport;
 use super::non_pypi_package::NonPyPiPackagesReport;
 use super::python_compatibility::PythonCompatibilityReport;
 use super::resolution_guide_view::ResolutionGuideView;
@@ -66,6 +67,9 @@ pub struct SbomReadModel {
     pub baseline_suppressed_count: usize,
     /// Dependency groups that were excluded during generation. Empty = no filter.
     pub applied_group_filter: Vec<String>,
+    /// Minimum-elements validation report.
+    /// Populated only when `--check-minimum-elements` was set.
+    pub minimum_elements: Option<MinimumElementsReport>,
 }
 
 /// Optional generation-environment context for SBOM metadata.
