@@ -30,6 +30,11 @@ impl VexFormatter {
 
     #[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
     pub fn format(&self, doc: &VexDocument) -> Result<String> {
+        let component = doc.bom_ref.as_ref().map(|r| VexComponent {
+            component_type: "application".to_string(),
+            name: doc.tool_name.clone(),
+            bom_ref: r.clone(),
+        });
         let bom = VexBom {
             bom_format: "CycloneDX".to_string(),
             spec_version: "1.7".to_string(),
@@ -41,6 +46,7 @@ impl VexFormatter {
                     name: doc.tool_name.clone(),
                     version: doc.tool_version.clone(),
                 }],
+                component,
             },
             vulnerabilities: doc.statements.iter().map(build_vulnerability).collect(),
         };
@@ -129,6 +135,18 @@ struct VexBom {
 struct VexMetadata {
     timestamp: String,
     tools: Vec<VexTool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    component: Option<VexComponent>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Serialize)]
+struct VexComponent {
+    #[serde(rename = "type")]
+    component_type: String,
+    name: String,
+    #[serde(rename = "bom-ref")]
+    bom_ref: String,
 }
 
 #[allow(dead_code)]
@@ -416,6 +434,35 @@ mod tests {
         for (s, expected) in states {
             assert_eq!(state_token(s), expected);
         }
+    }
+
+    #[test]
+    fn test_bom_ref_emitted_as_metadata_component() {
+        let formatter = VexFormatter::new();
+        let doc = make_doc(vec![]);
+        let json_str = formatter.format(&doc).unwrap();
+        let parsed: Value = serde_json::from_str(&json_str).unwrap();
+
+        assert_eq!(
+            parsed["metadata"]["component"]["bom-ref"],
+            "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"
+        );
+    }
+
+    #[test]
+    fn test_no_bom_ref_omits_metadata_component() {
+        let formatter = VexFormatter::new();
+        let doc = VexDocument {
+            tool_name: "uv-sbom".to_string(),
+            tool_version: "4.4.0".to_string(),
+            timestamp: "2026-12-28T00:00:00Z".to_string(),
+            bom_ref: None,
+            statements: vec![],
+        };
+        let json_str = formatter.format(&doc).unwrap();
+        let parsed: Value = serde_json::from_str(&json_str).unwrap();
+
+        assert!(parsed["metadata"].get("component").is_none());
     }
 
     #[test]
