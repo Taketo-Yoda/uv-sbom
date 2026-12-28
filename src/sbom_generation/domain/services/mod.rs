@@ -10,6 +10,7 @@ pub mod python_compatibility_checker;
 pub mod resolution_analyzer;
 pub mod upgrade_advisor;
 pub mod version_jump_classifier;
+pub mod vex_justification_mapper;
 pub mod vulnerability_checker;
 
 pub use baseline_filter::BaselineFilter;
