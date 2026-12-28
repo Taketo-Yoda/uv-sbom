@@ -1,6 +1,8 @@
 use crate::application::read_models::{FieldStatus, MinimumElementsReport};
 use crate::i18n::Messages;
-use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+use crate::sbom_generation::domain::minimum_elements_profile::{
+    MinimumElementsProfile, RequiredFieldId,
+};
 
 const ICON_PRESENT: &str = "✓";
 const ICON_PARTIAL: &str = "◐";
@@ -32,10 +34,7 @@ pub(in super::super) fn render(
     output.push_str("\n\n");
 
     for entry in &report.entries {
-        let (name, description) = match field_text(messages, entry.field_id) {
-            Some((name, description)) => (name, Some(description)),
-            None => (entry.label, None),
-        };
+        let (name, description) = field_text(messages, entry.field_id);
         let (icon, suffix) = match entry.status {
             FieldStatus::Present => (ICON_PRESENT, None),
             FieldStatus::Partial => (ICON_PARTIAL, Some(messages.label_minimum_elements_partial)),
@@ -46,10 +45,8 @@ pub(in super::super) fn render(
             output.push(' ');
             output.push_str(suffix);
         }
-        if let Some(description) = description {
-            output.push_str(": ");
-            output.push_str(description);
-        }
+        output.push_str(": ");
+        output.push_str(description);
         output.push('\n');
     }
 }
@@ -62,49 +59,48 @@ fn profile_name(messages: &'static Messages, profile: MinimumElementsProfile) ->
     }
 }
 
-/// Returns the localized (name, description) for a required field id, or
-/// `None` for an id this formatter does not know.
-fn field_text(messages: &'static Messages, field_id: &str) -> Option<(&'static str, &'static str)> {
-    let text = match field_id {
-        "supplier_name" => (
+fn field_text(
+    messages: &'static Messages,
+    field_id: RequiredFieldId,
+) -> (&'static str, &'static str) {
+    match field_id {
+        RequiredFieldId::SupplierName => (
             messages.min_elem_field_supplier_name,
             messages.min_elem_desc_supplier_name,
         ),
-        "component_name" => (
+        RequiredFieldId::ComponentName => (
             messages.min_elem_field_component_name,
             messages.min_elem_desc_component_name,
         ),
-        "component_version" => (
+        RequiredFieldId::ComponentVersion => (
             messages.min_elem_field_component_version,
             messages.min_elem_desc_component_version,
         ),
-        "unique_identifier" => (
+        RequiredFieldId::UniqueIdentifier => (
             messages.min_elem_field_unique_identifier,
             messages.min_elem_desc_unique_identifier,
         ),
-        "dependency_relationship" => (
+        RequiredFieldId::DependencyRelationship => (
             messages.min_elem_field_dependency_relationship,
             messages.min_elem_desc_dependency_relationship,
         ),
-        "author_name" => (
+        RequiredFieldId::AuthorName => (
             messages.min_elem_field_author_name,
             messages.min_elem_desc_author_name,
         ),
-        "timestamp" => (
+        RequiredFieldId::Timestamp => (
             messages.min_elem_field_timestamp,
             messages.min_elem_desc_timestamp,
         ),
-        "component_hash" => (
+        RequiredFieldId::ComponentHash => (
             messages.min_elem_field_component_hash,
             messages.min_elem_desc_component_hash,
         ),
-        "license" => (
+        RequiredFieldId::License => (
             messages.min_elem_field_license,
             messages.min_elem_desc_license,
         ),
-        _ => return None,
-    };
-    Some(text)
+    }
 }
 
 #[cfg(test)]
@@ -115,7 +111,7 @@ mod tests {
 
     fn report_with(
         profile: MinimumElementsProfile,
-        status_of: impl Fn(&str) -> FieldStatus,
+        status_of: impl Fn(RequiredFieldId) -> FieldStatus,
     ) -> MinimumElementsReport {
         MinimumElementsReport {
             profile,
@@ -183,8 +179,8 @@ mod tests {
     #[test]
     fn test_status_indicators_en() {
         let report = report_with(MinimumElementsProfile::Bsi, |id| match id {
-            "component_hash" => FieldStatus::Partial,
-            "dependency_relationship" => FieldStatus::Missing,
+            RequiredFieldId::ComponentHash => FieldStatus::Partial,
+            RequiredFieldId::DependencyRelationship => FieldStatus::Missing,
             _ => FieldStatus::Present,
         });
         let output = render_en(&report);
@@ -201,8 +197,8 @@ mod tests {
     #[test]
     fn test_unsupported_fields_missing_descriptions_en() {
         let report = report_with(MinimumElementsProfile::Cisa2026, |id| match id {
-            "supplier_name" | "author_name" => FieldStatus::Missing,
-            "component_version" => FieldStatus::Partial,
+            RequiredFieldId::SupplierName | RequiredFieldId::AuthorName => FieldStatus::Missing,
+            RequiredFieldId::ComponentVersion => FieldStatus::Partial,
             _ => FieldStatus::Present,
         });
         let output = render_en(&report);
@@ -231,7 +227,7 @@ mod tests {
     #[test]
     fn test_heading_and_fields_ja() {
         let report = report_with(MinimumElementsProfile::Bsi, |id| match id {
-            "license" => FieldStatus::Partial,
+            RequiredFieldId::License => FieldStatus::Partial,
             _ => FieldStatus::Present,
         });
         let output = render_ja(&report);
@@ -241,39 +237,5 @@ mod tests {
             output.contains("- ◐ **ライセンス情報** （一部のみ：全コンポーネントではありません）")
         );
         assert!(output.contains("9 項目を確認：一部のみ 1 件、なし 0 件。"));
-    }
-
-    #[test]
-    fn test_unknown_field_falls_back_to_domain_label() {
-        let report = MinimumElementsReport {
-            profile: MinimumElementsProfile::Cisa2026,
-            entries: vec![MinimumElementsFieldEntry {
-                field_id: "unknown_field",
-                label: "Unknown Field",
-                status: FieldStatus::Missing,
-            }],
-        };
-        let output = render_en(&report);
-        assert!(output.contains("- ✗ **Unknown Field**\n"));
-    }
-
-    #[test]
-    fn test_every_profile_field_has_localized_text() {
-        for locale in [Locale::En, Locale::Ja] {
-            let messages = Messages::for_locale(locale);
-            for profile in [
-                MinimumElementsProfile::Cisa2026,
-                MinimumElementsProfile::Bsi,
-                MinimumElementsProfile::Cra,
-            ] {
-                for field in profile.required_fields() {
-                    assert!(
-                        field_text(messages, field.id).is_some(),
-                        "no localized text for field id {}",
-                        field.id
-                    );
-                }
-            }
-        }
     }
 }

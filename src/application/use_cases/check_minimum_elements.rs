@@ -8,7 +8,9 @@ use crate::application::read_models::sbom_read_model::SbomReadModel;
 use crate::application::read_models::{
     FieldStatus, MinimumElementsFieldEntry, MinimumElementsReport,
 };
-use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+use crate::sbom_generation::domain::minimum_elements_profile::{
+    MinimumElementsProfile, RequiredFieldId,
+};
 
 /// Validates the SBOM read model against the given profile and returns a report.
 pub fn check_minimum_elements(
@@ -28,40 +30,39 @@ pub fn check_minimum_elements(
     MinimumElementsReport { profile, entries }
 }
 
-fn evaluate_field(model: &SbomReadModel, field_id: &str) -> FieldStatus {
+fn evaluate_field(model: &SbomReadModel, field_id: RequiredFieldId) -> FieldStatus {
     match field_id {
-        "supplier_name" => {
+        RequiredFieldId::SupplierName => {
             // uv-sbom does not currently have a supplier data source distinct
             // from the project name; report Missing to avoid overstating
             // compliance.
             FieldStatus::Missing
         }
-        "component_name" => check_per_component(model, |c| !c.name.is_empty()),
-        "component_version" => check_per_component(model, |c| !c.version.is_empty()),
-        "unique_identifier" => check_per_component(model, |c| !c.purl.is_empty()),
-        "dependency_relationship" => {
+        RequiredFieldId::ComponentName => check_per_component(model, |c| !c.name.is_empty()),
+        RequiredFieldId::ComponentVersion => check_per_component(model, |c| !c.version.is_empty()),
+        RequiredFieldId::UniqueIdentifier => check_per_component(model, |c| !c.purl.is_empty()),
+        RequiredFieldId::DependencyRelationship => {
             if model.dependencies.is_some() {
                 FieldStatus::Present
             } else {
                 FieldStatus::Missing
             }
         }
-        "author_name" => {
+        RequiredFieldId::AuthorName => {
             // tool_name identifies the generating tool, not the human/org
             // author of the SBOM data; report Missing to avoid overstating
             // compliance.
             FieldStatus::Missing
         }
-        "timestamp" => {
+        RequiredFieldId::Timestamp => {
             if model.metadata.timestamp.is_empty() {
                 FieldStatus::Missing
             } else {
                 FieldStatus::Present
             }
         }
-        "component_hash" => check_per_component(model, |c| c.sha256_hash.is_some()),
-        "license" => check_per_component(model, |c| c.license.is_some()),
-        _ => FieldStatus::Missing,
+        RequiredFieldId::ComponentHash => check_per_component(model, |c| c.sha256_hash.is_some()),
+        RequiredFieldId::License => check_per_component(model, |c| c.license.is_some()),
     }
 }
 
@@ -90,6 +91,7 @@ mod tests {
     use crate::application::read_models::sbom_read_model::{
         GenerationContext, MetadataComponentView, SbomMetadataView, SbomReadModel,
     };
+    use crate::sbom_generation::domain::minimum_elements_profile::RequiredFieldId;
 
     fn base_metadata() -> SbomMetadataView {
         SbomMetadataView {
@@ -160,22 +162,24 @@ mod tests {
         let supplier = report
             .entries
             .iter()
-            .find(|e| e.field_id == "supplier_name")
+            .find(|e| e.field_id == RequiredFieldId::SupplierName)
             .unwrap();
         assert_eq!(supplier.status, FieldStatus::Missing);
         let author = report
             .entries
             .iter()
-            .find(|e| e.field_id == "author_name")
+            .find(|e| e.field_id == RequiredFieldId::AuthorName)
             .unwrap();
         assert_eq!(author.status, FieldStatus::Missing);
         // All other fields should be Present
         for entry in &report.entries {
-            if entry.field_id != "supplier_name" && entry.field_id != "author_name" {
+            if entry.field_id != RequiredFieldId::SupplierName
+                && entry.field_id != RequiredFieldId::AuthorName
+            {
                 assert_eq!(
                     entry.status,
                     FieldStatus::Present,
-                    "{} should be Present",
+                    "{:?} should be Present",
                     entry.field_id
                 );
             }
@@ -209,7 +213,7 @@ mod tests {
         let hash_entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "component_hash")
+            .find(|e| e.field_id == RequiredFieldId::ComponentHash)
             .unwrap();
         assert_eq!(hash_entry.status, FieldStatus::Partial);
     }
@@ -225,7 +229,7 @@ mod tests {
         let license_entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "license")
+            .find(|e| e.field_id == RequiredFieldId::License)
             .unwrap();
         assert_eq!(license_entry.status, FieldStatus::Partial);
     }
@@ -241,7 +245,7 @@ mod tests {
         let hash_entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "component_hash")
+            .find(|e| e.field_id == RequiredFieldId::ComponentHash)
             .unwrap();
         assert_eq!(hash_entry.status, FieldStatus::Missing);
     }
@@ -254,7 +258,7 @@ mod tests {
         let entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "supplier_name")
+            .find(|e| e.field_id == RequiredFieldId::SupplierName)
             .unwrap();
         assert_eq!(entry.status, FieldStatus::Missing);
     }
@@ -267,7 +271,7 @@ mod tests {
         let entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "dependency_relationship")
+            .find(|e| e.field_id == RequiredFieldId::DependencyRelationship)
             .unwrap();
         assert_eq!(entry.status, FieldStatus::Missing);
     }
@@ -279,11 +283,11 @@ mod tests {
         let report = check_minimum_elements(&model, MinimumElementsProfile::Bsi);
 
         for field_id in [
-            "component_name",
-            "component_version",
-            "unique_identifier",
-            "component_hash",
-            "license",
+            RequiredFieldId::ComponentName,
+            RequiredFieldId::ComponentVersion,
+            RequiredFieldId::UniqueIdentifier,
+            RequiredFieldId::ComponentHash,
+            RequiredFieldId::License,
         ] {
             let entry = report
                 .entries
@@ -293,7 +297,7 @@ mod tests {
             assert_eq!(
                 entry.status,
                 FieldStatus::Missing,
-                "{field_id} should be Missing when components is empty"
+                "{field_id:?} should be Missing when components is empty"
             );
         }
     }
@@ -311,7 +315,7 @@ mod tests {
         let entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "component_version")
+            .find(|e| e.field_id == RequiredFieldId::ComponentVersion)
             .unwrap();
         assert_eq!(entry.status, FieldStatus::Partial);
     }
@@ -329,18 +333,9 @@ mod tests {
         let entry = report
             .entries
             .iter()
-            .find(|e| e.field_id == "unique_identifier")
+            .find(|e| e.field_id == RequiredFieldId::UniqueIdentifier)
             .unwrap();
         assert_eq!(entry.status, FieldStatus::Partial);
-    }
-
-    #[test]
-    fn test_unknown_field_id_returns_missing() {
-        let model = full_model();
-        assert_eq!(
-            evaluate_field(&model, "unknown_field"),
-            FieldStatus::Missing
-        );
     }
 
     #[test]
@@ -354,12 +349,12 @@ mod tests {
     fn test_report_entries_order_matches_profile() {
         let model = full_model();
         let report = check_minimum_elements(&model, MinimumElementsProfile::Cisa2026);
-        let profile_ids: Vec<&str> = MinimumElementsProfile::Cisa2026
+        let profile_ids: Vec<RequiredFieldId> = MinimumElementsProfile::Cisa2026
             .required_fields()
             .iter()
             .map(|f| f.id)
             .collect();
-        let report_ids: Vec<&str> = report.entries.iter().map(|e| e.field_id).collect();
+        let report_ids: Vec<RequiredFieldId> = report.entries.iter().map(|e| e.field_id).collect();
         assert_eq!(report_ids, profile_ids);
     }
 }

@@ -12,11 +12,25 @@ pub enum MinimumElementsProfile {
     Cra,
 }
 
+/// Machine-readable identifier for a required SBOM field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RequiredFieldId {
+    SupplierName,
+    ComponentName,
+    ComponentVersion,
+    UniqueIdentifier,
+    DependencyRelationship,
+    AuthorName,
+    Timestamp,
+    ComponentHash,
+    License,
+}
+
 /// A single SBOM field that a minimum-elements profile requires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RequiredField {
-    /// Machine-readable identifier (e.g. "supplier_name", "component_version").
-    pub id: &'static str,
+    /// Machine-readable identifier for this field.
+    pub id: RequiredFieldId,
     /// Human-readable label for error/report output.
     pub label: &'static str,
 }
@@ -51,105 +65,105 @@ impl MinimumElementsProfile {
 
 static CISA_2026_FIELDS: [RequiredField; 7] = [
     RequiredField {
-        id: "supplier_name",
+        id: RequiredFieldId::SupplierName,
         label: "Supplier Name",
     },
     RequiredField {
-        id: "component_name",
+        id: RequiredFieldId::ComponentName,
         label: "Component Name",
     },
     RequiredField {
-        id: "component_version",
+        id: RequiredFieldId::ComponentVersion,
         label: "Component Version",
     },
     RequiredField {
-        id: "unique_identifier",
+        id: RequiredFieldId::UniqueIdentifier,
         label: "Unique Identifier",
     },
     RequiredField {
-        id: "dependency_relationship",
+        id: RequiredFieldId::DependencyRelationship,
         label: "Dependency Relationship",
     },
     RequiredField {
-        id: "author_name",
+        id: RequiredFieldId::AuthorName,
         label: "Author of SBOM Data",
     },
     RequiredField {
-        id: "timestamp",
+        id: RequiredFieldId::Timestamp,
         label: "Timestamp",
     },
 ];
 
 static BSI_FIELDS: [RequiredField; 9] = [
     RequiredField {
-        id: "supplier_name",
+        id: RequiredFieldId::SupplierName,
         label: "Supplier Name",
     },
     RequiredField {
-        id: "component_name",
+        id: RequiredFieldId::ComponentName,
         label: "Component Name",
     },
     RequiredField {
-        id: "component_version",
+        id: RequiredFieldId::ComponentVersion,
         label: "Component Version",
     },
     RequiredField {
-        id: "unique_identifier",
+        id: RequiredFieldId::UniqueIdentifier,
         label: "Unique Identifier",
     },
     RequiredField {
-        id: "dependency_relationship",
+        id: RequiredFieldId::DependencyRelationship,
         label: "Dependency Relationship",
     },
     RequiredField {
-        id: "author_name",
+        id: RequiredFieldId::AuthorName,
         label: "Author of SBOM Data",
     },
     RequiredField {
-        id: "timestamp",
+        id: RequiredFieldId::Timestamp,
         label: "Timestamp",
     },
     RequiredField {
-        id: "component_hash",
+        id: RequiredFieldId::ComponentHash,
         label: "Component Hash",
     },
     RequiredField {
-        id: "license",
+        id: RequiredFieldId::License,
         label: "License Information",
     },
 ];
 
 static CRA_FIELDS: [RequiredField; 8] = [
     RequiredField {
-        id: "supplier_name",
+        id: RequiredFieldId::SupplierName,
         label: "Supplier Name",
     },
     RequiredField {
-        id: "component_name",
+        id: RequiredFieldId::ComponentName,
         label: "Component Name",
     },
     RequiredField {
-        id: "component_version",
+        id: RequiredFieldId::ComponentVersion,
         label: "Component Version",
     },
     RequiredField {
-        id: "unique_identifier",
+        id: RequiredFieldId::UniqueIdentifier,
         label: "Unique Identifier",
     },
     RequiredField {
-        id: "dependency_relationship",
+        id: RequiredFieldId::DependencyRelationship,
         label: "Dependency Relationship",
     },
     RequiredField {
-        id: "author_name",
+        id: RequiredFieldId::AuthorName,
         label: "Author of SBOM Data",
     },
     RequiredField {
-        id: "timestamp",
+        id: RequiredFieldId::Timestamp,
         label: "Timestamp",
     },
     RequiredField {
-        id: "component_hash",
+        id: RequiredFieldId::ComponentHash,
         label: "Component Hash",
     },
 ];
@@ -245,13 +259,13 @@ mod tests {
     #[test]
     fn test_all_profiles_share_base_fields() {
         let base_ids = [
-            "supplier_name",
-            "component_name",
-            "component_version",
-            "unique_identifier",
-            "dependency_relationship",
-            "author_name",
-            "timestamp",
+            RequiredFieldId::SupplierName,
+            RequiredFieldId::ComponentName,
+            RequiredFieldId::ComponentVersion,
+            RequiredFieldId::UniqueIdentifier,
+            RequiredFieldId::DependencyRelationship,
+            RequiredFieldId::AuthorName,
+            RequiredFieldId::Timestamp,
         ];
         for profile in [
             MinimumElementsProfile::Cisa2026,
@@ -262,7 +276,7 @@ mod tests {
             for base_id in &base_ids {
                 assert!(
                     ids.contains(base_id),
-                    "{profile:?} missing base field '{base_id}'"
+                    "{profile:?} missing base field '{base_id:?}'"
                 );
             }
         }
