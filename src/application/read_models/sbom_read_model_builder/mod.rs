@@ -92,6 +92,7 @@ impl SbomReadModelBuilder {
             dependency_tree,
             baseline_suppressed_count: check_results.baseline_suppressed_count,
             applied_group_filter: applied_group_filter.to_vec(),
+            minimum_elements: None,
         }
     }
 

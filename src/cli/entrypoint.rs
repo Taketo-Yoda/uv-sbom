@@ -21,7 +21,7 @@ use crate::application::dto::{
 use crate::application::read_models::incident_report::IncidentVerdictView;
 use crate::application::read_models::{GenerationContext, SbomReadModelBuilder};
 use crate::application::use_cases::{
-    GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
+    check_minimum_elements, GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
     RespondToIncidentUseCase,
 };
 use crate::cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
@@ -48,6 +48,7 @@ use crate::ports::outbound::{
     PackageSourceMap, ProjectConfigReader, WorkspaceMember, WorkspaceReader,
 };
 use crate::sbom_generation::domain::incident_target::IncidentTarget;
+use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
 use crate::sbom_generation::domain::CveIgnoreRule;
 use crate::shared::error::ExitCode;
 use crate::shared::Result;
@@ -379,6 +380,7 @@ struct RenderContext<'a> {
     locale: Locale,
     lockfile_uri: &'a str,
     generation_context: GenerationContext,
+    check_minimum_elements: Option<MinimumElementsProfile>,
 }
 
 /// Builds the read model, optionally verifies PyPI links, formats, and writes
@@ -402,7 +404,7 @@ async fn render_and_present(response: SbomResponse, ctx: RenderContext<'_>) -> R
         baseline_suppressed_count: response.baseline_suppressed_count,
     };
 
-    let read_model = SbomReadModelBuilder::build_with_project(
+    let mut read_model = SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
@@ -414,6 +416,11 @@ async fn render_and_present(response: SbomResponse, ctx: RenderContext<'_>) -> R
         &applied_group_filter,
         ctx.generation_context,
     );
+
+    if let Some(profile) = ctx.check_minimum_elements {
+        let report = check_minimum_elements(&read_model, profile);
+        read_model.minimum_elements = Some(report);
+    }
 
     let verified_packages = if ctx.verify_links && ctx.format == OutputFormat::Markdown {
         let msgs = Messages::for_locale(ctx.locale);
@@ -746,6 +753,7 @@ async fn run(args: Args) -> Result<ExitCode> {
             locale,
             lockfile_uri: &lockfile_uri,
             generation_context,
+            check_minimum_elements: merged.check_minimum_elements,
         },
     )
     .await?;
@@ -894,6 +902,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
                 locale,
                 lockfile_uri: "uv.lock",
                 generation_context: generation_context.clone(),
+                check_minimum_elements: merged.check_minimum_elements,
             },
         )
         .await?;

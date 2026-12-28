@@ -12,6 +12,7 @@ pub mod explain_view;
 pub mod fresh_release;
 pub mod incident_report;
 pub mod license_compliance_view;
+pub mod minimum_elements_report;
 pub mod non_pypi_package;
 pub mod python_compatibility;
 pub mod resolution_guide_view;
@@ -40,6 +41,7 @@ pub use fresh_release::{FreshReleaseReport, FreshReleaseView};
 pub use license_compliance_view::{
     LicenseComplianceSummary, LicenseComplianceView, LicenseViolationView, LicenseWarningView,
 };
+pub use minimum_elements_report::{FieldStatus, MinimumElementsFieldEntry, MinimumElementsReport};
 #[allow(unused_imports)]
 pub use non_pypi_package::{NonPyPiPackageView, NonPyPiPackagesReport};
 #[allow(unused_imports)]
