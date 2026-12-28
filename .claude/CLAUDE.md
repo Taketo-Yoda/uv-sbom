@@ -272,6 +272,7 @@ role, wiring, or history matters.
 | `PythonCompatibilityChecker` | `src/sbom_generation/domain/services/python_compatibility_checker.rs` | Stateless domain service evaluating PEP 440 `Requires-Python` constraints |
 | `ProgressBarHandle` | `src/application/use_cases/progress_bar.rs` | Shared indicatif progress-bar helper |
 | `VersionJumpMagnitude` / `classify` / `VersionJumpView` / `version_jump_label` | `src/sbom_generation/domain/services/version_jump_classifier.rs`, `src/application/read_models/version_jump_view.rs`, `src/adapters/outbound/formatters/version_jump_label.rs` | Version jump labels (parent #1191) |
+| `VexAnalysisState` / `VexJustification` / `VexAnalysis` / `map_reason` | `src/sbom_generation/domain/services/vex_justification_mapper.rs` | Domain mapping of a suppression reason to a VEX analysis (#1409, parent #1247) |
 | `ExplainView` | `src/application/read_models/explain_view.rs` | Read model for the `--explain <PACKAGE>` dependency-path query |
 | `DependencyTreeBuilder` / `TreeNode` | `src/sbom_generation/domain/services/dependency_tree_builder.rs` | Pure domain service building a depth-limited, cycle-safe dependency tree |
 | `DependencyTreeView` / `DependencyTreeNodeView` | `src/application/read_models/dependency_tree_view.rs` | Read model for the `--show-dependency-tree` visualization |
