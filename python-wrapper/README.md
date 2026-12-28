@@ -11,10 +11,10 @@ Generate SBOMs (Software Bill of Materials) for Python projects managed by [uv](
 
 ## Features
 
-- **Human-readable SBOMs** - Markdown and CycloneDX 1.6 JSON output from your `uv.lock`, focused on production runtime dependencies
+- **Human-readable SBOMs** - Markdown and CycloneDX 1.7 JSON output from your `uv.lock`, focused on production runtime dependencies
 - **Vulnerability scanning** - CVE checking via OSV API is **enabled by default**; use `--no-check-cve` to opt out
 - **Fast and standalone** - Written in Rust, no Python dependencies required at runtime
-- **Multiple output formats** - CycloneDX 1.6 JSON (standard) and Markdown (human-readable)
+- **Multiple output formats** - CycloneDX 1.7 JSON (standard) and Markdown (human-readable)
 - **Incident response** - `uv-sbom --incident <ADVISORY_ID>` tells you in one command whether you are affected, whether the fix is released, and what to run next
 - **Configurable thresholds** - Filter vulnerabilities by severity or CVSS score
 - **Package exclusion** - Exclude internal packages with `--exclude` patterns
