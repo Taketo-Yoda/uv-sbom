@@ -572,14 +572,14 @@ uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown
 ```markdown
 ## Minimum Elements Check (CISA 2026)
 
-7 fields checked: 0 partial, 0 missing.
+7 fields checked: 0 partial, 2 missing.
 
-- ✓ **Supplier Name**: root project component (name and version) in the SBOM metadata; no separate supplier entity is checked
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
 - ✓ **Component Name**: name of each component
 - ✓ **Component Version**: version of each component
 - ✓ **Unique Identifier**: Package URL (PURL) of each component
 - ✓ **Dependency Relationship**: dependency graph between components
-- ✓ **Author of SBOM Data**: name of the tool that generated the SBOM
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
 - ✓ **Timestamp**: time the SBOM was generated
 ```
 
@@ -592,14 +592,14 @@ uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown
 ```markdown
 ## Minimum Elements Check (BSI TR-03183-2)
 
-9 fields checked: 2 partial, 0 missing.
+9 fields checked: 2 partial, 2 missing.
 
-- ✓ **Supplier Name**: root project component (name and version) in the SBOM metadata; no separate supplier entity is checked
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
 - ✓ **Component Name**: name of each component
 - ✓ **Component Version**: version of each component
 - ✓ **Unique Identifier**: Package URL (PURL) of each component
 - ✓ **Dependency Relationship**: dependency graph between components
-- ✓ **Author of SBOM Data**: name of the tool that generated the SBOM
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
 - ✓ **Timestamp**: time the SBOM was generated
 - ◐ **Component Hash** (partial: not all components): SHA-256 hash of each component
 - ◐ **License Information** (partial: not all components): license of each component
@@ -614,14 +614,14 @@ uv-sbom -p examples/sample-project --check-minimum-elements cra -f markdown
 ```markdown
 ## Minimum Elements Check (EU CRA)
 
-8 fields checked: 1 partial, 0 missing.
+8 fields checked: 1 partial, 2 missing.
 
-- ✓ **Supplier Name**: root project component (name and version) in the SBOM metadata; no separate supplier entity is checked
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
 - ✓ **Component Name**: name of each component
 - ✓ **Component Version**: version of each component
 - ✓ **Unique Identifier**: Package URL (PURL) of each component
 - ✓ **Dependency Relationship**: dependency graph between components
-- ✓ **Author of SBOM Data**: name of the tool that generated the SBOM
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
 - ✓ **Timestamp**: time the SBOM was generated
 - ◐ **Component Hash** (partial: not all components): SHA-256 hash of each component
 ```
