@@ -19,6 +19,7 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [Non-PyPI Source Detection](#non-pypi-source-detection)
 - [Python Version Compatibility Check](#python-version-compatibility-check)
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
+- [Minimum Elements Validation (`--check-minimum-elements`)](#minimum-elements-validation---check-minimum-elements)
 - [PyPI Link Verification](#pypi-link-verification)
 - [Exclude Pattern Input Validation](#exclude-pattern-input-validation)
 - [Scanning Untrusted Repositories](#scanning-untrusted-repositories)
@@ -528,6 +529,117 @@ check_exploitability: true
 ```
 
 > **Note:** `--check-exploitability` requires CVE checking to be enabled and conflicts with `--no-check-cve`. It adds two network requests (FIRST.org EPSS API and CISA KEV catalog feed) per SBOM generation.
+
+## Minimum Elements Validation (`--check-minimum-elements`)
+
+Use `--check-minimum-elements <PROFILE>` to validate whether the SBOM data uv-sbom collected contains the fields that a regulatory profile requires. The check compares the data written to the CycloneDX JSON output (`--format json`) against a built-in checklist for the selected profile.
+
+This check is **informational only** — it does not change the exit code.
+
+```bash
+# Validate against the CISA 2026 minimum elements profile
+uv-sbom -p . --check-minimum-elements cisa2026 -f markdown
+
+# Validate against the BSI TR-03183-2 profile
+uv-sbom -p . --check-minimum-elements bsi -f markdown
+
+# Validate against the EU Cyber Resilience Act profile
+uv-sbom -p . --check-minimum-elements cra -f markdown
+```
+
+### Available Profiles
+
+| Profile | Standard | Fields Checked |
+|---------|----------|----------------|
+| `cisa2026` | CISA Minimum Elements (2026) | 7 |
+| `bsi` | BSI TR-03183-2 | 9 |
+| `cra` | EU Cyber Resilience Act | 8 |
+
+### Output
+
+Each field is reported as one of:
+
+- **✓** (present) — the field is present for all components
+- **◐** (partial) — the field is present for some but not all components
+- **✗** (missing) — the field is missing entirely
+
+**Example — CISA 2026** (run against [`examples/sample-project`](../examples/sample-project)):
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown
+```
+
+```markdown
+## Minimum Elements Check (CISA 2026)
+
+7 fields checked: 0 partial, 2 missing.
+
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
+- ✓ **Component Name**: name of each component
+- ✓ **Component Version**: version of each component
+- ✓ **Unique Identifier**: Package URL (PURL) of each component
+- ✓ **Dependency Relationship**: dependency graph between components
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
+- ✓ **Timestamp**: time the SBOM was generated
+```
+
+**Example — BSI TR-03183-2** (additional fields beyond CISA 2026):
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown
+```
+
+```markdown
+## Minimum Elements Check (BSI TR-03183-2)
+
+9 fields checked: 2 partial, 2 missing.
+
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
+- ✓ **Component Name**: name of each component
+- ✓ **Component Version**: version of each component
+- ✓ **Unique Identifier**: Package URL (PURL) of each component
+- ✓ **Dependency Relationship**: dependency graph between components
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
+- ✓ **Timestamp**: time the SBOM was generated
+- ◐ **Component Hash** (partial: not all components): SHA-256 hash of each component
+- ◐ **License Information** (partial: not all components): license of each component
+```
+
+**Example — EU CRA** (run against [`examples/sample-project`](../examples/sample-project)):
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cra -f markdown
+```
+
+```markdown
+## Minimum Elements Check (EU CRA)
+
+8 fields checked: 1 partial, 2 missing.
+
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
+- ✓ **Component Name**: name of each component
+- ✓ **Component Version**: version of each component
+- ✓ **Unique Identifier**: Package URL (PURL) of each component
+- ✓ **Dependency Relationship**: dependency graph between components
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
+- ✓ **Timestamp**: time the SBOM was generated
+- ◐ **Component Hash** (partial: not all components): SHA-256 hash of each component
+```
+
+### Localization
+
+When `--lang ja` is set, the section heading and field labels are rendered in Japanese:
+
+```bash
+uv-sbom -p . --check-minimum-elements cisa2026 -f markdown --lang ja
+```
+
+**Config file equivalent:**
+```yaml
+check_minimum_elements: cisa2026
+```
+
+> **Note:** The validation checks the data that uv-sbom writes to the CycloneDX JSON output. The Markdown report does not display every checked field (e.g., dependency relationships are in the JSON `dependencies` array, not the Markdown table). A ◐ (partial) status means some components lack the field — this is common for Component Hash and License Information, where PyPI metadata may be incomplete for certain packages.
 
 ## PyPI Link Verification
 

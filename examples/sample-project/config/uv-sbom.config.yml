@@ -52,6 +52,9 @@ abandoned_threshold_days: 730
 # Path to vulnerability baseline file for suppressing previously-accepted CVE findings
 # baseline_file: .uv-sbom-baseline.json
 
+# Validate SBOM against a minimum-elements profile (cisa2026/bsi/cra)
+# check_minimum_elements: cisa2026
+
 license_policy:
   allow:
     - "MIT"

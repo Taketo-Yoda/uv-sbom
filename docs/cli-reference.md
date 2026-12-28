@@ -67,6 +67,7 @@ Options:
                                      (operators >=, <, <= only)
                                      With --workspace, reports every member in one combined report
                                      Cannot be used with --diff or the check flags (see Incident Response)
+      --check-minimum-elements <PROFILE>  Validate SBOM against a minimum-elements profile (cisa2026/bsi/cra)
   -h, --help                         Print help
   -V, --version                      Print version
 ```
@@ -136,7 +137,7 @@ Secondary dependencies introduced by the primary packages.
 ```json
 {
   "bomFormat": "CycloneDX",
-  "specVersion": "1.6",
+  "specVersion": "1.7",
   "version": 1,
   "serialNumber": "urn:uuid:...",
   "metadata": {
