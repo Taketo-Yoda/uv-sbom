@@ -29,7 +29,7 @@ pub use enriched_package::EnrichedPackage;
 #[allow(unused_imports)]
 pub use exploitability::ExploitabilityInfo;
 pub use license_info::LicenseInfo;
-pub use minimum_elements_profile::MinimumElementsProfile;
+pub use minimum_elements_profile::{MinimumElementsProfile, RequiredFieldId};
 // Note: These types are used within the application layer via full paths
 #[allow(unused_imports)]
 pub use license_policy::{

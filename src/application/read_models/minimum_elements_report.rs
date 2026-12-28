@@ -3,7 +3,9 @@
 //! Provides a per-field compliance status for a given regulatory profile,
 //! produced by validating the already-built `SbomReadModel`.
 
-use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+use crate::sbom_generation::domain::minimum_elements_profile::{
+    MinimumElementsProfile, RequiredFieldId,
+};
 
 /// Status of a single required field in the minimum-elements check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,7 +22,7 @@ pub enum FieldStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MinimumElementsFieldEntry {
     /// Machine-readable identifier (matches `RequiredField.id`).
-    pub field_id: &'static str,
+    pub field_id: RequiredFieldId,
     /// Human-readable label (matches `RequiredField.label`).
     pub label: &'static str,
     /// Whether the field is present, partial, or missing.
@@ -66,7 +68,7 @@ mod tests {
     use super::*;
 
     fn make_entry(
-        field_id: &'static str,
+        field_id: RequiredFieldId,
         label: &'static str,
         status: FieldStatus,
     ) -> MinimumElementsFieldEntry {
@@ -82,8 +84,16 @@ mod tests {
         let report = MinimumElementsReport {
             profile: MinimumElementsProfile::Cisa2026,
             entries: vec![
-                make_entry("component_name", "Component Name", FieldStatus::Present),
-                make_entry("timestamp", "Timestamp", FieldStatus::Present),
+                make_entry(
+                    RequiredFieldId::ComponentName,
+                    "Component Name",
+                    FieldStatus::Present,
+                ),
+                make_entry(
+                    RequiredFieldId::Timestamp,
+                    "Timestamp",
+                    FieldStatus::Present,
+                ),
             ],
         };
         assert!(report.all_present());
@@ -94,8 +104,16 @@ mod tests {
         let report = MinimumElementsReport {
             profile: MinimumElementsProfile::Cisa2026,
             entries: vec![
-                make_entry("component_name", "Component Name", FieldStatus::Present),
-                make_entry("component_hash", "Component Hash", FieldStatus::Missing),
+                make_entry(
+                    RequiredFieldId::ComponentName,
+                    "Component Name",
+                    FieldStatus::Present,
+                ),
+                make_entry(
+                    RequiredFieldId::ComponentHash,
+                    "Component Hash",
+                    FieldStatus::Missing,
+                ),
             ],
         };
         assert!(!report.all_present());
@@ -106,7 +124,7 @@ mod tests {
         let report = MinimumElementsReport {
             profile: MinimumElementsProfile::Bsi,
             entries: vec![make_entry(
-                "component_hash",
+                RequiredFieldId::ComponentHash,
                 "Component Hash",
                 FieldStatus::Partial,
             )],
@@ -119,9 +137,21 @@ mod tests {
         let report = MinimumElementsReport {
             profile: MinimumElementsProfile::Cra,
             entries: vec![
-                make_entry("component_name", "Component Name", FieldStatus::Present),
-                make_entry("component_hash", "Component Hash", FieldStatus::Missing),
-                make_entry("license", "License Information", FieldStatus::Missing),
+                make_entry(
+                    RequiredFieldId::ComponentName,
+                    "Component Name",
+                    FieldStatus::Present,
+                ),
+                make_entry(
+                    RequiredFieldId::ComponentHash,
+                    "Component Hash",
+                    FieldStatus::Missing,
+                ),
+                make_entry(
+                    RequiredFieldId::License,
+                    "License Information",
+                    FieldStatus::Missing,
+                ),
             ],
         };
         assert_eq!(report.missing_count(), 2);
@@ -132,9 +162,21 @@ mod tests {
         let report = MinimumElementsReport {
             profile: MinimumElementsProfile::Bsi,
             entries: vec![
-                make_entry("component_hash", "Component Hash", FieldStatus::Partial),
-                make_entry("license", "License Information", FieldStatus::Partial),
-                make_entry("timestamp", "Timestamp", FieldStatus::Present),
+                make_entry(
+                    RequiredFieldId::ComponentHash,
+                    "Component Hash",
+                    FieldStatus::Partial,
+                ),
+                make_entry(
+                    RequiredFieldId::License,
+                    "License Information",
+                    FieldStatus::Partial,
+                ),
+                make_entry(
+                    RequiredFieldId::Timestamp,
+                    "Timestamp",
+                    FieldStatus::Present,
+                ),
             ],
         };
         assert_eq!(report.partial_count(), 2);
