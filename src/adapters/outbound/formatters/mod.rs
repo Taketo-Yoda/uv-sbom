@@ -8,6 +8,7 @@ mod incident_markdown_formatter;
 mod markdown_formatter;
 mod sarif_formatter;
 mod version_jump_label;
+mod vex_formatter;
 
 pub use cyclonedx_formatter::CycloneDxFormatter;
 pub use diff_json_formatter::DiffJsonFormatter;
