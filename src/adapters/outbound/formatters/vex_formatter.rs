@@ -13,6 +13,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::application::read_models::vex::{VexDocument, VexStatement};
+use crate::sbom_generation::domain::package::normalize_name;
 use crate::sbom_generation::domain::services::vex_justification_mapper::{
     VexAnalysisState, VexJustification,
 };
@@ -32,7 +33,10 @@ impl VexFormatter {
     pub fn format(&self, doc: &VexDocument) -> Result<String> {
         let component = doc.bom_ref.as_ref().map(|r| VexComponent {
             component_type: "application".to_string(),
-            name: doc.tool_name.clone(),
+            name: doc
+                .project_name
+                .clone()
+                .unwrap_or_else(|| doc.tool_name.clone()),
             bom_ref: r.clone(),
         });
         let bom = VexBom {
@@ -66,7 +70,7 @@ fn build_vulnerability(stmt: &VexStatement) -> VexVulnerability {
     let mut affects = Vec::new();
     if let (Some(pkg), Some(ver)) = (&stmt.affected_package, &stmt.affected_version) {
         affects.push(VexAffect {
-            bom_ref: format!("pkg:pypi/{pkg}@{ver}"),
+            bom_ref: format!("pkg:pypi/{}@{ver}", normalize_name(pkg)),
         });
     }
 
@@ -249,6 +253,7 @@ mod tests {
             tool_name: "uv-sbom".to_string(),
             tool_version: "4.4.0".to_string(),
             timestamp: "2026-12-28T00:00:00Z".to_string(),
+            project_name: Some("my-project".to_string()),
             bom_ref: Some("urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79".to_string()),
             statements,
         }
@@ -443,8 +448,11 @@ mod tests {
         let json_str = formatter.format(&doc).unwrap();
         let parsed: Value = serde_json::from_str(&json_str).unwrap();
 
+        let component = &parsed["metadata"]["component"];
+        assert_eq!(component["type"], "application");
+        assert_eq!(component["name"], "my-project");
         assert_eq!(
-            parsed["metadata"]["component"]["bom-ref"],
+            component["bom-ref"],
             "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"
         );
     }
@@ -456,6 +464,7 @@ mod tests {
             tool_name: "uv-sbom".to_string(),
             tool_version: "4.4.0".to_string(),
             timestamp: "2026-12-28T00:00:00Z".to_string(),
+            project_name: None,
             bom_ref: None,
             statements: vec![],
         };
@@ -463,6 +472,44 @@ mod tests {
         let parsed: Value = serde_json::from_str(&json_str).unwrap();
 
         assert!(parsed["metadata"].get("component").is_none());
+    }
+
+    #[test]
+    fn test_project_name_none_falls_back_to_tool_name() {
+        let formatter = VexFormatter::new();
+        let doc = VexDocument {
+            tool_name: "uv-sbom".to_string(),
+            tool_version: "4.4.0".to_string(),
+            timestamp: "2026-12-28T00:00:00Z".to_string(),
+            project_name: None,
+            bom_ref: Some("urn:uuid:test".to_string()),
+            statements: vec![],
+        };
+        let json_str = formatter.format(&doc).unwrap();
+        let parsed: Value = serde_json::from_str(&json_str).unwrap();
+
+        assert_eq!(parsed["metadata"]["component"]["name"], "uv-sbom");
+    }
+
+    #[test]
+    fn test_affects_purl_normalizes_package_name() {
+        let formatter = VexFormatter::new();
+        let doc = make_doc(vec![VexStatement {
+            vulnerability_id: "CVE-2024-0001".to_string(),
+            affected_package: Some("Foo_Bar.Baz".to_string()),
+            affected_version: Some("1.0.0".to_string()),
+            state: VexAnalysisState::NotAffected,
+            justification: None,
+            detail: None,
+            source: VexStatementSource::Baseline,
+        }]);
+        let json_str = formatter.format(&doc).unwrap();
+        let parsed: Value = serde_json::from_str(&json_str).unwrap();
+
+        assert_eq!(
+            parsed["vulnerabilities"][0]["affects"][0]["ref"],
+            "pkg:pypi/foo-bar-baz@1.0.0"
+        );
     }
 
     #[test]
