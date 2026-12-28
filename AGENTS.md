@@ -9,7 +9,7 @@
 - Parse `uv.lock` and extract dependency information
 - Fetch license info from PyPI API (with retry logic)
 - Check known vulnerabilities via OSV API (Markdown format only)
-- Output formats: CycloneDX 1.6 JSON, Markdown (with direct/transitive dependency separation)
+- Output formats: CycloneDX 1.7 JSON, Markdown (with direct/transitive dependency separation)
 - Standalone Rust binary, progress display, robust error handling
 
 **Distribution:**

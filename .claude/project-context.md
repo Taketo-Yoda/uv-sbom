@@ -19,7 +19,7 @@ Full feature list: [README.md → Features](../README.md#features).
 
 ### Version Information
 - Rust Edition: 2021
-- CycloneDX Specification: 1.6
+- CycloneDX Specification: 1.7
 - Architecture: Hexagonal Architecture + DDD
 
 The release version lives in `Cargo.toml`. To change it, run `/release`, which bumps
@@ -74,6 +74,6 @@ See [README.md → Exit Codes](../README.md#exit-codes), backed by `ExitCode` in
 - `.claude/output-design.md`: Output structure rules, anti-patterns, and formatting standards
 
 ### External References
-- [CycloneDX 1.6 Specification](https://cyclonedx.org/docs/1.6/)
+- [CycloneDX 1.7 Specification](https://cyclonedx.org/docs/1.7/)
 - [PyPI JSON API](https://docs.pypi.org/api/json/)
 - [uv](https://github.com/astral-sh/uv)
