@@ -28,9 +28,15 @@ pub struct VexInput {
 /// Generates a VEX document from suppression data.
 ///
 /// Pure orchestration: no I/O, no port dependencies. The use case merges
-/// `ignore_cves` and baseline entries, deduplicating when a CVE ID appears
-/// in both sources (the `ignore_cves` entry takes precedence because it
-/// carries a reason/justification).
+/// `ignore_cves` and baseline entries with two deduplication strategies:
+///
+/// - **ignore_cves**: deduplicated by CVE ID (global suppression, no package
+///   info); when the same ID appears twice, only the first entry is kept.
+/// - **baseline**: deduplicated by (CVE ID, package) so each affected package
+///   gets its own statement even when the CVE is the same.
+/// - **cross-source**: a CVE ID present in `ignore_cves` suppresses all
+///   baseline entries for that CVE (the `ignore_cves` entry takes precedence
+///   because it carries a reason/justification).
 pub struct GenerateVexUseCase;
 
 impl Default for GenerateVexUseCase {
@@ -46,9 +52,14 @@ impl GenerateVexUseCase {
 
     pub fn execute(&self, input: VexInput) -> VexDocument {
         let mut statements = Vec::new();
-        let mut seen_ids: HashSet<String> = HashSet::new();
+        // CVE IDs from ignore_cves: global suppressions that also block
+        // baseline entries for the same CVE.
+        let mut global_cve_ids: HashSet<String> = HashSet::new();
 
         for rule in &input.ignore_cves {
+            if !global_cve_ids.insert(rule.id.clone()) {
+                continue;
+            }
             let analysis = vex_justification_mapper::map_reason(rule.reason());
             statements.push(VexStatement {
                 vulnerability_id: rule.id.clone(),
@@ -59,16 +70,20 @@ impl GenerateVexUseCase {
                 detail: analysis.detail,
                 source: VexStatementSource::IgnoreCves,
             });
-            seen_ids.insert(rule.id.clone());
         }
 
         if let Some(baseline) = &input.baseline {
+            // Baseline entries are per-package: deduplicate by (CVE ID, package).
+            let mut seen_baseline_keys: HashSet<(String, String)> = HashSet::new();
             for entry in baseline.entries() {
-                if seen_ids.contains(&entry.id) {
+                if global_cve_ids.contains(&entry.id) {
+                    continue;
+                }
+                let key = (entry.id.clone(), entry.package.clone());
+                if !seen_baseline_keys.insert(key) {
                     continue;
                 }
                 statements.push(Self::baseline_statement(entry));
-                seen_ids.insert(entry.id.clone());
             }
         }
 
@@ -208,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn test_baseline_entries_with_same_cve_different_packages_deduplicate() {
+    fn test_baseline_same_cve_different_packages_keeps_both() {
         let baseline = VulnerabilityBaseline::from_entries(vec![
             baseline_entry("pkg-a", "1.0.0", "CVE-2024-001"),
             baseline_entry("pkg-b", "2.0.0", "CVE-2024-001"),
@@ -216,10 +231,61 @@ mod tests {
         let uc = GenerateVexUseCase::new();
         let doc = uc.execute(make_input(vec![], Some(baseline)));
 
-        // baseline.entries() returns sorted, deterministic order; the second
-        // entry with the same CVE ID is deduplicated.
+        assert_eq!(doc.statement_count(), 2);
+        let packages: Vec<_> = doc
+            .statements
+            .iter()
+            .map(|s| s.affected_package.as_deref().unwrap())
+            .collect();
+        assert!(packages.contains(&"pkg-a"));
+        assert!(packages.contains(&"pkg-b"));
+    }
+
+    #[test]
+    fn test_baseline_same_cve_same_package_deduplicates() {
+        let baseline = VulnerabilityBaseline::from_entries(vec![
+            baseline_entry("pkg-a", "1.0.0", "CVE-2024-001"),
+            baseline_entry("pkg-a", "1.0.0", "CVE-2024-001"),
+        ]);
+        let uc = GenerateVexUseCase::new();
+        let doc = uc.execute(make_input(vec![], Some(baseline)));
+
+        assert_eq!(doc.statement_count(), 1);
+    }
+
+    #[test]
+    fn test_ignore_cves_duplicate_ids_deduplicates() {
+        let uc = GenerateVexUseCase::new();
+        let doc = uc.execute(make_input(
+            vec![
+                rule("CVE-2024-001", Some("code not reachable")),
+                rule("CVE-2024-001", Some("requires configuration")),
+            ],
+            None,
+        ));
+
         assert_eq!(doc.statement_count(), 1);
         assert_eq!(doc.statements[0].vulnerability_id, "CVE-2024-001");
+        assert_eq!(
+            doc.statements[0].detail.as_deref(),
+            Some("code not reachable")
+        );
+    }
+
+    #[test]
+    fn test_ignore_cves_suppresses_all_baseline_packages_for_same_cve() {
+        let baseline = VulnerabilityBaseline::from_entries(vec![
+            baseline_entry("pkg-a", "1.0.0", "CVE-2024-001"),
+            baseline_entry("pkg-b", "2.0.0", "CVE-2024-001"),
+        ]);
+        let uc = GenerateVexUseCase::new();
+        let doc = uc.execute(make_input(
+            vec![rule("CVE-2024-001", Some("false positive"))],
+            Some(baseline),
+        ));
+
+        assert_eq!(doc.statement_count(), 1);
+        assert_eq!(doc.statements[0].source, VexStatementSource::IgnoreCves);
     }
 
     #[test]
