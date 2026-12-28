@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`--check-minimum-elements <PROFILE>` / `check_minimum_elements`: check the collected SBOM data against a regulatory minimum-elements profile** — the check covers the data uv-sbom gathers for the SBOM (what the CycloneDX JSON output carries); profiles are `cisa2026` (CISA 2026 Minimum Elements), `bsi` (BSI TR-03183-2), and `cra` (EU Cyber Resilience Act). With `--format markdown`, a "Minimum Elements Check" section lists each field the profile requires (supplier name, component name, version, unique identifier, dependency relationship, author of SBOM data, timestamp, and for `bsi`/`cra` component hashes, plus license information for `bsi`) as present (✓), present for only some components (◐), or missing (✗). Supplier name and author of SBOM data are always reported as missing, because uv-sbom does not collect supplier or author information (it records only the generating tool). The section is omitted when the option is not set. The check is informational and does not change the exit code. Localized with `--lang ja` (#1248, #1405, #1406, #1407)
+- **CycloneDX JSON output now records generation context** — `metadata.properties` carries `uv-sbom:git-commit` (when run inside a git repository), `uv-sbom:lockfile-sha256`, and `uv-sbom:uv-version` (when `uv` is available). A value that cannot be determined is omitted rather than reported as an error (#1248, #1404)
+
+### Changed
+- **CycloneDX JSON output now declares `specVersion` 1.7** (ECMA-424 2nd edition) instead of 1.6. CycloneDX 1.7 is backward-compatible with 1.6 and every field emitted before is kept; consumers that pin `specVersion` to `"1.6"` need to accept `"1.7"` (#1248, #1403)
+
 ### Fixed
 - **CycloneDX JSON output now writes lowercase severity values** — `vulnerabilities[].ratings[].severity` was emitted in uppercase (`"HIGH"`, `"UNKNOWN"`), but the CycloneDX schema defines it as a lowercase enum (`critical`, `high`, `medium`, `low`, `info`, `none`, `unknown`), so consumers that validate the BOM strictly rejected documents containing vulnerabilities. Severity values are now lowercase enum members; Markdown and other formatters keep their current labels. Consumers that matched the uppercase values in CycloneDX output need to switch to lowercase (#1420)
 
