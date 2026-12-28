@@ -20,6 +20,7 @@ pub mod sbom_read_model;
 pub mod sbom_read_model_builder;
 pub mod upgrade_recommendation_view;
 pub mod version_jump_view;
+pub mod vex;
 pub mod vulnerability_view;
 pub mod yanked_package;
 
@@ -59,6 +60,7 @@ pub use upgrade_recommendation_view::{
     ConstraintOutcomeView, ConstraintSuggestionView, UpgradeEntryView, UpgradeRecommendationView,
 };
 pub use version_jump_view::VersionJumpView;
+pub use vex::{VexDocument, VexStatement, VexStatementSource};
 #[allow(unused_imports)]
 pub use vulnerability_view::{
     SeverityView, VulnerabilityCountsBySeverity, VulnerabilityReportView, VulnerabilitySummary,
