@@ -46,6 +46,10 @@ pub struct VexDocument {
     pub tool_version: String,
     /// ISO 8601 timestamp of generation.
     pub timestamp: String,
+    /// Name of the project this VEX describes, used as `metadata.component.name`
+    /// in CycloneDX output. Populated by the CLI layer from the lockfile's
+    /// project name or the working directory name.
+    pub project_name: Option<String>,
     /// Reference to the SBOM this VEX applies to, if available.
     pub bom_ref: Option<String>,
     /// The VEX statements.
@@ -85,6 +89,7 @@ mod tests {
             tool_name: "uv-sbom".to_string(),
             tool_version: "0.1.0".to_string(),
             timestamp: "2026-12-28T00:00:00Z".to_string(),
+            project_name: None,
             bom_ref: None,
             statements,
         }
@@ -140,6 +145,7 @@ mod tests {
             tool_name: "uv-sbom".to_string(),
             tool_version: "0.1.0".to_string(),
             timestamp: "2026-12-28T00:00:00Z".to_string(),
+            project_name: Some("my-project".to_string()),
             bom_ref: Some("urn:uuid:12345".to_string()),
             statements: vec![],
         };

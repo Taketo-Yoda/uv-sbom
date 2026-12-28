@@ -17,6 +17,9 @@ pub struct VexInput {
     pub ignore_cves: Vec<CveIgnoreRule>,
     /// Baseline suppression data, if `--baseline` was provided.
     pub baseline: Option<VulnerabilityBaseline>,
+    /// Name of the project this VEX describes. Populated by the CLI layer
+    /// from the lockfile's project name or the working directory name.
+    pub project_name: Option<String>,
     /// Reference to the SBOM this VEX applies to.
     pub bom_ref: Option<String>,
     /// Tool version string (e.g. from `env!("CARGO_PKG_VERSION")`).
@@ -91,6 +94,7 @@ impl GenerateVexUseCase {
             tool_name: "uv-sbom".to_string(),
             tool_version: input.tool_version,
             timestamp: input.timestamp,
+            project_name: input.project_name,
             bom_ref: input.bom_ref,
             statements,
         }
@@ -121,6 +125,7 @@ mod tests {
         VexInput {
             ignore_cves,
             baseline,
+            project_name: Some("test-project".to_string()),
             bom_ref: Some("urn:uuid:test".to_string()),
             tool_version: "0.1.0".to_string(),
             timestamp: "2026-12-28T00:00:00Z".to_string(),
@@ -307,6 +312,7 @@ mod tests {
         let input = VexInput {
             ignore_cves: vec![],
             baseline: None,
+            project_name: None,
             bom_ref: None,
             tool_version: "0.1.0".to_string(),
             timestamp: "2026-12-28T00:00:00Z".to_string(),
