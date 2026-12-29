@@ -20,16 +20,13 @@ use crate::sbom_generation::domain::services::vex_justification_mapper::{
 use crate::shared::Result;
 
 /// Formats a [`VexDocument`] as CycloneDX 1.7 VEX JSON.
-#[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
 pub struct VexFormatter;
 
 impl VexFormatter {
-    #[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
     pub fn new() -> Self {
         Self
     }
 
-    #[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
     pub fn format(&self, doc: &VexDocument) -> Result<String> {
         let component = doc.bom_ref.as_ref().map(|r| VexComponent {
             component_type: "application".to_string(),
@@ -65,7 +62,6 @@ impl Default for VexFormatter {
     }
 }
 
-#[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
 fn build_vulnerability(stmt: &VexStatement) -> VexVulnerability {
     let mut affects = Vec::new();
     if let (Some(pkg), Some(ver)) = (&stmt.affected_package, &stmt.affected_version) {
@@ -89,7 +85,6 @@ fn build_vulnerability(stmt: &VexStatement) -> VexVulnerability {
     }
 }
 
-#[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
 fn state_token(state: VexAnalysisState) -> String {
     match state {
         VexAnalysisState::NotAffected => "not_affected",
@@ -101,7 +96,6 @@ fn state_token(state: VexAnalysisState) -> String {
     .to_string()
 }
 
-#[allow(dead_code)] // WIRE(#1412): remove when CLI --export-vex wiring consumes this
 fn justification_token(j: VexJustification) -> String {
     match j {
         VexJustification::CodeNotPresent => "code_not_present",
@@ -118,9 +112,7 @@ fn justification_token(j: VexJustification) -> String {
 }
 
 // --- Private serialization structs ---
-// WIRE(#1412): remove all #[allow(dead_code)] below when CLI --export-vex wiring consumes VexFormatter
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexBom {
     #[serde(rename = "bomFormat")]
@@ -134,7 +126,6 @@ struct VexBom {
     vulnerabilities: Vec<VexVulnerability>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexMetadata {
     timestamp: String,
@@ -143,7 +134,6 @@ struct VexMetadata {
     component: Option<VexComponent>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexComponent {
     #[serde(rename = "type")]
@@ -153,14 +143,12 @@ struct VexComponent {
     bom_ref: String,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexTool {
     name: String,
     version: String,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexVulnerability {
     id: String,
@@ -169,7 +157,6 @@ struct VexVulnerability {
     affects: Option<Vec<VexAffect>>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexAnalysis {
     state: String,
@@ -179,7 +166,6 @@ struct VexAnalysis {
     detail: Option<String>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct VexAffect {
     #[serde(rename = "ref")]
