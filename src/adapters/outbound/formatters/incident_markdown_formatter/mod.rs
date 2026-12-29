@@ -3,6 +3,7 @@
 
 mod workspace;
 
+use super::markdown_formatter::table::escape_markdown_table_cell;
 use super::version_jump_label::version_jump_label;
 use crate::application::read_models::incident_report::{
     IncidentFinding, IncidentGuidance, IncidentReport, IncidentSource, IncidentVerdictView,
@@ -134,7 +135,7 @@ impl IncidentMarkdownFormatter {
         let msgs = self.messages;
         lines.push(Messages::format(
             msgs.incident_title_manual,
-            &[&single_line(report.advisory_id)],
+            &[&single_line_plain(report.advisory_id)],
         ));
         lines.push(String::new());
         lines.push(msgs.incident_manual_notice.to_string());
@@ -177,15 +178,15 @@ impl IncidentMarkdownFormatter {
             };
             lines.push(format!(
                 "- **{}** {} — {} ({})",
-                finding.package_name,
-                finding.locked_version,
+                single_line(&finding.package_name),
+                single_line(&finding.locked_version),
                 self.verdict_label(finding.verdict),
                 position
             ));
             if !finding.paths.is_empty() {
                 lines.push(format!("  - {}", msgs.incident_paths_label));
                 for path in &finding.paths {
-                    lines.push(format!("    - `{}`", path.join(" → ")));
+                    lines.push(format!("    - `{}`", single_line(&path.join(" → "))));
                 }
             } else if !finding.is_direct {
                 lines.push(format!("  - {}", msgs.incident_no_path));
@@ -211,7 +212,7 @@ impl IncidentMarkdownFormatter {
             for finding in findings {
                 lines.push(format!(
                     "- **{}**: {}",
-                    finding.package_name,
+                    single_line(&finding.package_name),
                     self.patch_status(finding, source)
                 ));
             }
@@ -244,8 +245,10 @@ impl IncidentMarkdownFormatter {
 
     fn next_action_block(&self, finding: &IncidentFinding) -> Vec<String> {
         let msgs = self.messages;
-        let name = finding.package_name.as_str();
-        let fixed = finding.fixed_version.as_deref().unwrap_or_default();
+        let name = single_line(&finding.package_name);
+        let fixed = single_line(finding.fixed_version.as_deref().unwrap_or_default());
+        let name = name.as_str();
+        let fixed = fixed.as_str();
 
         if let Some(command) = &finding.upgrade_command {
             let label = if finding.command_verified {
@@ -263,10 +266,13 @@ impl IncidentMarkdownFormatter {
         }
 
         let guidance = match &finding.guidance {
-            Some(IncidentGuidance::ResolutionBlocked { direct_roots }) => Messages::format(
-                msgs.incident_guidance_resolution_blocked,
-                &[name, fixed, &direct_roots.join(", ")],
-            ),
+            Some(IncidentGuidance::ResolutionBlocked { direct_roots }) => {
+                let roots = single_line(&direct_roots.join(", "));
+                Messages::format(
+                    msgs.incident_guidance_resolution_blocked,
+                    &[name, fixed, &roots],
+                )
+            }
             Some(IncidentGuidance::DirectPinBlocksUpgrade) => Messages::format(
                 msgs.incident_guidance_direct_pin_blocks_upgrade,
                 &[name, fixed, fixed, fixed, name],
@@ -315,9 +321,10 @@ impl IncidentMarkdownFormatter {
             }
             None => msgs.incident_status_unknown,
         };
+        let fixed = single_line(fixed);
         let fixed_text = match finding.version_jump {
             Some(jump) => format!("{} ({})", fixed, version_jump_label(msgs, jump)),
-            None => fixed.to_string(),
+            None => fixed,
         };
         format!(
             "{} — {}",
@@ -348,9 +355,21 @@ fn finish(mut lines: Vec<String>) -> String {
 }
 
 /// Collapses all whitespace runs (including newlines) in untrusted text to a
-/// single space, so it cannot break out of its Markdown line.
+/// single space and escapes Markdown-active characters, so external data cannot
+/// break out of its line or inject links, HTML, or emphasis.
 fn single_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    escape_markdown_table_cell(&collapsed)
+}
+
+/// Collapses whitespace and strips control characters without Markdown escaping.
+/// Used for the user-supplied manual range spec, which is rendered inside a
+/// code span where `<` and `>` are literal.
+fn single_line_plain(text: &str) -> String {
+    text.split_whitespace()
+        .map(|part| part.chars().filter(|c| !c.is_control()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -676,6 +695,21 @@ uv sync
         assert!(out.contains("None of the affected packages (requests ### x, urllib3)"));
         assert!(!out.contains("\n## injected"));
         assert!(!out.contains("\n### x"));
+    }
+
+    #[test]
+    fn test_external_advisory_fields_are_markdown_escaped() {
+        let mut r = report(vec![]);
+        r.summary =
+            Some("[click](https://evil.test) <img src=x> *bold* _italic_ ~~strike~~".to_string());
+        r.affected_packages = vec!["*requests*".to_string()];
+
+        let out = en(&r);
+
+        assert!(out.contains(
+            "\\[click\\]\\(https://evil.test\\) \\<img src=x\\> \\*bold\\* \\_italic\\_ \\~\\~strike\\~\\~"
+        ));
+        assert!(out.contains("(\\*requests\\*)"));
     }
 
     #[test]
