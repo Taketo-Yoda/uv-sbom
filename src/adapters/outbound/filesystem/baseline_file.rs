@@ -1,3 +1,4 @@
+use super::atomic_write::atomic_write;
 use crate::ports::outbound::baseline_repository::BaselineRepository;
 use crate::sbom_generation::domain::baseline::{BaselineEntry, VulnerabilityBaseline};
 use crate::shared::security::{
@@ -113,7 +114,7 @@ impl BaselineRepository for BaselineFileRepository {
             )
         })?;
 
-        std::fs::write(path, format!("{json}\n")).map_err(|e| {
+        atomic_write(path, format!("{json}\n").as_bytes()).map_err(|e| {
             anyhow::anyhow!(
                 "Failed to write vulnerability baseline file {}: {}",
                 path.display(),
@@ -155,6 +156,27 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert!(loaded.contains("requests", "2.31.0", "CVE-2024-001"));
         assert!(loaded.contains("flask", "2.3.0", "CVE-2024-002"));
+    }
+
+    #[test]
+    fn test_save_replaces_baseline_atomically_instead_of_truncating_in_place() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("baseline.json");
+        let hard_link_path = dir.path().join("baseline_hard_link.json");
+
+        std::fs::write(&path, "old baseline").unwrap();
+        std::fs::hard_link(&path, &hard_link_path).unwrap();
+
+        let repo = BaselineFileRepository::new();
+        let baseline = make_baseline(vec![("requests", "2.31.0", "CVE-2024-001")]);
+        repo.save(&path, &baseline).unwrap();
+
+        assert_ne!(std::fs::read_to_string(&path).unwrap(), "old baseline");
+        assert_eq!(
+            std::fs::read_to_string(&hard_link_path).unwrap(),
+            "old baseline",
+            "an atomic replace must create a new file, not truncate the existing inode"
+        );
     }
 
     #[test]
