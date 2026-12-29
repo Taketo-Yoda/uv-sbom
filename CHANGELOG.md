@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CycloneDX JSON output now declares `specVersion` 1.7** (ECMA-424 2nd edition) instead of 1.6. CycloneDX 1.7 is backward-compatible with 1.6 and every field emitted before is kept; consumers that pin `specVersion` to `"1.6"` need to accept `"1.7"` (#1248, #1403)
 
 ### Fixed
+- **`--diff --check-cve` no longer sends non-PyPI packages to OSV** — packages sourced from git, direct URLs, local paths, or private registries are now excluded from the CVE delta queries for both the base and current lock file, matching `--check-cve` (#1283). The dependency diff itself still lists them (#1393)
 - **CycloneDX JSON output now writes lowercase severity values** — `vulnerabilities[].ratings[].severity` was emitted in uppercase (`"HIGH"`, `"UNKNOWN"`), but the CycloneDX schema defines it as a lowercase enum (`critical`, `high`, `medium`, `low`, `info`, `none`, `unknown`), so consumers that validate the BOM strictly rejected documents containing vulnerabilities. Severity values are now lowercase enum members; Markdown and other formatters keep their current labels. Consumers that matched the uppercase values in CycloneDX output need to switch to lowercase (#1420)
 
 ## [4.4.0] - 2026-12-26

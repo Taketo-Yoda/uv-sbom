@@ -1,3 +1,4 @@
+use super::lockfile_reader::PackageSourceMap;
 use crate::sbom_generation::domain::Package;
 use crate::shared::Result;
 use std::path::{Path, PathBuf};
@@ -22,4 +23,19 @@ pub trait DiffLockfileReader {
     /// Returns an error if the source cannot be resolved, the lockfile cannot
     /// be read, or TOML parsing fails.
     fn read_base_packages(&self, source: &DiffSource, project_path: &Path) -> Result<Vec<Package>>;
+
+    /// Read the same base lockfile as `read_base_packages` and classify each
+    /// package's `source` field.
+    ///
+    /// Packages whose `[[package]]` entry has no `source` field are omitted
+    /// from the map, as in `LockfileReader::read_and_parse_package_sources`.
+    ///
+    /// # Errors
+    /// Returns an error if the source cannot be resolved, the lockfile cannot
+    /// be read, or TOML parsing fails.
+    fn read_base_package_sources(
+        &self,
+        source: &DiffSource,
+        project_path: &Path,
+    ) -> Result<PackageSourceMap>;
 }
