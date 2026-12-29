@@ -2,7 +2,9 @@ use super::lockfile_parser::{parse_lockfile_content, parse_package_sources};
 use crate::ports::outbound::{DiffLockfileReader, DiffSource, PackageSourceMap};
 use crate::sbom_generation::domain::Package;
 use crate::shared::error::SbomError;
-use crate::shared::security::{read_file_with_security, sanitize_command_env, MAX_FILE_SIZE};
+use crate::shared::security::{
+    read_file_with_security, redact_url_credentials_in_text, sanitize_command_env, MAX_FILE_SIZE,
+};
 use crate::shared::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -57,7 +59,11 @@ fn read_base_content(source: &DiffSource, project_path: &Path) -> Result<String>
             })?;
 
             if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
+                let stderr = redact_url_credentials_in_text(
+                    &crate::shared::security::sanitize_control_chars(&String::from_utf8_lossy(
+                        &output.stderr,
+                    )),
+                );
                 return Err(SbomError::FileReadError {
                     path: project_path.join("uv.lock"),
                     details: format!("git show {}:./uv.lock failed: {}", ref_name, stderr.trim()),

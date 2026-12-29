@@ -1,4 +1,5 @@
 /// Filesystem adapters for file I/O operations
+mod atomic_write;
 mod baseline_file;
 mod file_reader;
 mod file_writer;

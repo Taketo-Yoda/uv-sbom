@@ -1,3 +1,4 @@
+use super::atomic_write::atomic_write;
 use crate::i18n::{Locale, Messages};
 use crate::ports::outbound::OutputPresenter;
 use crate::shared::error::SbomError;
@@ -66,9 +67,11 @@ impl OutputPresenter for FileSystemWriter {
         self.validate_output_security()?;
 
         // Safe to write now
-        fs::write(&self.output_path, content).map_err(|e| SbomError::FileWriteError {
-            path: self.output_path.clone(),
-            details: e.to_string(),
+        atomic_write(&self.output_path, content.as_bytes()).map_err(|e| {
+            SbomError::FileWriteError {
+                path: self.output_path.clone(),
+                details: e.to_string(),
+            }
         })?;
 
         let msgs = Messages::for_locale(self.locale);
@@ -126,6 +129,26 @@ mod tests {
         assert!(result.is_ok());
         let written_content = fs::read_to_string(&output_path).unwrap();
         assert_eq!(written_content, "test content");
+    }
+
+    #[test]
+    fn test_file_writer_replaces_file_atomically_instead_of_truncating_in_place() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("output.json");
+        let hard_link_path = temp_dir.path().join("output_hard_link.json");
+
+        fs::write(&output_path, "old content").unwrap();
+        fs::hard_link(&output_path, &hard_link_path).unwrap();
+
+        let writer = FileSystemWriter::new(output_path.clone(), Locale::En);
+        writer.present("new content").unwrap();
+
+        assert_eq!(fs::read_to_string(&output_path).unwrap(), "new content");
+        assert_eq!(
+            fs::read_to_string(&hard_link_path).unwrap(),
+            "old content",
+            "an atomic replace must create a new file, not truncate the existing inode"
+        );
     }
 
     #[test]

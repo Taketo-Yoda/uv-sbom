@@ -146,7 +146,7 @@ mod tests {
     fn test_package_to_pypi_link_with_underscore() {
         assert_eq!(
             package_to_pypi_link("typing_extensions"),
-            "[typing_extensions](https://pypi.org/project/typing-extensions/)"
+            "[typing\\_extensions](https://pypi.org/project/typing-extensions/)"
         );
     }
 

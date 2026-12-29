@@ -30,14 +30,17 @@ pub(in super::super) fn render(
             license,
             super::super::table::LICENSE_TEXT_MAX_LEN,
         );
-        let description = component.description.as_deref().unwrap_or("");
+        let description = super::super::table::truncate_for_table(
+            component.description.as_deref().unwrap_or(""),
+            super::super::table::DESCRIPTION_TEXT_MAX_LEN,
+        );
 
         output.push_str(&format!(
             "| {} | {} | {} | {} |\n",
             super::super::links::format_package_name(&component.name, verified_packages),
             super::super::table::escape_markdown_table_cell(&component.version),
             super::super::table::escape_markdown_table_cell(&license),
-            super::super::table::escape_markdown_table_cell(description)
+            super::super::table::escape_markdown_table_cell(&description)
         ));
     }
     output.push('\n');
@@ -217,6 +220,24 @@ mod tests {
         let expected_truncated = format!("{}...", "a".repeat(100));
         assert!(output.contains(&expected_truncated));
         assert!(!output.contains(&long_license));
+    }
+
+    #[test]
+    fn test_long_description_is_truncated_in_markdown() {
+        let msgs = Messages::for_locale(Locale::En);
+        let long_description = "a".repeat(500);
+        let component = make_component(
+            "pkg",
+            "1.0.0",
+            Some("MIT"),
+            "MIT License",
+            Some(&long_description),
+        );
+        let mut output = String::new();
+        render(msgs, None, &mut output, &[component]);
+        let expected_truncated = format!("{}...", "a".repeat(200));
+        assert!(output.contains(&expected_truncated));
+        assert!(!output.contains(&long_description));
     }
 
     #[test]

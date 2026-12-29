@@ -79,6 +79,7 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     error_config_parse_failed: "Failed to parse config file: {}\n\n💡 Hint: Ensure the file contains valid YAML syntax.",
     error_config_empty_ignore_cve_id: "Invalid config: ignore_cves[{}].id must not be empty.\n\n💡 Hint: Each ignore_cves entry must have a non-empty 'id' field (e.g., \"CVE-2024-1234\").",
     error_config_invalid_unknown_license_handling: "Invalid config: license_policy.unknown must be one of: warn, deny, allow. Got: \"{}\"",
+    error_config_invalid_license_pattern: "Invalid license pattern in {}: must not be empty or '*'. Got: \"{}\"",
     error_config_invalid_format: "Invalid config: format must be one of: json, markdown, sarif. Got: \"{}\"",
     error_config_invalid_severity_threshold: "Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{}\"",
     error_config_invalid_lang: "Invalid config: lang must be one of: en, ja. Got: \"{}\"",

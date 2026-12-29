@@ -283,9 +283,14 @@ where
         if let Some(outcome) = cache.get(&key) {
             return outcome.clone();
         }
+        let display_name = crate::shared::security::sanitize_control_chars(name);
+        let display_fixed = crate::shared::security::sanitize_control_chars(fixed);
         eprintln!(
             "{}",
-            Messages::format(msgs.progress_incident_verifying_upgrade, &[name, fixed])
+            Messages::format(
+                msgs.progress_incident_verifying_upgrade,
+                &[&display_name, &display_fixed]
+            )
         );
         let outcome = self
             .simulator
