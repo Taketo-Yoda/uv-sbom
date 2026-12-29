@@ -174,19 +174,25 @@ where
         if let Some(result) = vulnerability_check_result.as_ref() {
             let msgs = Messages::for_locale(self.locale);
             for record in &result.ignored_cves {
+                let cve_id = crate::shared::security::sanitize_control_chars(&record.cve_id);
+                let package_name =
+                    crate::shared::security::sanitize_control_chars(&record.package_name);
                 match record.reason.as_deref() {
-                    Some(reason) => eprintln!(
-                        "{}",
-                        Messages::format(
-                            msgs.warn_ignored_cve_with_reason,
-                            &[&record.cve_id, &record.package_name, reason],
-                        )
-                    ),
+                    Some(reason) => {
+                        let reason = crate::shared::security::sanitize_control_chars(reason);
+                        eprintln!(
+                            "{}",
+                            Messages::format(
+                                msgs.warn_ignored_cve_with_reason,
+                                &[&cve_id, &package_name, &reason],
+                            )
+                        );
+                    }
                     None => eprintln!(
                         "{}",
                         Messages::format(
                             msgs.warn_ignored_cve_no_reason,
-                            &[&record.cve_id, &record.package_name],
+                            &[&cve_id, &package_name]
                         )
                     ),
                 }

@@ -347,9 +347,10 @@ where
         }
         let msgs = Messages::for_locale(self.locale);
         for alias in alias_candidates(primary) {
+            let display_alias = crate::shared::security::sanitize_control_chars(alias);
             eprintln!(
                 "{}",
-                Messages::format(msgs.progress_incident_following_alias, &[alias])
+                Messages::format(msgs.progress_incident_following_alias, &[&display_alias])
             );
             match self.advisory_repository.fetch_advisory(alias).await? {
                 Some(record) if !record.affected.is_empty() => return Ok(Some(record)),

@@ -318,11 +318,14 @@ impl VulnerabilityRepository for OsvClient {
                     Ok(vuln) => vulnerabilities.push(vuln),
                     Err(e) => {
                         let msgs = Messages::for_locale(self.locale);
+                        let vuln_id = crate::shared::security::sanitize_control_chars(&osv_vuln.id);
+                        let err_text =
+                            crate::shared::security::sanitize_control_chars(&e.to_string());
                         eprintln!(
                             "{}",
                             Messages::format(
                                 msgs.warn_vuln_detail_fetch_failed,
-                                &[&osv_vuln.id, &e.to_string()]
+                                &[&vuln_id, &err_text]
                             )
                         );
                         // The batch query already said it applies, so keep it

@@ -42,8 +42,11 @@ impl DiffLockfileReader for GitLockfileReader {
                 })?;
 
                 if !output.status.success() {
-                    let stderr =
-                        redact_url_credentials_in_text(&String::from_utf8_lossy(&output.stderr));
+                    let stderr = redact_url_credentials_in_text(
+                        &crate::shared::security::sanitize_control_chars(&String::from_utf8_lossy(
+                            &output.stderr,
+                        )),
+                    );
                     return Err(SbomError::FileReadError {
                         path: project_path.join("uv.lock"),
                         details: format!(
