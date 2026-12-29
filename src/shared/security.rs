@@ -505,6 +505,22 @@ const SENSITIVE_QUERY_KEYS: &[&str] = &[
     "auth",
 ];
 
+/// Removes C0/C1 control characters (except `\n` and `\t`) and Unicode
+/// bidirectional overrides/isolates from untrusted text before it is written
+/// to stderr or rendered output. Legitimate Unicode text is preserved.
+pub fn sanitize_control_chars(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !is_disallowed_control(c))
+        .collect()
+}
+
+fn is_disallowed_control(c: char) -> bool {
+    if matches!(c, '\n' | '\t') {
+        return false;
+    }
+    c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Strips userinfo (credentials), sensitive query values and fragments from a URL string.
 ///
 /// Turns `https://user:pass@host/path` into `https://host/path`.
@@ -880,6 +896,14 @@ mod tests {
     }
 
     #[test]
+    fn test_sanitize_control_chars_strips_ansi_and_bidi() {
+        assert_eq!(
+            sanitize_control_chars("a\x1b[31mred\x1b[0m\n\tb\u{202E}c\u{2066}d"),
+            "a[31mred[0m\n\tbcd"
+        );
+    }
+
+    #[test]
     fn test_redact_url_credentials_handles_multiple_at_signs() {
         assert_eq!(
             redact_url_credentials("https://user:p@ss@example.com/repo"),
@@ -911,6 +935,11 @@ mod tests {
             ),
             "failed: https://host/path?token=***&x=1\nnext"
         );
+    }
+
+    #[test]
+    fn test_sanitize_control_chars_preserves_legitimate_unicode() {
+        assert_eq!(sanitize_control_chars("日本語 café"), "日本語 café");
     }
 
     #[test]

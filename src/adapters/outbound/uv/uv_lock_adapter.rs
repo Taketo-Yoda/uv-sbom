@@ -266,7 +266,9 @@ impl UvLockAdapter {
     /// Summarizes a failed `uv lock` run as its trimmed stderr, falling back to
     /// the exit status when stderr is empty.
     fn summarize_stderr(stderr: &[u8], status: ExitStatus) -> String {
-        let text = redact_url_credentials_in_text(&String::from_utf8_lossy(stderr));
+        let text = redact_url_credentials_in_text(
+            &crate::shared::security::sanitize_control_chars(&String::from_utf8_lossy(stderr)),
+        );
         let trimmed = text.trim();
         if trimmed.is_empty() {
             format!("uv lock exited with {}", status)
@@ -355,7 +357,9 @@ impl UvLockAdapter {
 
         if !run_output.status.success() {
             let stderr =
-                redact_url_credentials_in_text(&String::from_utf8_lossy(&run_output.stderr));
+                redact_url_credentials_in_text(&crate::shared::security::sanitize_control_chars(
+                    &String::from_utf8_lossy(&run_output.stderr),
+                ));
             return Err(anyhow!("uv lock failed: {}", stderr));
         }
 
@@ -478,7 +482,9 @@ impl UvLockSimulator for UvLockAdapter {
 
         if !run_output.status.success() {
             let stderr =
-                redact_url_credentials_in_text(&String::from_utf8_lossy(&run_output.stderr));
+                redact_url_credentials_in_text(&crate::shared::security::sanitize_control_chars(
+                    &String::from_utf8_lossy(&run_output.stderr),
+                ));
             return Err(anyhow!("uv lock --upgrade-package failed: {}", stderr));
         }
 
