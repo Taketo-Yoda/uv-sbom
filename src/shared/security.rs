@@ -493,24 +493,81 @@ pub fn validate_parent_not_symlinked(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Strips userinfo (credentials) from a URL string.
+/// Sensitive URL query keys whose values must be masked.
+const SENSITIVE_QUERY_KEYS: &[&str] = &[
+    "token",
+    "access_token",
+    "key",
+    "api_key",
+    "secret",
+    "password",
+    "passwd",
+    "auth",
+];
+
+/// Strips userinfo (credentials), sensitive query values and fragments from a URL string.
 ///
 /// Turns `https://user:pass@host/path` into `https://host/path`.
-/// If parsing fails or the URL has no authority, returns the input unchanged.
+/// Masks values of sensitive query keys such as `token` and `api_key`.
+/// If parsing fails or the URL has no scheme authority, returns the input unchanged.
 pub fn redact_url_credentials(url: &str) -> String {
-    if let Some(scheme_end) = url.find("://") {
-        let after_scheme = &url[scheme_end + 3..];
-        if let Some(at_pos) = after_scheme.find('@') {
-            let after_at = &after_scheme[at_pos + 1..];
-            if !after_at.is_empty()
-                && (after_at.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    || after_at.starts_with('['))
+    let Some(scheme_end) = url.find("://") else {
+        return url.to_string();
+    };
+    let prefix_end = scheme_end + 3;
+    let after_scheme = &url[prefix_end..];
+    let without_fragment = after_scheme
+        .split_once('#')
+        .map_or(after_scheme, |(before, _)| before);
+
+    let authority_end = without_fragment
+        .find(['/', '?'])
+        .unwrap_or(without_fragment.len());
+    let authority = &without_fragment[..authority_end];
+    let rest = &without_fragment[authority_end..];
+
+    // The last `@` separates userinfo from the host, so passwords may contain `@`.
+    let host = authority
+        .rfind('@')
+        .map_or(authority, |at_pos| &authority[at_pos + 1..]);
+
+    let redacted_rest = redact_query_values(rest);
+    format!("{}{}{}", &url[..prefix_end], host, redacted_rest)
+}
+
+fn redact_query_values(rest: &str) -> String {
+    let Some((path, query)) = rest.split_once('?') else {
+        return rest.to_string();
+    };
+    let masked = query
+        .split('&')
+        .map(|pair| {
+            let key = pair.split_once('=').map_or(pair, |(key, _)| key);
+            let decoded_key = urlencoding::decode(key)
+                .map(|decoded| decoded.into_owned())
+                .unwrap_or_else(|_| key.to_string());
+            if SENSITIVE_QUERY_KEYS
+                .iter()
+                .any(|sensitive| decoded_key.eq_ignore_ascii_case(sensitive))
             {
-                return format!("{}{}", &url[..scheme_end + 3], after_at);
+                format!("{key}=***")
+            } else {
+                pair.to_string()
             }
-        }
-    }
-    url.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{path}?{masked}")
+}
+
+/// Redacts URL credentials in free-form text such as subprocess stderr.
+///
+/// Splits the text into whitespace-separated chunks and applies
+/// [`redact_url_credentials`] to each chunk, preserving whitespace.
+pub fn redact_url_credentials_in_text(text: &str) -> String {
+    text.split_inclusive(char::is_whitespace)
+        .map(redact_url_credentials)
+        .collect()
 }
 
 #[cfg(test)]
@@ -810,6 +867,50 @@ mod tests {
     #[test]
     fn test_redact_url_credentials_non_url_unchanged() {
         assert_eq!(redact_url_credentials("not a url"), "not a url");
+    }
+
+    #[test]
+    fn test_redact_url_credentials_masks_sensitive_query_params() {
+        assert_eq!(
+            redact_url_credentials(
+                "https://example.com/pkg?token=abc&access_token=def&key=ghi&api_key=jkl&secret=mno&foo=bar"
+            ),
+            "https://example.com/pkg?token=***&access_token=***&key=***&api_key=***&secret=***&foo=bar"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_handles_multiple_at_signs() {
+        assert_eq!(
+            redact_url_credentials("https://user:p@ss@example.com/repo"),
+            "https://example.com/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_handles_non_alphanumeric_host() {
+        assert_eq!(
+            redact_url_credentials("https://user:pass@-bad.example/repo"),
+            "https://-bad.example/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_strips_fragment() {
+        assert_eq!(
+            redact_url_credentials("https://example.com/repo#token=abc"),
+            "https://example.com/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_in_text_preserves_whitespace() {
+        assert_eq!(
+            redact_url_credentials_in_text(
+                "failed: https://user:p@ss@host/path?token=abc&x=1\nnext"
+            ),
+            "failed: https://host/path?token=***&x=1\nnext"
+        );
     }
 
     #[test]

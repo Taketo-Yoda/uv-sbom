@@ -2,7 +2,9 @@ use super::lockfile_parser::parse_lockfile_content;
 use crate::ports::outbound::{DiffLockfileReader, DiffSource};
 use crate::sbom_generation::domain::Package;
 use crate::shared::error::SbomError;
-use crate::shared::security::{read_file_with_security, sanitize_command_env, MAX_FILE_SIZE};
+use crate::shared::security::{
+    read_file_with_security, redact_url_credentials_in_text, sanitize_command_env, MAX_FILE_SIZE,
+};
 use crate::shared::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -40,7 +42,8 @@ impl DiffLockfileReader for GitLockfileReader {
                 })?;
 
                 if !output.status.success() {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    let stderr =
+                        redact_url_credentials_in_text(&String::from_utf8_lossy(&output.stderr));
                     return Err(SbomError::FileReadError {
                         path: project_path.join("uv.lock"),
                         details: format!(
