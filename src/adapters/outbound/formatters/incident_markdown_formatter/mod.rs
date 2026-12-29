@@ -358,7 +358,8 @@ fn finish(mut lines: Vec<String>) -> String {
 /// single space and escapes Markdown-active characters, so external data cannot
 /// break out of its line or inject links, HTML, or emphasis.
 fn single_line(text: &str) -> String {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let sanitized = crate::shared::security::sanitize_control_chars(text);
+    let collapsed = sanitized.split_whitespace().collect::<Vec<_>>().join(" ");
     escape_markdown_table_cell(&collapsed)
 }
 
@@ -366,10 +367,8 @@ fn single_line(text: &str) -> String {
 /// Used for the user-supplied manual range spec, which is rendered inside a
 /// code span where `<` and `>` are literal.
 fn single_line_plain(text: &str) -> String {
-    text.split_whitespace()
-        .map(|part| part.chars().filter(|c| !c.is_control()).collect::<String>())
-        .collect::<Vec<_>>()
-        .join(" ")
+    let sanitized = crate::shared::security::sanitize_control_chars(text);
+    sanitized.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -707,9 +706,25 @@ uv sync
         let out = en(&r);
 
         assert!(out.contains(
-            "\\[click\\]\\(https://evil.test\\) \\<img src=x\\> \\*bold\\* \\_italic\\_ \\~\\~strike\\~\\~"
+            r"\[click\]\(https://evil.test\) \<img src=x\> \*bold\* \_italic\_ \~\~strike\~\~"
         ));
-        assert!(out.contains("(\\*requests\\*)"));
+        assert!(out.contains(r"(\*requests\*)"));
+    }
+
+    #[test]
+    fn test_external_text_strips_control_and_bidi_characters() {
+        let mut r = report(vec![]);
+        r.summary = Some("safe\x1b[31m\u{202E}text".to_string());
+        r.affected_packages = vec!["pkg\u{2066}name".to_string()];
+
+        let out = en(&r);
+
+        assert!(!out.contains('\x1b'), "ANSI escape leaked: {out:?}");
+        assert!(!out.contains('\u{202E}'), "bidi override leaked: {out:?}");
+        assert!(!out.contains('\u{2066}'), "bidi isolate leaked: {out:?}");
+        assert!(out.contains("safe"));
+        assert!(out.contains("text"));
+        assert!(out.contains("pkgname"));
     }
 
     #[test]

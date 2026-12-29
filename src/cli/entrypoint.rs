@@ -861,7 +861,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
         eprintln!(
             "{}",
-            Messages::format(msgs.workspace_processing_member, &[&member.name])
+            Messages::format(
+                msgs.workspace_processing_member,
+                &[&crate::shared::security::sanitize_control_chars(
+                    &member.name
+                )]
+            )
         );
 
         let lockfile_reader = MemberScopedLockfileReader::new(workspace_root.clone());
@@ -931,7 +936,11 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     );
     eprintln!("{}", "─".repeat(60));
     for (name, path) in &summary {
-        eprintln!("{:<20} {}", name, path.display());
+        eprintln!(
+            "{:<20} {}",
+            crate::shared::security::sanitize_control_chars(name),
+            crate::shared::security::sanitize_control_chars(&path.display().to_string())
+        );
     }
     eprintln!("{}", "─".repeat(60));
 

@@ -50,7 +50,8 @@ pub(crate) fn escape_markdown_table_cell(text: &str) -> String {
                 out.push('\\');
                 out.push(c);
             }
-            c if c.is_control() => {}
+            c if c.is_control()
+                || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') => {}
             _ => out.push(c),
         }
     }
@@ -206,6 +207,11 @@ mod tests {
         let input = "normal\x1b[31mred\x1b[0m";
         let escaped = escape_markdown_table_cell(input);
         assert_eq!(escaped, "normal\\[31mred\\[0m");
+    }
+
+    #[test]
+    fn test_escape_strips_bidi_overrides() {
+        assert_eq!(escape_markdown_table_cell("a\u{202E}b\u{2066}c"), "abc");
     }
 
     #[test]

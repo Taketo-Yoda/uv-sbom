@@ -166,12 +166,11 @@ impl ExploitabilityRepository for EpssKevClient {
                 Ok(batch) => epss_data.extend(batch),
                 Err(e) => {
                     let msgs = Messages::for_locale(self.locale);
+                    let batch = (i + 1).to_string();
+                    let err_text = crate::shared::security::sanitize_control_chars(&e.to_string());
                     eprintln!(
                         "{}",
-                        Messages::format(
-                            msgs.warn_epss_fetch_failed,
-                            &[&(i + 1).to_string(), &e.to_string()]
-                        )
+                        Messages::format(msgs.warn_epss_fetch_failed, &[&batch, &err_text])
                     );
                 }
             }
@@ -182,9 +181,10 @@ impl ExploitabilityRepository for EpssKevClient {
             Ok(set) => set,
             Err(e) => {
                 let msgs = Messages::for_locale(self.locale);
+                let err_text = crate::shared::security::sanitize_control_chars(&e.to_string());
                 eprintln!(
                     "{}",
-                    Messages::format(msgs.warn_kev_fetch_failed, &[&e.to_string()])
+                    Messages::format(msgs.warn_kev_fetch_failed, &[&err_text])
                 );
                 HashSet::new()
             }

@@ -23,16 +23,25 @@ impl Default for StderrProgressReporter {
 
 impl ProgressReporter for StderrProgressReporter {
     fn report(&self, message: &str) {
-        eprintln!("{}", message);
+        eprintln!(
+            "{}",
+            crate::shared::security::sanitize_control_chars(message)
+        );
     }
 
     fn report_error(&self, message: &str) {
-        eprintln!("{}", message);
+        eprintln!(
+            "{}",
+            crate::shared::security::sanitize_control_chars(message)
+        );
     }
 
     fn report_completion(&self, message: &str) {
         eprintln!();
-        eprintln!("{}", message);
+        eprintln!(
+            "{}",
+            crate::shared::security::sanitize_control_chars(message)
+        );
     }
 }
 
