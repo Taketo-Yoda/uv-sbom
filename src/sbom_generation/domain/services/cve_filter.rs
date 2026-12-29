@@ -22,7 +22,7 @@ pub struct CveFilter;
 impl CveFilter {
     /// Filters out ignored CVEs from vulnerability results
     ///
-    /// Removes vulnerabilities whose IDs match the ignore list (exact, case-sensitive).
+    /// Removes vulnerabilities whose IDs match the ignore list (case-insensitive).
     /// Returns the ignored CVEs as data (`IgnoredCveRecord`) rather than printing
     /// anything — the domain layer performs no I/O; the caller decides whether and how
     /// to report them.
@@ -43,8 +43,10 @@ impl CveFilter {
             return (vulnerabilities, Vec::new());
         }
 
-        let ignore_ids: std::collections::HashSet<&str> =
-            ignore_cves.iter().map(|c| c.id.as_str()).collect();
+        let ignore_ids: std::collections::HashSet<String> = ignore_cves
+            .iter()
+            .map(|c| super::super::baseline::normalize_vulnerability_id(&c.id))
+            .collect();
 
         let mut result = Vec::new();
         let mut ignored_records = Vec::new();
@@ -53,10 +55,12 @@ impl CveFilter {
             let mut kept = Vec::new();
 
             for vuln in pkg_vulns.vulnerabilities() {
-                if ignore_ids.contains(vuln.id()) {
+                if ignore_ids.contains(&super::super::baseline::normalize_vulnerability_id(
+                    vuln.id(),
+                )) {
                     let reason = ignore_cves
                         .iter()
-                        .find(|c| c.id == vuln.id())
+                        .find(|c| c.id.trim().eq_ignore_ascii_case(vuln.id().trim()))
                         .and_then(|c| c.reason());
 
                     ignored_records.push(IgnoredCveRecord {
@@ -150,14 +154,13 @@ mod tests {
     }
 
     #[test]
-    fn test_matching_is_case_sensitive() {
+    fn test_matching_is_case_insensitive() {
         let pkg = make_pkg("pkg-a", vec![make_vuln("CVE-2024-001")]);
-        // Lowercase should NOT match
         let (kept, ignored) = CveFilter::apply(vec![pkg], &[ignore("cve-2024-001")]);
 
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].vulnerabilities()[0].id(), "CVE-2024-001");
-        assert!(ignored.is_empty());
+        assert!(kept.is_empty());
+        assert_eq!(ignored.len(), 1);
+        assert_eq!(ignored[0].cve_id, "CVE-2024-001");
     }
 
     #[test]
