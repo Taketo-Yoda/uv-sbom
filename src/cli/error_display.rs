@@ -37,6 +37,10 @@ pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
         ConfigError::InvalidUnknownLicenseHandling { value } => {
             Messages::format(msgs.error_config_invalid_unknown_license_handling, &[value])
         }
+        ConfigError::InvalidLicensePattern { location, pattern } => Messages::format(
+            msgs.error_config_invalid_license_pattern,
+            &[location, pattern],
+        ),
         ConfigError::InvalidFormat { value } => {
             Messages::format(msgs.error_config_invalid_format, &[value])
         }
@@ -175,6 +179,10 @@ mod tests {
             ConfigError::EmptyIgnoreCveId { index: 2 },
             ConfigError::InvalidUnknownLicenseHandling {
                 value: "maybe".to_string(),
+            },
+            ConfigError::InvalidLicensePattern {
+                location: "license_policy.deny[0]".to_string(),
+                pattern: "*".to_string(),
             },
             ConfigError::InvalidFormat {
                 value: "xml".to_string(),
