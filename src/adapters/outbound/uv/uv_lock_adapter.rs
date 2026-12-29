@@ -16,7 +16,8 @@ use crate::sbom_generation::domain::{
     SimulationResult, TargetedSimulationOutcome, UvLockSimulator,
 };
 use crate::shared::security::{
-    read_file_with_security, sanitize_uv_async_command_env, validate_package_name, MAX_FILE_SIZE,
+    read_file_with_security, redact_url_credentials_in_text, sanitize_uv_async_command_env,
+    validate_package_name, MAX_FILE_SIZE,
 };
 
 /// Program name used to invoke the `uv` CLI (resolved via PATH).
@@ -265,7 +266,9 @@ impl UvLockAdapter {
     /// Summarizes a failed `uv lock` run as its trimmed stderr, falling back to
     /// the exit status when stderr is empty.
     fn summarize_stderr(stderr: &[u8], status: ExitStatus) -> String {
-        let text = String::from_utf8_lossy(stderr);
+        let text = redact_url_credentials_in_text(
+            &crate::shared::security::sanitize_control_chars(&String::from_utf8_lossy(stderr)),
+        );
         let trimmed = text.trim();
         if trimmed.is_empty() {
             format!("uv lock exited with {}", status)
@@ -353,7 +356,10 @@ impl UvLockAdapter {
         let run_output = Self::run_uv_lock(program, temp_dir.path()).await?;
 
         if !run_output.status.success() {
-            let stderr = String::from_utf8_lossy(&run_output.stderr);
+            let stderr =
+                redact_url_credentials_in_text(&crate::shared::security::sanitize_control_chars(
+                    &String::from_utf8_lossy(&run_output.stderr),
+                ));
             return Err(anyhow!("uv lock failed: {}", stderr));
         }
 
@@ -475,7 +481,10 @@ impl UvLockSimulator for UvLockAdapter {
         let run_output = Self::run_uv_lock_upgrade(program, temp_dir.path(), package_name).await?;
 
         if !run_output.status.success() {
-            let stderr = String::from_utf8_lossy(&run_output.stderr);
+            let stderr =
+                redact_url_credentials_in_text(&crate::shared::security::sanitize_control_chars(
+                    &String::from_utf8_lossy(&run_output.stderr),
+                ));
             return Err(anyhow!("uv lock --upgrade-package failed: {}", stderr));
         }
 

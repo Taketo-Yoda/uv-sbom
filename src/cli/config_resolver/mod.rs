@@ -4,7 +4,7 @@ mod list_merge;
 mod loader;
 
 use crate::application::dto::OutputFormat;
-use crate::config::{ConfigFile, IgnoreCve};
+use crate::config::{ConfigError, ConfigFile, IgnoreCve};
 use crate::sbom_generation::domain::license_policy::LicensePolicy;
 use crate::sbom_generation::domain::vulnerability::Severity;
 use crate::sbom_generation::domain::MinimumElementsProfile;
@@ -66,6 +66,20 @@ pub struct MergedConfig {
     pub check_minimum_elements: Option<MinimumElementsProfile>,
 }
 
+fn validate_license_patterns(patterns: &[String], location_prefix: &str) -> Result<()> {
+    for (index, pattern) in patterns.iter().enumerate() {
+        let trimmed = pattern.trim();
+        if trimmed.is_empty() || trimmed == "*" {
+            return Err(ConfigError::InvalidLicensePattern {
+                location: format!("{location_prefix}[{index}]"),
+                pattern: pattern.clone(),
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
 /// Merge CLI arguments with config file values.
 ///
 /// Priority: CLI > config file > defaults. There is no environment-variable layer:
@@ -116,6 +130,16 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     let cvss_threshold =
         resolve_cvss_threshold(args.cvss_threshold, cfg.and_then(|c| c.cvss_threshold));
     let check_license = resolve_flag(args.check_license, cfg.and_then(|c| c.check_license));
+    validate_license_patterns(&args.license_allow, "--license-allow")?;
+    validate_license_patterns(&args.license_deny, "--license-deny")?;
+    if let Some(lp) = cfg.and_then(|c| c.license_policy.as_ref()) {
+        if let Some(allow) = lp.allow.as_deref() {
+            validate_license_patterns(allow, "license_policy.allow")?;
+        }
+        if let Some(deny) = lp.deny.as_deref() {
+            validate_license_patterns(deny, "license_policy.deny")?;
+        }
+    }
     let license_policy = resolve_license_policy(
         check_license,
         &args.license_allow,
@@ -1014,6 +1038,18 @@ mod tests {
         let err = format!("{}", result.unwrap_err());
         assert!(err.starts_with("Invalid Python version: '3.x': "));
         assert!(err.ends_with("Example: --target-python 3.13"));
+    }
+
+    #[test]
+    fn test_merge_config_rejects_wildcard_cli_license_pattern() {
+        let args = Args::parse_from(["uv-sbom", "--check-license", "--license-deny", "*"]);
+        let result = merge_config(&args, &None);
+
+        let err = result.expect_err("wildcard CLI license pattern must be rejected");
+        assert!(
+            err.to_string().contains("--license-deny"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

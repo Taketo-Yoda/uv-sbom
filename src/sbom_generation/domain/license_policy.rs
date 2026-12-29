@@ -115,10 +115,56 @@ pub struct LicensePolicy {
     pub unknown: UnknownLicenseHandling,
 }
 
+/// Splits an SPDX-style license expression into OR branches, each containing
+/// AND components. Tokens are separated by whitespace or parentheses; `AND`
+/// and `OR` are recognized case-insensitively. Multi-word license names such
+/// as `MIT License` stay together as one component.
+pub fn spdx_license_groups(expression: &str) -> Vec<Vec<String>> {
+    let mut groups: Vec<Vec<String>> = vec![Vec::new()];
+    let mut phrase: Vec<&str> = Vec::new();
+
+    for token in expression
+        .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+        .filter(|token| !token.is_empty())
+    {
+        if token.eq_ignore_ascii_case("AND") {
+            if !phrase.is_empty() {
+                if let Some(group) = groups.last_mut() {
+                    group.push(phrase.join(" "));
+                }
+                phrase.clear();
+            }
+        } else if token.eq_ignore_ascii_case("OR") {
+            if !phrase.is_empty() {
+                if let Some(group) = groups.last_mut() {
+                    group.push(phrase.join(" "));
+                }
+                phrase.clear();
+            }
+            if groups.last().is_some_and(|group| !group.is_empty()) {
+                groups.push(Vec::new());
+            }
+        } else {
+            phrase.push(token);
+        }
+    }
+    if !phrase.is_empty() {
+        if let Some(group) = groups.last_mut() {
+            group.push(phrase.join(" "));
+        }
+    }
+    groups.retain(|group| !group.is_empty());
+    if groups.is_empty() {
+        groups.push(vec![expression.to_string()]);
+    }
+    groups
+}
+
 impl LicensePolicy {
     /// Constructs a policy by compiling string patterns.
     ///
-    /// Invalid patterns (empty / wildcard-only) are silently skipped.
+    /// Invalid patterns (empty / wildcard-only) are silently skipped here;
+    /// config and CLI inputs reject them during validation first.
     pub fn new(allow: &[String], deny: &[String], unknown: UnknownLicenseHandling) -> Self {
         Self {
             allow: allow
@@ -128,6 +174,36 @@ impl LicensePolicy {
             deny: deny.iter().filter_map(|p| LicensePattern::new(p)).collect(),
             unknown,
         }
+    }
+
+    /// Returns the first deny pattern that matches any component of `license`.
+    /// Compound SPDX expressions are decomposed, and a deny match on any
+    /// component is a violation.
+    pub fn matches_deny(&self, license: &str) -> Option<&LicensePattern> {
+        let groups = spdx_license_groups(license);
+        self.deny.iter().find(|pattern| {
+            groups
+                .iter()
+                .flatten()
+                .any(|component| pattern.matches(component))
+        })
+    }
+
+    /// Returns true when `license` satisfies the allow list.
+    ///
+    /// An empty allow list allows everything. For a compound expression, an
+    /// OR branch is allowed when all of its AND components match an allow
+    /// pattern; the expression is allowed if any OR branch is allowed.
+    pub fn allows(&self, license: &str) -> bool {
+        if self.allow.is_empty() {
+            return true;
+        }
+        let groups = spdx_license_groups(license);
+        groups.iter().any(|group| {
+            group
+                .iter()
+                .all(|component| self.allow.iter().any(|pattern| pattern.matches(component)))
+        })
     }
 }
 
@@ -243,6 +319,52 @@ mod tests {
     }
 
     // -- LicensePolicy tests --
+
+    #[test]
+    fn test_spdx_license_groups_keep_multi_word_names() {
+        assert_eq!(
+            spdx_license_groups("MIT License"),
+            vec![vec!["MIT License".to_string()]]
+        );
+    }
+
+    #[test]
+    fn test_spdx_license_groups_split_and_or() {
+        assert_eq!(
+            spdx_license_groups("MIT AND GPL-3.0-only"),
+            vec![vec!["MIT".to_string(), "GPL-3.0-only".to_string()]]
+        );
+        assert_eq!(
+            spdx_license_groups("MIT OR Apache-2.0"),
+            vec![vec!["MIT".to_string()], vec!["Apache-2.0".to_string()]]
+        );
+        assert_eq!(
+            spdx_license_groups("(MIT OR Apache-2.0) AND BSD-3-Clause"),
+            vec![
+                vec!["MIT".to_string()],
+                vec!["Apache-2.0".to_string(), "BSD-3-Clause".to_string()]
+            ]
+        );
+    }
+
+    #[test]
+    fn test_policy_matches_deny_component() {
+        let policy = LicensePolicy::new(&[], &["GPL*".to_string()], UnknownLicenseHandling::Warn);
+        assert!(policy.matches_deny("MIT AND GPL-3.0-only").is_some());
+        assert!(policy.matches_deny("MIT OR Apache-2.0").is_none());
+    }
+
+    #[test]
+    fn test_policy_allows_or_and_components() {
+        let policy = LicensePolicy::new(
+            &["MIT".to_string(), "Apache-2.0".to_string()],
+            &[],
+            UnknownLicenseHandling::Warn,
+        );
+        assert!(policy.allows("MIT OR GPL-3.0-only"));
+        assert!(policy.allows("MIT AND Apache-2.0"));
+        assert!(!policy.allows("MIT AND GPL-3.0-only"));
+    }
 
     #[test]
     fn test_policy_skips_invalid_patterns() {

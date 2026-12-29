@@ -48,8 +48,9 @@ impl LicenseComplianceChecker {
                     UnknownLicenseHandling::Allow => {}
                 },
                 Some(lic) => {
-                    // Check deny list first (deny takes precedence)
-                    if let Some(pattern) = policy.deny.iter().find(|p| p.matches(lic)) {
+                    // Check deny list first (deny takes precedence). Compound SPDX
+                    // expressions are decomposed; any denied component denies.
+                    if let Some(pattern) = policy.matches_deny(lic) {
                         violations.push(LicenseViolation {
                             package_name: name.clone(),
                             package_version: version.clone(),
@@ -60,8 +61,8 @@ impl LicenseComplianceChecker {
                         continue;
                     }
 
-                    // Check allow list
-                    if !policy.allow.is_empty() && !policy.allow.iter().any(|p| p.matches(lic)) {
+                    // Check allow list against decomposed SPDX expression components.
+                    if !policy.allows(lic) {
                         violations.push(LicenseViolation {
                             package_name: name.clone(),
                             package_version: version.clone(),
@@ -220,5 +221,61 @@ mod tests {
         let result = LicenseComplianceChecker::check(&packages, &policy);
         assert_eq!(result.violations.len(), 1);
         assert_eq!(result.violations[0].package_name, "a");
+    }
+
+    #[test]
+    fn test_deny_matches_component_of_compound_expression() {
+        let policy = LicensePolicy::new(&[], &["GPL*".to_string()], UnknownLicenseHandling::Warn);
+        let packages = vec![pkg("a", "1.0", Some("MIT AND GPL-3.0-only"))];
+        let result = LicenseComplianceChecker::check(&packages, &policy);
+
+        assert_eq!(result.violations.len(), 1);
+        assert_eq!(result.violations[0].reason, ViolationReason::Denied);
+        assert_eq!(
+            result.violations[0].matched_pattern.as_deref(),
+            Some("GPL*")
+        );
+    }
+
+    #[test]
+    fn test_deny_matches_compound_expression_with_lowercase_operator() {
+        let policy = LicensePolicy::new(&[], &["GPL*".to_string()], UnknownLicenseHandling::Warn);
+        let packages = vec![pkg("a", "1.0", Some("MIT and GPL-3.0-only"))];
+        let result = LicenseComplianceChecker::check(&packages, &policy);
+
+        assert_eq!(result.violations.len(), 1);
+        assert_eq!(result.violations[0].reason, ViolationReason::Denied);
+    }
+
+    #[test]
+    fn test_allow_matches_compound_and_expression_when_all_components_allowed() {
+        let policy = LicensePolicy::new(
+            &["MIT".to_string(), "Apache-2.0".to_string()],
+            &[],
+            UnknownLicenseHandling::Warn,
+        );
+        let packages = vec![pkg("a", "1.0", Some("MIT AND Apache-2.0"))];
+        let result = LicenseComplianceChecker::check(&packages, &policy);
+
+        assert!(result.violations.is_empty());
+    }
+
+    #[test]
+    fn test_allow_matches_compound_or_expression_when_one_branch_allowed() {
+        let policy = LicensePolicy::new(&["MIT".to_string()], &[], UnknownLicenseHandling::Warn);
+        let packages = vec![pkg("a", "1.0", Some("MIT OR GPL-3.0-only"))];
+        let result = LicenseComplianceChecker::check(&packages, &policy);
+
+        assert!(result.violations.is_empty());
+    }
+
+    #[test]
+    fn test_allow_rejects_compound_and_expression_with_disallowed_component() {
+        let policy = LicensePolicy::new(&["MIT".to_string()], &[], UnknownLicenseHandling::Warn);
+        let packages = vec![pkg("a", "1.0", Some("MIT AND GPL-3.0-only"))];
+        let result = LicenseComplianceChecker::check(&packages, &policy);
+
+        assert_eq!(result.violations.len(), 1);
+        assert_eq!(result.violations[0].reason, ViolationReason::NotAllowed);
     }
 }

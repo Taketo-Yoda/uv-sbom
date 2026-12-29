@@ -144,6 +144,7 @@ license_policy:
 - `ignore_cves` は CLI（`--ignore-cve`）と設定ファイルの両方からマージされ、ID で重複排除（重複時は CLI エントリが優先）。
 - `check_license` は CLI フラグまたは設定ファイルで設定されている場合に有効化（論理 OR、`check_cve` と同様）。
 - `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。CLI でリストを指定した場合も、設定ファイルの `license_policy.unknown` は引き続き適用される（デフォルト：`warn`）。
+- **ライセンスパターン**は PyPI メタデータのライセンス表記に対して大文字小文字を区別せずマッチする。複合 SPDX 式は `AND` / `OR`（大文字小文字不問）で分解され、拒否リストはいずれかの要素にマッチした時点で違反、許可リストは `OR` のいずれかの分岐に含まれる `AND` 要素がすべて許可された場合に許可される。パターンは PyPI メタデータでの識別子表記に合わせる必要があり、`GPLv3` のような一般的な別名は `GPL-3.0-only` に正規化されない（別名には `GPL*` などのワイルドカードを使用する）。空のパターンと `*` のみのパターンは設定エラーとして拒否される。
 - 許可/拒否リストが（CLI にも設定ファイルにも）ない状態で `--check-license` を指定すると、ライセンス名による検出が行われないため、標準エラー出力に警告が表示される。`license_policy.unknown` が `deny` の場合と JSON 出力の場合は警告を表示しない。
 - `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う。
 - `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化。

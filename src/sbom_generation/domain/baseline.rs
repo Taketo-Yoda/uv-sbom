@@ -2,7 +2,13 @@ use std::collections::HashSet;
 
 use super::vulnerability::PackageVulnerabilities;
 
-/// A single entry in a vulnerability baseline: an exact (package, version, vulnerability_id) tuple.
+/// Normalizes a vulnerability ID for case-insensitive matching and storage.
+pub(crate) fn normalize_vulnerability_id(id: &str) -> String {
+    id.trim().to_ascii_uppercase()
+}
+
+/// A single entry in a vulnerability baseline: a (package, version, vulnerability_id) tuple.
+/// Vulnerability IDs are stored and compared case-insensitively.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BaselineEntry {
     pub package: String,
@@ -32,8 +38,24 @@ impl VulnerabilityBaseline {
 
     pub fn from_entries(entries: impl IntoIterator<Item = BaselineEntry>) -> Self {
         Self {
-            entries: entries.into_iter().collect(),
+            entries: entries
+                .into_iter()
+                .map(|mut entry| {
+                    entry.id = normalize_vulnerability_id(&entry.id);
+                    entry
+                })
+                .collect(),
         }
+    }
+
+    /// Returns a baseline with all entries from both baselines.
+    ///
+    /// Used by `--update-baseline` to keep existing suppressions instead of
+    /// replacing the file with only the current scan results.
+    pub fn merge(&self, other: &VulnerabilityBaseline) -> Self {
+        let mut entries = self.entries.clone();
+        entries.extend(other.entries.iter().cloned());
+        Self { entries }
     }
 
     /// Builds a baseline from a full (unfiltered) vulnerability report.
@@ -55,7 +77,7 @@ impl VulnerabilityBaseline {
                     .map(move |vuln| BaselineEntry {
                         package: pkg.package_name().to_string(),
                         version: pkg.current_version().to_string(),
-                        id: vuln.id().to_string(),
+                        id: normalize_vulnerability_id(vuln.id()),
                     })
             })
             .collect();
@@ -66,7 +88,7 @@ impl VulnerabilityBaseline {
         self.entries.contains(&BaselineEntry {
             package: package.to_string(),
             version: version.to_string(),
-            id: id.to_string(),
+            id: normalize_vulnerability_id(id),
         })
     }
 
@@ -148,6 +170,45 @@ mod tests {
         }]);
 
         assert!(baseline.contains("requests", "2.31.0", "CVE-2024-001"));
+    }
+
+    #[test]
+    fn test_contains_is_case_insensitive() {
+        let baseline = VulnerabilityBaseline::from_entries(vec![BaselineEntry {
+            package: "requests".into(),
+            version: "2.31.0".into(),
+            id: "cve-2024-001".into(),
+        }]);
+
+        assert!(baseline.contains("requests", "2.31.0", "CVE-2024-001"));
+        assert!(baseline.contains("requests", "2.31.0", "cve-2024-001"));
+    }
+
+    #[test]
+    fn test_merge_preserves_existing_entries() {
+        let existing = VulnerabilityBaseline::from_entries(vec![BaselineEntry {
+            package: "requests".into(),
+            version: "2.31.0".into(),
+            id: "CVE-2024-001".into(),
+        }]);
+        let new_findings = VulnerabilityBaseline::from_entries(vec![BaselineEntry {
+            package: "flask".into(),
+            version: "2.3.0".into(),
+            id: "CVE-2024-002".into(),
+        }]);
+
+        let merged = existing.merge(&new_findings);
+
+        assert!(merged.contains("requests", "2.31.0", "CVE-2024-001"));
+        assert!(merged.contains("flask", "2.3.0", "CVE-2024-002"));
+        assert_eq!(merged.len(), 2);
+
+        let merged_again = merged.merge(&new_findings);
+        assert_eq!(
+            merged_again.len(),
+            2,
+            "merging the same findings must not duplicate entries"
+        );
     }
 
     #[test]

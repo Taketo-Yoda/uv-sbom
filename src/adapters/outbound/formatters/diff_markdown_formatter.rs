@@ -175,13 +175,18 @@ fn format_change_row(change: &PackageChange, msgs: &Messages) -> String {
         ChangeType::Updated => msgs.diff_label_updated,
         ChangeType::Unchanged => msgs.diff_label_unchanged,
     };
-    let old = version_cell(&change.old_version);
-    let new = version_cell(&change.new_version);
-    let license = version_cell(&change.license);
-    let vulns = vuln_cell(&change.change_type, change.vulnerability_count, msgs);
+    let package = escape_markdown_table_cell(&change.package_name);
+    let old = escape_markdown_table_cell(version_cell(&change.old_version));
+    let new = escape_markdown_table_cell(version_cell(&change.new_version));
+    let license = escape_markdown_table_cell(version_cell(&change.license));
+    let vulns = escape_markdown_table_cell(&vuln_cell(
+        &change.change_type,
+        change.vulnerability_count,
+        msgs,
+    ));
     format!(
         "| {} | {} | {} | {} | {} | {} |",
-        change.package_name, change_label, old, new, license, vulns
+        package, change_label, old, new, license, vulns
     )
 }
 
@@ -197,11 +202,12 @@ fn format_cve_row(entry: &CveDeltaEntry) -> String {
         .as_ref()
         .map(SeverityView::as_str)
         .unwrap_or("UNKNOWN");
+    let package = escape_markdown_table_cell(&entry.package_name);
+    let version = escape_markdown_table_cell(&entry.version);
+    let cve_id = escape_markdown_table_cell(&entry.cve_id);
+    let severity = escape_markdown_table_cell(severity);
     let summary = escape_markdown_table_cell(&entry.summary);
-    format!(
-        "| {} | {} | {} | {} | {} |",
-        entry.package_name, entry.version, entry.cve_id, severity, summary
-    )
+    format!("| {package} | {version} | {cve_id} | {severity} | {summary} |")
 }
 
 fn version_cell(opt: &Option<String>) -> &str {
@@ -694,6 +700,40 @@ mod tests {
         assert!(md.contains("### ✅ 解消された脆弱性 (0)"));
         assert!(md.contains("新たな脆弱性はありません"));
         assert!(md.contains("解消された脆弱性はありません"));
+    }
+
+    #[test]
+    fn test_changes_row_escapes_all_external_cells() {
+        let diff = make_diff(vec![make_change(
+            "[pkg](https://evil.test)",
+            ChangeType::Updated,
+            Some("1.0.0"),
+            Some("1.0.1"),
+            Some("<b>*bold*</b>"),
+            0,
+        )]);
+        let md = DiffMarkdownFormatter::new(Locale::En).format(&diff, None);
+
+        assert!(md.contains("\\[pkg\\]\\(https://evil.test\\)"));
+        assert!(md.contains("\\<b\\>\\*bold\\*\\</b\\>"));
+    }
+
+    #[test]
+    fn test_cve_delta_row_escapes_all_external_cells() {
+        let diff = make_diff(vec![]);
+        let delta = CveDeltaView {
+            new: vec![make_entry(
+                "pkg|bad",
+                "1.0.0",
+                "CVE-2024-[0001]",
+                Some(SeverityView::High),
+                "summary",
+            )],
+            resolved: vec![],
+        };
+        let md = DiffMarkdownFormatter::new(Locale::En).format(&diff, Some(&delta));
+
+        assert!(md.contains("| pkg\\|bad | 1.0.0 | CVE-2024-\\[0001\\] | HIGH | summary |"));
     }
 
     #[test]
