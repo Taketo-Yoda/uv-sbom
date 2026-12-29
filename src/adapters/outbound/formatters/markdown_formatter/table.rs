@@ -11,6 +11,11 @@ pub(crate) const LICENSE_TEXT_MAX_LEN: usize = 100;
 /// The summary is untrusted text; CycloneDX output keeps it in full.
 pub(crate) const ADVISORY_SUMMARY_MAX_LEN: usize = 100;
 
+/// Maximum characters for a PyPI package description in Markdown table cells.
+/// Full text is preserved in CycloneDX output; this threshold keeps
+/// human-readable Markdown tables concise.
+pub(crate) const DESCRIPTION_TEXT_MAX_LEN: usize = 200;
+
 /// Truncates `text` to at most `max_len` characters, appending "..." if truncated.
 /// Returns `Cow::Borrowed` when no truncation is needed to avoid allocation.
 pub(crate) fn truncate_for_table(text: &str, max_len: usize) -> Cow<'_, str> {
@@ -41,7 +46,7 @@ pub(crate) fn escape_markdown_table_cell(text: &str) -> String {
                 out.push(' ');
             }
             '\n' => out.push(' '),
-            '|' | '[' | ']' | '(' | ')' | '<' | '>' | '!' | '`' | '\\' => {
+            '|' | '[' | ']' | '(' | ')' | '<' | '>' | '!' | '`' | '\\' | '*' | '_' | '~' => {
                 out.push('\\');
                 out.push(c);
             }
@@ -206,6 +211,14 @@ mod tests {
     #[test]
     fn test_escape_backtick() {
         assert_eq!(escape_markdown_table_cell("code `here`"), "code \\`here\\`");
+    }
+
+    #[test]
+    fn test_escape_markdown_emphasis_and_strike() {
+        assert_eq!(
+            escape_markdown_table_cell("*bold* _italic_ ~~strike~~"),
+            "\\*bold\\* \\_italic\\_ \\~\\~strike\\~\\~"
+        );
     }
 
     #[test]
