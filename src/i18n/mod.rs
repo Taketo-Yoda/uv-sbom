@@ -127,6 +127,7 @@ pub struct Messages {
     pub error_config_parse_failed: &'static str,
     pub error_config_empty_ignore_cve_id: &'static str,
     pub error_config_invalid_unknown_license_handling: &'static str,
+    pub error_config_invalid_license_pattern: &'static str,
     pub error_config_invalid_format: &'static str,
     pub error_config_invalid_severity_threshold: &'static str,
     pub error_config_invalid_lang: &'static str,
@@ -594,6 +595,11 @@ mod tests {
                 1,
             ),
             (
+                EN_MESSAGES.error_config_invalid_license_pattern,
+                JA_MESSAGES.error_config_invalid_license_pattern,
+                2,
+            ),
+            (
                 EN_MESSAGES.error_config_invalid_format,
                 JA_MESSAGES.error_config_invalid_format,
                 1,
@@ -724,6 +730,7 @@ mod tests {
             error_config_parse_failed,
             error_config_empty_ignore_cve_id,
             error_config_invalid_unknown_license_handling,
+            error_config_invalid_license_pattern,
             error_config_invalid_format,
             error_config_invalid_severity_threshold,
             error_config_invalid_lang,
