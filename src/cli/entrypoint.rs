@@ -679,6 +679,11 @@ async fn run(args: Args) -> Result<ExitCode> {
     };
 
     let update_baseline = args.update_baseline;
+    let existing_baseline = if update_baseline {
+        baseline.clone()
+    } else {
+        None
+    };
 
     // Create request using shared builder helper
     let request = build_sbom_request(
@@ -712,8 +717,12 @@ async fn run(args: Args) -> Result<ExitCode> {
             let mut all_vulns = vuln_result.above_threshold.clone();
             all_vulns.extend(vuln_result.below_threshold.clone());
             let new_baseline = VulnerabilityBaseline::from_report(&all_vulns);
-            baseline_repo.save(Path::new(baseline_path), &new_baseline)?;
-            let count_str = new_baseline.len().to_string();
+            let merged_baseline = match existing_baseline {
+                Some(existing) => existing.merge(&new_baseline),
+                None => new_baseline,
+            };
+            baseline_repo.save(Path::new(baseline_path), &merged_baseline)?;
+            let count_str = merged_baseline.len().to_string();
             eprintln!(
                 "{}",
                 Messages::format(msgs.progress_baseline_updated, &[baseline_path, &count_str])
