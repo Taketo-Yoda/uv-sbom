@@ -227,7 +227,7 @@ Hexagonal Architecture (Ports & Adapters) with Domain-Driven Design principles.
 | `src/adapters/inbound/` | Inbound adapter implementations |
 | `src/adapters/outbound/factories/` | Formatter and presenter factories (construct concrete outbound adapters from application configuration); moved from `src/application/factories/` in #1151 to fix application→adapters layer violations |
 | `src/adapters/outbound/network/` | PyPI and OSV HTTP clients |
-| `src/adapters/outbound/formatters/` | CycloneDX, Markdown, Diff (Markdown/JSON), Incident (Markdown/JSON), and SARIF output formatters; `sarif_formatter/` (#1313, parent #1253) maps findings (vulnerabilities, license, yanked, abandoned, Python compatibility, non-PyPI; per-type modules added in #1314) to SARIF 2.1.0 results and is not selectable with `--format` until #1315; `advisory_url.rs` maps an advisory ID to its web page for the Markdown and SARIF formatters |
+| `src/adapters/outbound/formatters/` | CycloneDX, Markdown, Diff (Markdown/JSON), Incident (Markdown/JSON), SARIF, and VEX (CycloneDX JSON) output formatters; `sarif_formatter/` (#1313, parent #1253) maps findings (vulnerabilities, license, yanked, abandoned, Python compatibility, non-PyPI; per-type modules added in #1314) to SARIF 2.1.0 results and is not selectable with `--format` until #1315; `vex_formatter.rs` (#1411, parent #1247) serializes `VexDocument` into CycloneDX 1.7 VEX JSON (standalone, not behind `SbomFormatter`); `advisory_url.rs` maps an advisory ID to its web page for the Markdown and SARIF formatters |
 | `src/adapters/outbound/filesystem/` | File read/write adapters |
 | `src/adapters/outbound/uv/` | uv.lock file parsing |
 | `src/adapters/outbound/console/` | Console/progress reporter adapter |
@@ -275,6 +275,7 @@ role, wiring, or history matters.
 | `VexAnalysisState` / `VexJustification` / `VexAnalysis` / `map_reason` | `src/sbom_generation/domain/services/vex_justification_mapper.rs` | Domain mapping of a suppression reason to a VEX analysis (#1409, parent #1247) |
 | `VexStatement` / `VexDocument` / `VexStatementSource` | `src/application/read_models/vex.rs` | Read model for VEX document generation (#1410, parent #1247) |
 | `GenerateVexUseCase` / `VexInput` | `src/application/use_cases/generate_vex.rs` | Collects ignore_cves and baseline suppressions into a `VexDocument` (#1410, parent #1247) |
+| `VexFormatter` | `src/adapters/outbound/formatters/vex_formatter.rs` | Serializes `VexDocument` into CycloneDX 1.7 VEX JSON (#1411, parent #1247) |
 | `ExplainView` | `src/application/read_models/explain_view.rs` | Read model for the `--explain <PACKAGE>` dependency-path query |
 | `DependencyTreeBuilder` / `TreeNode` | `src/sbom_generation/domain/services/dependency_tree_builder.rs` | Pure domain service building a depth-limited, cycle-safe dependency tree |
 | `DependencyTreeView` / `DependencyTreeNodeView` | `src/application/read_models/dependency_tree_view.rs` | Read model for the `--show-dependency-tree` visualization |
