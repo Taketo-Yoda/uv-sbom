@@ -20,6 +20,7 @@ uv-sbom は SBOM 生成と同時にセキュリティおよびサプライチェ
 - [Python バージョン互換性チェック](#python-バージョン互換性チェック)
 - [悪用可能性の優先順位付け (`--check-exploitability`)](#悪用可能性の優先順位付け---check-exploitability)
 - [最小要素バリデーション (`--check-minimum-elements`)](#最小要素バリデーション---check-minimum-elements)
+- [VEX エクスポート (`--export-vex`)](#vex-エクスポート---export-vex)
 - [PyPI リンク検証](#pypi-リンク検証)
 - [除外パターンの入力バリデーション](#除外パターンの入力バリデーション)
 
@@ -655,6 +656,149 @@ check_minimum_elements: cisa2026
 ```
 
 > バリデーションは uv-sbom が CycloneDX JSON 出力に書き出すデータを対象としています。Markdown レポートにはチェック対象のすべてのフィールドが表示されるわけではありません（例：依存関係は JSON の `dependencies` 配列にあり、Markdown テーブルには含まれません）。◐（一部のみ）ステータスは、一部のコンポーネントにフィールドがないことを意味します。コンポーネントのハッシュやライセンス情報では、PyPI メタデータが特定のパッケージで不完全な場合に一般的です。
+
+## VEX エクスポート (`--export-vex`)
+
+`--export-vex` は、プロジェクトの脆弱性抑制情報（設定ファイルの `ignore_cves`、`--ignore-cve` フラグ、`--baseline` ファイル）から [CycloneDX VEX](https://cyclonedx.org/capabilities/vex/)（Vulnerability Exploitability eXchange）ドキュメントを出力します。SBOM の代わりに VEX を生成するモードで、依存関係のスキャンやネットワーク通信は行いません。
+
+```bash
+# 設定ファイルの抑制情報から VEX を出力
+uv-sbom --export-vex -p examples/sample-project -c examples/sample-project/config/uv-sbom.config.yml
+
+# CLI での抑制指定と組み合わせ
+uv-sbom --export-vex --ignore-cve GHSA-xxxx-yyyy-zzzz
+
+# ベースラインファイルの抑制情報も含める
+uv-sbom --export-vex --baseline .uv-sbom-baseline.json
+
+# ファイルに出力
+uv-sbom --export-vex --output vex.json
+```
+
+### 仕組み
+
+1. 設定ファイルの `ignore_cves` エントリ（オプションの `reason` フィールド付き）を読み取ります
+2. コマンドラインの `--ignore-cve` ID を読み取ります
+3. `--baseline` ファイルの抑制済み CVE ID を読み取ります（指定時）
+4. 各抑制の `reason` テキストを CycloneDX VEX の分析状態と正当化理由にマッピングします（下記マッピング表を参照）
+5. CycloneDX 1.7 VEX JSON を標準出力または `--output` に書き込みます
+
+VEX ドキュメントの `metadata.component` は同一プロジェクトで生成された SBOM と一致し、外部ツールで両ドキュメントを関連付けられます。ベースラインファイルが見つからない場合はエラーでなく警告として扱われ、VEX エクスポートは評価情報の出力であるため成功時は常に終了コード 0 を返します。
+
+### 正当化理由のマッピング
+
+uv-sbom は各抑制の自由記述 `reason` を CycloneDX VEX の分析状態と正当化カテゴリにマッピングします。照合は大文字・小文字を区別せず、`_` と `-` はスペースとして扱います（`code_not_present` や `code-not-present` も一致）。最初に一致したルールが適用されます。
+
+| reason キーワード | VEX 分析状態 | VEX 正当化理由 |
+|------------------|-------------|---------------|
+| （なし、または空白） | `not_affected` | — |
+| "false positive" | `false_positive` | — |
+| "code not present"、"not present"、"not installed"、"not included" | `not_affected` | `code_not_present` |
+| "not reachable"、"unreachable"、"never called"、"not called"、"not invoked" | `not_affected` | `code_not_reachable` |
+| "requires configuration"、"non default configuration"、"not configured" | `not_affected` | `requires_configuration` |
+| "requires dependency" | `not_affected` | `requires_dependency` |
+| "requires environment" | `not_affected` | `requires_environment` |
+| "protected by compiler" | `not_affected` | `protected_by_compiler` |
+| "protected at runtime"、"runtime protection" | `not_affected` | `protected_at_runtime` |
+| "firewall"、"WAF"、"perimeter"、"web application firewall" | `not_affected` | `protected_at_perimeter` |
+| "mitigated by"、"mitigation"、"compensating control"、"mitigating control" | `not_affected` | `protected_by_mitigating_control` |
+| （その他の任意のテキスト） | `not_affected` | —（detail に元テキストを保持） |
+
+元の reason テキストは常に `analysis.detail` フィールドに保持されるため、カテゴリに対してチームの判断根拠を確認できます。
+
+### 設定例
+
+```yaml
+ignore_cves:
+  - id: GHSA-8vj2-vxx3-667w
+    reason: "Pillow buffer overflow - accepted risk for demo project"
+  - id: GHSA-2xpw-w6gg-jr37
+    reason: "urllib3 SSRF via redirect - mitigated by network policy"
+```
+
+### 出力例
+
+サンプルプロジェクトから生成した出力です。
+
+```bash
+uv-sbom --export-vex -p examples/sample-project -c examples/sample-project/config/uv-sbom.config.yml
+```
+
+```json
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "serialNumber": "urn:uuid:...",
+  "metadata": {
+    "timestamp": "2026-12-30T00:24:56+00:00",
+    "tools": [
+      {
+        "name": "uv-sbom",
+        "version": "4.4.0"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "name": "sample-project",
+      "bom-ref": "sample-project-0.1.0"
+    }
+  },
+  "vulnerabilities": [
+    {
+      "id": "GHSA-8vj2-vxx3-667w",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Pillow buffer overflow - accepted risk for demo project"
+      }
+    },
+    {
+      "id": "GHSA-2xpw-w6gg-jr37",
+      "analysis": {
+        "state": "not_affected",
+        "justification": "protected_by_mitigating_control",
+        "detail": "urllib3 SSRF via redirect - mitigated by network policy"
+      }
+    },
+    {
+      "id": "GHSA-q2x7-8rv6-6q7h",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Jinja2 XSS in xmlattr - xmlattr filter not used in templates"
+      }
+    },
+    {
+      "id": "GHSA-2g68-c3qc-8985",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Werkzeug debugger RCE - debugger disabled in production"
+      }
+    },
+    {
+      "id": "GHSA-9wx4-h78v-vm56",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Requests proxy auth leak - no proxy used in this project"
+      }
+    },
+    {
+      "id": "GHSA-jjg7-2v4v-x38h",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "IDNA DoS - input length validated at application layer"
+      }
+    }
+  ]
+}
+```
+
+2 番目のエントリ（`GHSA-2xpw-w6gg-jr37`）で正当化マッピングの動作が確認できます。reason テキスト "mitigated by network policy" が `protected_by_mitigating_control` にマッピングされています。
+
+### 併用可能なフラグ
+
+`--export-vex` は `--path`、`--output`、`--config`、`--no-config`、`--ignore-cve`、`--baseline`、`--lang` と併用できます。SBOM スキャンおよびチェック関連のフラグ（`--format`、`--diff`、`--incident`、`--workspace`、`--check-license` など）とは併用できません。
+
+> `--export-vex` には設定ファイルでの指定はありません。設定キーを設けると、すべての実行が VEX エクスポートになり、多くのユーザーが期待する SBOM 出力が抑制されてしまうためです。
 
 ## PyPI リンク検証
 

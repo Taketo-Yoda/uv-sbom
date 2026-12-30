@@ -132,6 +132,7 @@ When a new advisory drops, one command tells you whether your project is affecte
 - **Python version compatibility** (`--target-python`) — Checks `Requires-Python` constraints against a target version. [Details →](docs/security-checks.md#python-version-compatibility-check)
 - **Exploitability prioritization** (`--check-exploitability`) — Enriches CVEs with EPSS scores and CISA KEV status. [Details →](docs/security-checks.md#exploitability-prioritization---check-exploitability)
 - **Minimum elements validation** (`--check-minimum-elements`) — Validates SBOM completeness against CISA 2026, BSI, or EU CRA profiles. [Details →](docs/security-checks.md#minimum-elements-validation---check-minimum-elements)
+- **VEX export** (`--export-vex`) — Exports CycloneDX VEX JSON from vulnerability suppressions without scanning dependencies. [Details →](docs/security-checks.md#vex-export---export-vex)
 
 ### Dependency Insight
 

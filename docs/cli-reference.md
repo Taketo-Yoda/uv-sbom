@@ -68,6 +68,8 @@ Options:
                                      With --workspace, reports every member in one combined report
                                      Cannot be used with --diff or the check flags (see Incident Response)
       --check-minimum-elements <PROFILE>  Validate SBOM against a minimum-elements profile (cisa2026/bsi/cra)
+      --export-vex                     Export CycloneDX VEX JSON from the config file's ignore_cves, --ignore-cve and --baseline
+                                       suppressions instead of an SBOM (no dependency scan). Writes to stdout, or to --output
   -h, --help                         Print help
   -V, --version                      Print version
 ```

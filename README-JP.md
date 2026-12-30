@@ -132,6 +132,7 @@ uv-sbom --format markdown --lang ja
 - Python バージョン互換性（`--target-python`）：ターゲット Python バージョンに対する `Requires-Python` 制約を検査。[詳細 →](docs/ja/security-checks.md#python-バージョン互換性チェック)
 - 悪用可能性の優先順位付け（`--check-exploitability`）：EPSS スコアと CISA KEV ステータスで CVE を補強。[詳細 →](docs/ja/security-checks.md#悪用可能性の優先順位付け---check-exploitability)
 - 最小要素バリデーション（`--check-minimum-elements`）：CISA 2026、BSI、EU CRA プロファイルに対して SBOM の完全性を検証。[詳細 →](docs/ja/security-checks.md#最小要素バリデーション---check-minimum-elements)
+- VEX エクスポート（`--export-vex`）：脆弱性の抑制情報から依存関係のスキャンなしで CycloneDX VEX JSON を出力。[詳細 →](docs/ja/security-checks.md#vex-エクスポート---export-vex)
 
 ### 依存関係インサイト
 
