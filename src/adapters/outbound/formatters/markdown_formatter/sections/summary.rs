@@ -716,6 +716,7 @@ mod tests {
                 .map(|i| FreshReleaseView {
                     name: format!("pkg-{}", i),
                     version: "1.0.0".to_string(),
+                    is_direct: false,
                     upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                     days_since_release: 2,
                 })

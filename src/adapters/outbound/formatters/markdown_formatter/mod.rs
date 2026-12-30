@@ -456,6 +456,7 @@ mod tests {
                 .map(|name| FreshReleaseView {
                     name: name.to_string(),
                     version: "1.0.0".to_string(),
+                    is_direct: false,
                     upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                     days_since_release: 2,
                 })
@@ -486,7 +487,7 @@ mod tests {
         model.fresh_releases = Some(fresh_release_report(&["new-lib"]));
         let markdown = MarkdownFormatter::new(Locale::Ja).format(&model).unwrap();
         assert!(markdown.contains("## ⚠️ 新規リリース"));
-        assert!(markdown.contains("| new-lib | 1.0.0 | 2026-12-18 | 2 |"));
+        assert!(markdown.contains("| new-lib | 1.0.0 | 間接依存パッケージ | 2026-12-18 | 2 |"));
     }
 
     #[test]

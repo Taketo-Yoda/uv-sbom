@@ -241,7 +241,11 @@ where
 
         // Step 11.2: Fresh release check if requested
         let fresh_release_report = self
-            .check_fresh_releases_if_requested(&request, &filtered_packages)
+            .check_fresh_releases_if_requested(
+                &request,
+                &filtered_packages,
+                dependency_graph.as_ref(),
+            )
             .await?;
 
         // Step 11.5: Build the --explain dependency-path view if requested.

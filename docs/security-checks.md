@@ -334,7 +334,7 @@ uv-sbom --check-fresh-releases --check-yanked --check-abandoned
 
 **Output:**
 - **Summary table row**: `| Fresh releases | N | ⚠️ |`, shown only when at least one fresh release is found. When nothing is found, neither the row nor the section appears
-- **Fresh Releases section**: Table with Package, Version, Upload Date (UTC), and Days Since Release, followed by a short note on why recent releases deserve review
+- **Fresh Releases section**: Table with Package, Version, Type (direct or transitive dependency), Upload Date (UTC), and Days Since Release, followed by a short note on why recent releases deserve review
 - With `--workspace`, each member's SBOM lists its own fresh releases, and the aggregate summary names the affected members (`Members with fresh releases: ...`)
 
 **Warning-only:** fresh releases never change the exit code. A run whose only findings are fresh releases exits with code **0**.
@@ -350,10 +350,10 @@ fresh_release_days: 3  # optional, default: 7
 Because the result depends on the current date, no example project produces output with the default 7-day window permanently. To see the section with real data, widen the window:
 
 ```bash
-uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 30 --no-check-cve -f markdown
+uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 60 --no-check-cve -f markdown
 ```
 
-**Example output** (run on 2026-12-20; your dates and results will differ):
+**Example output** (run on 2026-12-31; your dates and results will differ):
 
 ```markdown
 | Fresh releases | 2 | ⚠️ |
@@ -362,12 +362,12 @@ uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-relea
 ```markdown
 ## ⚠️ Fresh Releases
 
-2 locked package version(s) were published to PyPI within the last 30 day(s).
+2 locked package version(s) were published to PyPI within the last 60 day(s).
 
-| Package | Version | Upload Date (UTC) | Days Since Release |
-|---------|---------|-------------------|--------------------|
-| charset-normalizer | 3.5.3 | 2026-11-23 | 27 |
-| certifi | 2026.11.20 | 2026-11-20 | 29 |
+| Package | Version | Type | Upload Date (UTC) | Days Since Release |
+|---------|---------|------|-------------------|--------------------|
+| charset-normalizer | 3.5.3 | Transitive dependencies | 2026-11-23 | 37 |
+| certifi | 2026.11.20 | Transitive dependencies | 2026-11-20 | 39 |
 
 > Newly published versions have had little time for community review, and supply-chain attacks such as compromised maintainer accounts are often discovered within days of a release. Consider waiting until these versions pass the threshold, or review their changes before deploying to production.
 ```

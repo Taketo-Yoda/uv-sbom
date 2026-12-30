@@ -5,6 +5,7 @@ use crate::sbom_generation::domain::Package;
 use crate::shared::Result;
 use chrono::{DateTime, Duration, Utc};
 use futures::stream::{self, StreamExt};
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 const MAX_CONCURRENT: usize = 10;
@@ -38,14 +39,17 @@ impl<RR: ReleaseRepository> CheckFreshReleasesUseCase<RR> {
     /// threshold.
     ///
     /// `source_map` classifies each package's origin; non-PyPI packages are
-    /// never sent to the repository. `now` is the reference time the elapsed
-    /// time is measured against. A version is fresh when less than
+    /// never sent to the repository. `direct_names` holds the names of the
+    /// project's direct dependencies and decides each finding's `is_direct`.
+    /// `now` is the reference time the elapsed time is measured against.
+    /// A version is fresh when less than
     /// `threshold_days` full days have passed since its upload; a version
     /// exactly `threshold_days` old is not.
     pub async fn check_with_progress(
         &self,
         packages: Vec<Package>,
         source_map: &PackageSourceMap,
+        direct_names: &HashSet<&str>,
         now: DateTime<Utc>,
         threshold_days: u64,
     ) -> Result<FreshReleaseReport> {
@@ -55,7 +59,12 @@ impl<RR: ReleaseRepository> CheckFreshReleasesUseCase<RR> {
             .collect();
 
         let fetched = self.fetch_all(pypi_packages).await;
-        Ok(Self::build_report(fetched, now, threshold_days))
+        Ok(Self::build_report(
+            fetched,
+            direct_names,
+            now,
+            threshold_days,
+        ))
     }
 
     async fn fetch_all(&self, packages: Vec<Package>) -> Vec<FetchOutcome> {
@@ -87,6 +96,7 @@ impl<RR: ReleaseRepository> CheckFreshReleasesUseCase<RR> {
 
     fn build_report(
         fetched: Vec<FetchOutcome>,
+        direct_names: &HashSet<&str>,
         now: DateTime<Utc>,
         threshold_days: u64,
     ) -> FreshReleaseReport {
@@ -106,6 +116,7 @@ impl<RR: ReleaseRepository> CheckFreshReleasesUseCase<RR> {
                 Some(FreshReleaseView {
                     name: package.name().to_string(),
                     version: package.version().to_string(),
+                    is_direct: direct_names.contains(package.name()),
                     upload_time,
                     days_since_release: u64::try_from(elapsed.num_days()).unwrap_or(0),
                 })
@@ -192,7 +203,13 @@ mod tests {
         threshold_days: u64,
     ) -> FreshReleaseReport {
         CheckFreshReleasesUseCase::new(repo)
-            .check_with_progress(packages, &PackageSourceMap::new(), now(), threshold_days)
+            .check_with_progress(
+                packages,
+                &PackageSourceMap::new(),
+                &HashSet::new(),
+                now(),
+                threshold_days,
+            )
             .await
             .unwrap()
     }
@@ -335,10 +352,34 @@ mod tests {
             pkg("pypi-pkg", "1.0.0"),
         ];
         let report = CheckFreshReleasesUseCase::new(repo)
-            .check_with_progress(packages, &source_map, now(), 7)
+            .check_with_progress(packages, &source_map, &HashSet::new(), now(), 7)
             .await
             .unwrap();
         assert_eq!(report.total_count(), 1);
         assert_eq!(report.findings[0].name, "pypi-pkg");
+    }
+
+    #[tokio::test]
+    async fn test_is_direct_set_from_direct_names() {
+        let repo = MockReleaseRepository::with_responses([
+            ("direct-pkg", ago(Duration::hours(1))),
+            ("transitive-pkg", ago(Duration::hours(2))),
+        ]);
+        let direct_names: HashSet<&str> = ["direct-pkg"].into_iter().collect();
+        let report = CheckFreshReleasesUseCase::new(repo)
+            .check_with_progress(
+                vec![pkg("direct-pkg", "1.0.0"), pkg("transitive-pkg", "1.0.0")],
+                &PackageSourceMap::new(),
+                &direct_names,
+                now(),
+                7,
+            )
+            .await
+            .unwrap();
+        assert_eq!(report.total_count(), 2);
+        assert_eq!(report.findings[0].name, "direct-pkg");
+        assert!(report.findings[0].is_direct);
+        assert_eq!(report.findings[1].name, "transitive-pkg");
+        assert!(!report.findings[1].is_direct);
     }
 }
