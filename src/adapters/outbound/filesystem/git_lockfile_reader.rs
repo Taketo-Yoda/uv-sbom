@@ -1,5 +1,5 @@
-use super::lockfile_parser::parse_lockfile_content;
-use crate::ports::outbound::{DiffLockfileReader, DiffSource};
+use super::lockfile_parser::{parse_lockfile_content, parse_package_sources};
+use crate::ports::outbound::{DiffLockfileReader, DiffSource, PackageSourceMap};
 use crate::sbom_generation::domain::Package;
 use crate::shared::error::SbomError;
 use crate::shared::security::{
@@ -25,54 +25,62 @@ impl Default for GitLockfileReader {
 
 impl DiffLockfileReader for GitLockfileReader {
     fn read_base_packages(&self, source: &DiffSource, project_path: &Path) -> Result<Vec<Package>> {
-        match source {
-            DiffSource::GitRef(ref_name) => {
-                validate_git_ref(ref_name)?;
+        let content = read_base_content(source, project_path)?;
+        let (packages, _) = parse_lockfile_content(&content, project_path)?;
+        Ok(packages)
+    }
 
-                let mut cmd = Command::new("git");
-                cmd.args(["show", &format!("{}:./uv.lock", ref_name)])
-                    .current_dir(project_path);
-                sanitize_command_env(&mut cmd);
-                let output = cmd.output().map_err(|e| SbomError::FileReadError {
+    fn read_base_package_sources(
+        &self,
+        source: &DiffSource,
+        project_path: &Path,
+    ) -> Result<PackageSourceMap> {
+        let content = read_base_content(source, project_path)?;
+        parse_package_sources(&content, project_path)
+    }
+}
+
+/// Reads the raw base `uv.lock` content from a git ref or a file path.
+fn read_base_content(source: &DiffSource, project_path: &Path) -> Result<String> {
+    match source {
+        DiffSource::GitRef(ref_name) => {
+            validate_git_ref(ref_name)?;
+
+            let mut cmd = Command::new("git");
+            cmd.args(["show", &format!("{}:./uv.lock", ref_name)])
+                .current_dir(project_path);
+            sanitize_command_env(&mut cmd);
+            let output = cmd.output().map_err(|e| SbomError::FileReadError {
+                path: project_path.join("uv.lock"),
+                details: format!(
+                    "Failed to invoke git: {}. Ensure `git` is installed and on PATH.",
+                    e
+                ),
+            })?;
+
+            if !output.status.success() {
+                let stderr = redact_url_credentials_in_text(
+                    &crate::shared::security::sanitize_control_chars(&String::from_utf8_lossy(
+                        &output.stderr,
+                    )),
+                );
+                return Err(SbomError::FileReadError {
                     path: project_path.join("uv.lock"),
-                    details: format!(
-                        "Failed to invoke git: {}. Ensure `git` is installed and on PATH.",
-                        e
-                    ),
-                })?;
-
-                if !output.status.success() {
-                    let stderr = redact_url_credentials_in_text(
-                        &crate::shared::security::sanitize_control_chars(&String::from_utf8_lossy(
-                            &output.stderr,
-                        )),
-                    );
-                    return Err(SbomError::FileReadError {
-                        path: project_path.join("uv.lock"),
-                        details: format!(
-                            "git show {}:./uv.lock failed: {}",
-                            ref_name,
-                            stderr.trim()
-                        ),
-                    }
-                    .into());
+                    details: format!("git show {}:./uv.lock failed: {}", ref_name, stderr.trim()),
                 }
+                .into());
+            }
 
-                let content = String::from_utf8(output.stdout).map_err(|_| {
-                    SbomError::LockfileParseError {
-                        path: project_path.join("uv.lock"),
-                        details: "git show output is not valid UTF-8".to_string(),
-                    }
+            let content =
+                String::from_utf8(output.stdout).map_err(|_| SbomError::LockfileParseError {
+                    path: project_path.join("uv.lock"),
+                    details: "git show output is not valid UTF-8".to_string(),
                 })?;
 
-                let (packages, _) = parse_lockfile_content(&content, project_path)?;
-                Ok(packages)
-            }
-            DiffSource::FilePath(path) => {
-                let content = read_file_with_security(path, "uv.lock (diff base)", MAX_FILE_SIZE)?;
-                let (packages, _) = parse_lockfile_content(&content, project_path)?;
-                Ok(packages)
-            }
+            Ok(content)
+        }
+        DiffSource::FilePath(path) => {
+            read_file_with_security(path, "uv.lock (diff base)", MAX_FILE_SIZE)
         }
     }
 }
