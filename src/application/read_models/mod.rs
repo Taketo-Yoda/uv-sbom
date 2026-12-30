@@ -27,7 +27,7 @@ pub mod yanked_package;
 #[allow(unused_imports)]
 pub use abandoned_package::{AbandonedPackageView, AbandonedPackagesReport};
 #[allow(unused_imports)]
-pub use component_view::{ComponentView, LicenseView};
+pub use component_view::{component_bom_ref, ComponentView, LicenseView};
 #[allow(unused_imports)]
 pub use cve_delta_view::{CveDeltaEntry, CveDeltaView};
 #[allow(unused_imports)]

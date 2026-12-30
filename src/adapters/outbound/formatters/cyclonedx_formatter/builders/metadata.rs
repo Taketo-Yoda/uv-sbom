@@ -1,4 +1,4 @@
-use crate::application::read_models::SbomMetadataView;
+use crate::application::read_models::{component_bom_ref, SbomMetadataView};
 
 use super::super::schema::{Metadata, MetadataComponent, Property, Tool};
 
@@ -6,7 +6,7 @@ use super::super::schema::{Metadata, MetadataComponent, Property, Tool};
 pub(in super::super) fn build(metadata: &SbomMetadataView) -> Metadata {
     let component = metadata.component.as_ref().map(|c| MetadataComponent {
         component_type: "application".to_string(),
-        bom_ref: format!("{}-{}", c.name, c.version),
+        bom_ref: component_bom_ref(&c.name, &c.version),
         name: c.name.clone(),
         version: c.version.clone(),
     });

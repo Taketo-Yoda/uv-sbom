@@ -139,6 +139,8 @@ pub(super) static EN_MESSAGES: Messages = Messages {
     warn_baseline_not_found: "⚠ Baseline file not found: {}. Running without baseline filtering.",
     progress_baseline_suppressed: "📋 Suppressed {} finding(s) via vulnerability baseline",
     progress_baseline_updated: "📋 Updated vulnerability baseline: {} ({} entries)",
+    progress_generating_vex: "📝 Generating CycloneDX VEX document from vulnerability suppressions...",
+    progress_vex_statements: "📋 VEX document contains {} statement(s)",
     footnote_baseline_suppressed: "_Note: {} previously-baselined finding(s) suppressed._",
     progress_fetching_abandoned: "🔍 Fetching package maintenance information...",
     progress_abandoned_found: "✅ Abandoned check complete: {} package(s) abandoned ({} direct, {} transitive), threshold: {} days",

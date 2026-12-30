@@ -139,6 +139,8 @@ pub(super) static JA_MESSAGES: Messages = Messages {
     warn_baseline_not_found: "⚠ ベースラインファイルが見つかりません: {}。ベースラインフィルタリングなしで実行します。",
     progress_baseline_suppressed: "📋 脆弱性ベースラインにより {} 件の検出結果を抑制しました",
     progress_baseline_updated: "📋 脆弱性ベースラインを更新しました: {}（{}件）",
+    progress_generating_vex: "📝 脆弱性の抑制情報から CycloneDX VEX ドキュメントを生成しています...",
+    progress_vex_statements: "📋 VEX ドキュメントのステートメント数: {}件",
     footnote_baseline_suppressed: "_注: ベースラインにより {} 件の既知の検出結果が抑制されています。_",
     progress_fetching_abandoned: "🔍 パッケージのメンテナンス情報を取得中...",
     progress_abandoned_found: "✅ 放置パッケージチェック完了: {}件放置（直接: {}件、間接: {}件）、しきい値: {}日",

@@ -1,7 +1,7 @@
 use crate::sbom_generation::domain::{DependencyGraph, EnrichedPackage};
 use crate::sbom_generation::policies::spdx_license_map;
 
-use super::super::component_view::{ComponentView, LicenseView};
+use super::super::component_view::{component_bom_ref, ComponentView, LicenseView};
 
 pub(super) fn build_components(
     packages: &[EnrichedPackage],
@@ -17,7 +17,7 @@ fn build_component(enriched: &EnrichedPackage, graph: Option<&DependencyGraph>) 
     let name = enriched.package.name();
     let version = enriched.package.version();
 
-    let bom_ref = format!("{}-{}", name, version);
+    let bom_ref = component_bom_ref(name, version);
     let purl = format!("pkg:pypi/{}@{}", name, version);
 
     let is_direct = graph

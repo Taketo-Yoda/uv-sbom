@@ -28,11 +28,14 @@ use crate::cli::config_resolver::{load_config, merge_config, resolve_lang, Merge
 use crate::cli::error_display::{render_config_error, render_error_chain};
 use crate::cli::exclude_groups::resolve_exclude_groups;
 use crate::cli::exit_code::scan_exit_code;
+use crate::cli::export_vex::run_export_vex;
 use crate::cli::incident::{
     incident_exit_code, parse_incident_target, resolve_incident_format, IncidentFormatError,
 };
 use crate::cli::locale::detect_locale;
-use crate::cli::runner::{display_banner, resolve_suggest_fix, validate_project_path};
+use crate::cli::runner::{
+    display_banner, load_baseline, presenter_type_for, resolve_suggest_fix, validate_project_path,
+};
 use crate::cli::sarif_location::resolve_lockfile_uri;
 use crate::cli::startup_warnings::{
     print_startup_warnings, warn_if_format_defaulted, warn_if_no_license_policy,
@@ -285,14 +288,6 @@ fn build_sbom_request(merged: &MergedConfig, context: SbomRequestContext) -> Res
         .baseline(context.baseline)
         .locale(context.locale)
         .build()
-}
-
-/// Builds the `PresenterType` for `--output`: a file when given, else stdout.
-fn presenter_type_for(output: Option<String>) -> PresenterType {
-    match output {
-        Some(path) => PresenterType::File(PathBuf::from(path)),
-        None => PresenterType::Stdout,
-    }
 }
 
 /// Resolves the project's own name/version from the lockfile response, for use
@@ -583,6 +578,17 @@ pub async fn run_cli() -> ExitCode {
         }
     }
 
+    // Handle --export-vex before normal flow (#1412)
+    if args.export_vex {
+        return match run_export_vex(args) {
+            Ok(exit_code) => exit_code,
+            Err(e) => {
+                print_error_chain(&e, msgs);
+                ExitCode::ApplicationError
+            }
+        };
+    }
+
     // Run the main application logic
     match run(args).await {
         Ok(exit_code) => exit_code,
@@ -657,26 +663,7 @@ async fn run(args: Args) -> Result<ExitCode> {
 
     // Load vulnerability baseline if --baseline is set
     let baseline_repo = BaselineFileRepository;
-    let baseline = if let Some(ref baseline_path) = merged.baseline_file {
-        match baseline_repo.load(Path::new(baseline_path))? {
-            Some(b) => {
-                eprintln!(
-                    "{}",
-                    Messages::format(msgs.progress_baseline_loaded, &[baseline_path])
-                );
-                Some(b)
-            }
-            None => {
-                eprintln!(
-                    "{}",
-                    Messages::format(msgs.warn_baseline_not_found, &[baseline_path])
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
+    let baseline = load_baseline(merged.baseline_file.as_deref(), msgs)?;
 
     let update_baseline = args.update_baseline;
     let existing_baseline = if update_baseline {

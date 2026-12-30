@@ -1,6 +1,12 @@
 use owo_colors::OwoColorize;
 
+use std::path::{Path, PathBuf};
+
+use crate::adapters::outbound::factories::PresenterType;
+use crate::adapters::outbound::filesystem::BaselineFileRepository;
 use crate::i18n::Messages;
+use crate::ports::outbound::BaselineRepository;
+use crate::sbom_generation::domain::baseline::VulnerabilityBaseline;
 use crate::shared::security::sanitize_uv_command_env;
 use crate::shared::Result;
 
@@ -56,6 +62,45 @@ pub fn resolve_suggest_fix(
 /// - Path canonicalization for traversal prevention
 pub fn validate_project_path(path: &std::path::Path) -> Result<()> {
     crate::shared::security::validate_directory_path(path)
+}
+
+/// Loads the vulnerability baseline at `path` (`--baseline` / `baseline_file`),
+/// printing a progress line when it is loaded and a warning when the file does
+/// not exist (the run then continues without a baseline). Shared by normal mode
+/// and `--export-vex` mode (#1412).
+///
+/// # Errors
+///
+/// Returns an error when the baseline file exists but cannot be read safely
+/// or is not a valid baseline document (see `BaselineFileRepository::load`).
+pub fn load_baseline(path: Option<&str>, msgs: &Messages) -> Result<Option<VulnerabilityBaseline>> {
+    let Some(baseline_path) = path else {
+        return Ok(None);
+    };
+    match BaselineFileRepository.load(Path::new(baseline_path))? {
+        Some(b) => {
+            eprintln!(
+                "{}",
+                Messages::format(msgs.progress_baseline_loaded, &[baseline_path])
+            );
+            Ok(Some(b))
+        }
+        None => {
+            eprintln!(
+                "{}",
+                Messages::format(msgs.warn_baseline_not_found, &[baseline_path])
+            );
+            Ok(None)
+        }
+    }
+}
+
+/// Builds the `PresenterType` for `--output`: a file when given, else stdout.
+pub fn presenter_type_for(output: Option<String>) -> PresenterType {
+    match output {
+        Some(path) => PresenterType::File(PathBuf::from(path)),
+        None => PresenterType::Stdout,
+    }
 }
 
 #[cfg(test)]
