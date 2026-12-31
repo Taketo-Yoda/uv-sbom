@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **URL credentials in query strings and subprocess stderr are now masked** — `redact_url_credentials` now masks values of sensitive query keys (`token`, `access_token`, `key`, `api_key`, `secret`, `password`, `passwd`, `auth`), strips URL fragments, and removes userinfo even when the password contains `@` or the host starts with a non-alphanumeric character. The same masking is applied to `uv` and `git` stderr before it is relayed in errors. (#1304)
 - **CycloneDX JSON output now writes lowercase severity values** — `vulnerabilities[].ratings[].severity` was emitted in uppercase (`"HIGH"`, `"UNKNOWN"`), but the CycloneDX schema defines it as a lowercase enum (`critical`, `high`, `medium`, `low`, `info`, `none`, `unknown`), so consumers that validate the BOM strictly rejected documents containing vulnerabilities. Severity values are now lowercase enum members; Markdown and other formatters keep their current labels. Consumers that matched the uppercase values in CycloneDX output need to switch to lowercase (#1420)
 
+### Security
+- **Files read through the hardened file reader can no longer be swapped for a symlink or FIFO between validation and opening** — on Unix, `uv.lock`, `pyproject.toml`, baseline, and config files are now opened with `O_NOFOLLOW | O_NONBLOCK`, and the opened file's device and inode must match the validated path. A symlink swapped in after the checks is rejected instead of followed, a swapped-in FIFO is rejected without blocking, and a same-size replacement file is detected. Error messages are unchanged; non-Unix platforms keep their current behavior (#1414)
+
 ## [4.4.0] - 2026-12-26
 
 ### Added
