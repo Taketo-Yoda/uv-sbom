@@ -16,6 +16,10 @@ pub struct FreshReleaseView {
     pub name: String,
     /// Package version as listed in the lockfile
     pub version: String,
+    /// Whether the package is a direct dependency of the project.
+    ///
+    /// `false` when no dependency graph is available.
+    pub is_direct: bool,
     /// Upload time of the locked version's most recent file on PyPI.
     ///
     /// Versions whose upload time is unknown are excluded at report
@@ -61,6 +65,7 @@ mod tests {
         FreshReleaseView {
             name: name.to_string(),
             version: "1.0.0".to_string(),
+            is_direct: false,
             upload_time: Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
             days_since_release: days,
         }

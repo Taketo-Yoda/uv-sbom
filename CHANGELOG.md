@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CycloneDX JSON output now records generation context** — `metadata.properties` carries `uv-sbom:git-commit` (when run inside a git repository), `uv-sbom:lockfile-sha256`, and `uv-sbom:uv-version` (when `uv` is available). A value that cannot be determined is omitted rather than reported as an error (#1248, #1404)
 
 ### Changed
+- **The Markdown "Fresh Releases" table now shows whether each package is a direct or transitive dependency** — a new Type column ("Direct dependencies" / "Transitive dependencies"; `--lang ja`: 直接依存パッケージ / 間接依存パッケージ) sits after Version, matching the Yanked and Abandoned sections. A direct dependency can be pinned right away, while a transitive one needs a constraint or a parent upgrade. SARIF output is unchanged (#1344)
 - **CycloneDX JSON output now declares `specVersion` 1.7** (ECMA-424 2nd edition) instead of 1.6. CycloneDX 1.7 is backward-compatible with 1.6 and every field emitted before is kept; consumers that pin `specVersion` to `"1.6"` need to accept `"1.7"` (#1248, #1403)
 
 ### Fixed

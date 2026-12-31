@@ -8,7 +8,7 @@ use crate::ports::outbound::{
     ProgressReporter, ProjectConfigReader, PythonCompatibilityRepository, ReleaseRepository,
     VulnerabilityRepository, YankedStatusRepository,
 };
-use crate::sbom_generation::domain::{Package, UvLockSimulator};
+use crate::sbom_generation::domain::{DependencyGraph, Package, UvLockSimulator};
 use crate::shared::Result;
 use chrono::Utc;
 
@@ -32,10 +32,13 @@ where
     ///
     /// Returns `None` when the check is disabled or no release repository is
     /// configured. The check is warning-only: findings never change the exit code.
+    /// When `dependency_graph` is `None`, `is_direct` defaults to `false` for all
+    /// packages — consistent with `check_yanked_if_requested`.
     pub(in crate::application::use_cases::generate_sbom) async fn check_fresh_releases_if_requested(
         &self,
         request: &SbomRequest,
         packages: &[Package],
+        dependency_graph: Option<&DependencyGraph>,
     ) -> Result<Option<FreshReleaseReport>> {
         if !request.check_fresh_releases {
             return Ok(None);
@@ -53,11 +56,13 @@ where
             .required
             .lockfile_reader
             .read_and_parse_package_sources(&request.project_path)?;
+        let direct_names = Self::resolve_direct_names(dependency_graph);
 
         let report = CheckFreshReleasesUseCase::new(repo.clone())
             .check_with_progress(
                 packages.to_vec(),
                 &source_map,
+                &direct_names,
                 Utc::now(),
                 request.fresh_release_days,
             )
@@ -123,7 +128,7 @@ mod tests {
             .build();
 
         let result = use_case
-            .check_fresh_releases_if_requested(&default_request(), &packages())
+            .check_fresh_releases_if_requested(&default_request(), &packages(), None)
             .await
             .unwrap();
 
@@ -135,7 +140,7 @@ mod tests {
         let use_case = UseCaseBuilder::default().with_lockfile(packages()).build();
 
         let result = use_case
-            .check_fresh_releases_if_requested(&fresh_request(7), &packages())
+            .check_fresh_releases_if_requested(&fresh_request(7), &packages(), None)
             .await
             .unwrap();
 
@@ -150,7 +155,7 @@ mod tests {
             .build();
 
         let report = use_case
-            .check_fresh_releases_if_requested(&fresh_request(7), &packages())
+            .check_fresh_releases_if_requested(&fresh_request(7), &packages(), None)
             .await
             .unwrap()
             .expect("check enabled with a repository → Some");
@@ -169,7 +174,7 @@ mod tests {
             .build();
 
         let report = use_case
-            .check_fresh_releases_if_requested(&fresh_request(60), &packages())
+            .check_fresh_releases_if_requested(&fresh_request(60), &packages(), None)
             .await
             .unwrap()
             .unwrap();
@@ -192,7 +197,7 @@ mod tests {
             .build();
 
         let report = use_case
-            .check_fresh_releases_if_requested(&fresh_request(7), &packages())
+            .check_fresh_releases_if_requested(&fresh_request(7), &packages(), None)
             .await
             .unwrap()
             .unwrap();
@@ -225,5 +230,55 @@ mod tests {
         let response = use_case.execute(default_request()).await.unwrap();
 
         assert!(response.fresh_release_report.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_check_fresh_releases_is_direct_from_dependency_graph() {
+        use crate::sbom_generation::domain::{DependencyGraph, PackageName};
+
+        let repo = MockReleaseRepository::with_upload_times([
+            ("direct", Utc::now() - Duration::days(1)),
+            ("transitive", Utc::now() - Duration::days(2)),
+        ]);
+        let packages = vec![pkg("direct", "1.0.0"), pkg("transitive", "1.0.0")];
+        let use_case = UseCaseBuilder::default()
+            .with_lockfile(packages.clone())
+            .with_release_repo(repo)
+            .build();
+
+        let direct = vec![PackageName::new("direct".to_string()).unwrap()];
+        let graph = DependencyGraph::new(direct, Default::default(), Default::default());
+
+        let report = use_case
+            .check_fresh_releases_if_requested(&fresh_request(7), &packages, Some(&graph))
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(report.total_count(), 2);
+        let direct = report.findings.iter().find(|f| f.name == "direct").unwrap();
+        let transitive = report
+            .findings
+            .iter()
+            .find(|f| f.name == "transitive")
+            .unwrap();
+        assert!(direct.is_direct);
+        assert!(!transitive.is_direct);
+    }
+
+    #[tokio::test]
+    async fn test_check_fresh_releases_without_graph_marks_all_transitive() {
+        let use_case = UseCaseBuilder::default()
+            .with_lockfile(packages())
+            .with_release_repo(repo())
+            .build();
+
+        let report = use_case
+            .check_fresh_releases_if_requested(&fresh_request(7), &packages(), None)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert!(report.findings.iter().all(|f| !f.is_direct));
     }
 }
