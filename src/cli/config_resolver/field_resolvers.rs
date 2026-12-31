@@ -165,7 +165,7 @@ pub(super) fn validate_config_lang(
     config_value: Option<&str>,
 ) -> std::result::Result<(), ConfigError> {
     if let Some(value) = config_value {
-        if Locale::from_str(value).is_none() {
+        if value.parse::<Locale>().is_err() {
             return Err(ConfigError::InvalidLang {
                 value: value.to_string(),
             });
@@ -181,7 +181,7 @@ pub(super) fn validate_config_lang(
 /// `validate_config_lang` before this function is called; the safety-net
 /// fallback is kept for defence-in-depth.
 pub fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
-    cli.or_else(|| config.and_then(Locale::from_str))
+    cli.or_else(|| config.and_then(|c| c.parse::<Locale>().ok()))
         .unwrap_or(Locale::En)
 }
 

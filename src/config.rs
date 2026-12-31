@@ -90,7 +90,7 @@ pub enum ConfigError {
     #[error("Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{value}\"")]
     InvalidSeverityThreshold { value: String },
 
-    /// `validate_config` found a top-level `lang` value that `Locale::from_str`
+    /// `validate_config` found a top-level `lang` value that `Locale`'s `FromStr` impl
     /// would reject (accepted: `en`, `ja`).
     #[error("Invalid config: lang must be one of: en, ja. Got: \"{value}\"")]
     InvalidLang { value: String },
