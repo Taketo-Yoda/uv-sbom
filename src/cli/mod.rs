@@ -370,8 +370,8 @@ const EXPORT_VEX_CONFLICTS: [&str; 25] = [
 pub const DEFAULT_DEPENDENCY_TREE_DEPTH: u32 = 3;
 
 fn parse_lang(s: &str) -> Result<Locale, String> {
-    Locale::from_str(s)
-        .ok_or_else(|| format!("Invalid language: '{}'. Supported languages: en, ja", s))
+    s.parse::<Locale>()
+        .map_err(|_| format!("Invalid language: '{}'. Supported languages: en, ja", s))
 }
 
 fn parse_severity_threshold(s: &str) -> Result<Severity, String> {

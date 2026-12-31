@@ -32,16 +32,29 @@ pub enum Locale {
     Ja,
 }
 
-impl Locale {
+/// Error returned when parsing an unsupported locale string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParseLocaleError;
+
+impl std::fmt::Display for ParseLocaleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unsupported locale")
+    }
+}
+
+impl std::error::Error for ParseLocaleError {}
+
+impl std::str::FromStr for Locale {
+    type Err = ParseLocaleError;
+
     /// Parse a locale from a BCP 47 language tag string.
     ///
-    /// Returns `None` for unsupported locales.
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Option<Self> {
+    /// Returns `Err(ParseLocaleError)` for unsupported locales.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "en" => Some(Self::En),
-            "ja" => Some(Self::Ja),
-            _ => None,
+            "en" => Ok(Self::En),
+            "ja" => Ok(Self::Ja),
+            _ => Err(ParseLocaleError),
         }
     }
 }
@@ -513,19 +526,19 @@ mod tests {
 
     #[test]
     fn test_locale_from_str_en() {
-        assert_eq!(Locale::from_str("en"), Some(Locale::En));
+        assert_eq!("en".parse::<Locale>(), Ok(Locale::En));
     }
 
     #[test]
     fn test_locale_from_str_ja() {
-        assert_eq!(Locale::from_str("ja"), Some(Locale::Ja));
+        assert_eq!("ja".parse::<Locale>(), Ok(Locale::Ja));
     }
 
     #[test]
     fn test_locale_from_str_unknown() {
-        assert_eq!(Locale::from_str("fr"), None);
-        assert_eq!(Locale::from_str(""), None);
-        assert_eq!(Locale::from_str("EN"), None);
+        assert_eq!("fr".parse::<Locale>(), Err(ParseLocaleError));
+        assert_eq!("".parse::<Locale>(), Err(ParseLocaleError));
+        assert_eq!("EN".parse::<Locale>(), Err(ParseLocaleError));
     }
 
     #[test]

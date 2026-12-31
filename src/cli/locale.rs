@@ -62,9 +62,9 @@ where
             break;
         }
         if arg == "--lang" {
-            found = Some(iter.next().as_deref().and_then(Locale::from_str));
+            found = Some(iter.next().and_then(|v| v.parse::<Locale>().ok()));
         } else if let Some(value) = arg.strip_prefix("--lang=") {
-            found = Some(Locale::from_str(value));
+            found = Some(value.parse::<Locale>().ok());
         }
     }
     found.flatten()
@@ -91,7 +91,7 @@ where
 /// `ja`) and maps it to a supported locale.
 fn locale_from_env_value(value: &str) -> Option<Locale> {
     let code = value.split(['_', '.', '@']).next().unwrap_or_default();
-    Locale::from_str(&code.to_ascii_lowercase())
+    code.to_ascii_lowercase().parse::<Locale>().ok()
 }
 
 #[cfg(test)]
