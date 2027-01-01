@@ -752,7 +752,7 @@ mod tests {
     #[test]
     fn test_baseline_footnote_present_when_suppressed_count_positive() {
         // Integration check: the formatter must pass the model's count through to
-        // the vulnerability renderer (footnote text itself is tested in vuln_render.rs).
+        // the vulnerability renderer (footnote text itself is tested in vuln_render/).
         let mut model = test_fixtures::with_critical_vuln();
         model.baseline_suppressed_count = 3;
         let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
