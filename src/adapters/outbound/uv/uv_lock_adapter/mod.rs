@@ -14,7 +14,9 @@ use tokio::time::timeout;
 
 use crate::adapters::outbound::uv::UvWorkspaceReader;
 use crate::ports::outbound::WorkspaceReader;
-use crate::sbom_generation::domain::{SimulationResult, TargetedSimulationOutcome, UvLockSimulator};
+use crate::sbom_generation::domain::{
+    SimulationResult, TargetedSimulationOutcome, UvLockSimulator,
+};
 use crate::shared::security::{
     read_file_with_security, redact_url_credentials_in_text, sanitize_uv_async_command_env,
     validate_package_name, MAX_FILE_SIZE,
