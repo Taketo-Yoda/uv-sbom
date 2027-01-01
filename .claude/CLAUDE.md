@@ -405,13 +405,12 @@ When a type is re-exported with `pub use`, follow these rules:
    code to route through the re-export, or delete the re-export if nothing
    needs it.
 
-**Why**: This project has both a library and a binary target. `src/main.rs`
-declares its own module tree, so `cargo clippy --all-targets` compiles each
-module separately for each target. A `pub use` that is consumed only via the
-full module path (or only by tests) triggers `unused_imports` in the binary
-build. Adding `#[allow(unused_imports)]` silences the lint, but then the lint
-can no longer report when the re-export truly becomes unused — the same
-problem the speculative `#[allow(dead_code)]` ban prevents. In
+**Why**: A `pub use` that nothing imports through is flagged by the
+`unused_imports` lint — a useful signal that the re-export has no consumers
+and should be removed or that production code should be routed through it.
+Adding `#[allow(unused_imports)]` silences this lint, so it can no longer
+report when the re-export truly becomes unused — the same problem the
+speculative `#[allow(dead_code)]` ban prevents. In
 `src/application/read_models/mod.rs`, roughly half of the 15 such attributes
 silence nothing, misleading readers into thinking the re-exports are unused.
 
