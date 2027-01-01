@@ -11,7 +11,7 @@ intentional, permanent limitation — not a gap to be closed later.
 
 | Layer | Error text localized? | Where rendered |
 |-------|----------------------|----------------|
-| `src/main.rs` ad-hoc `bail!` | Yes (#833) | in place; `Messages` already in scope |
+| `src/cli/entrypoint.rs` ad-hoc `bail!` | Yes (#833) | in place; `Messages` already in scope |
 | `src/config.rs` | Yes (#834) | `src/cli/error_display.rs` renders typed `ConfigError` |
 | `src/application/use_cases/generate_sbom/filtering.rs` `bail!` | Yes (#870) | in place; `self.locale` in scope |
 | `src/adapters/outbound/filesystem/file_reader.rs` missing `pyproject.toml` | Yes (#870) | typed `ProjectConfigError`, localized in `filtering.rs` |
