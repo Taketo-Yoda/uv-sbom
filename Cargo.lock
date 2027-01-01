@@ -2442,6 +2442,7 @@ dependencies = [
  "futures",
  "indicatif",
  "jsonschema",
+ "libc",
  "owo-colors",
  "pep440_rs",
  "predicates",

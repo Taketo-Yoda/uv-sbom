@@ -1,6 +1,6 @@
 use crate::shared::error::SbomError;
 use crate::shared::Result;
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -49,24 +49,12 @@ pub fn validate_and_get_metadata(
 
     // Security check: Reject symbolic links
     if metadata.is_symlink() {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: format!("{} is a symbolic link", file_description),
-            hint:
-                "For security reasons, symbolic links are not allowed. Use a regular file instead."
-                    .to_string(),
-        }
-        .into());
+        return Err(symlink_error(path, file_description).into());
     }
 
     // Security check: Must be a regular file
     if !metadata.is_file() {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: format!("{} is not a regular file", file_description),
-            hint: "Please specify a regular file, not a directory or special file.".to_string(),
-        }
-        .into());
+        return Err(not_regular_file_error(path, file_description).into());
     }
 
     // Security check: File size limit
@@ -92,6 +80,9 @@ pub fn validate_and_get_metadata(
 /// - TOCTOU mitigation by verifying metadata after opening
 /// - A bounded read: at most `max_size` bytes are read, so a file that grows
 ///   after the metadata checks is rejected instead of read without limit (#1301)
+/// - On unix, closing the validation-to-open swap window: the file is opened
+///   with `O_NOFOLLOW | O_NONBLOCK` and its device/inode must match the
+///   validated path (#1414)
 ///
 /// # Arguments
 /// * `path` - The path to the file to read
@@ -112,12 +103,71 @@ pub fn read_file_with_security(
 ) -> Result<String> {
     // Validate and get initial metadata
     let validation = validate_and_get_metadata(path, file_description, max_size)?;
-    let initial_size = validation.metadata.len();
 
-    // Open file
-    let file = File::open(path).map_err(|e| SbomError::FileReadError {
+    let file = open_validated(path, file_description, &validation.metadata)?;
+
+    read_bounded_to_string(file, path, file_description, max_size)
+}
+
+fn symlink_error(path: &Path, file_description: &str) -> SbomError {
+    SbomError::SecurityError {
         path: path.to_path_buf(),
-        details: format!("Failed to open {}: {}", file_description, e),
+        reason: format!("{} is a symbolic link", file_description),
+        hint: "For security reasons, symbolic links are not allowed. Use a regular file instead."
+            .to_string(),
+    }
+}
+
+fn not_regular_file_error(path: &Path, file_description: &str) -> SbomError {
+    SbomError::SecurityError {
+        path: path.to_path_buf(),
+        reason: format!("{} is not a regular file", file_description),
+        hint: "Please specify a regular file, not a directory or special file.".to_string(),
+    }
+}
+
+fn file_changed_error(path: &Path) -> SbomError {
+    SbomError::SecurityError {
+        path: path.to_path_buf(),
+        reason: "File changed between validation and reading".to_string(),
+        hint: "This may indicate a TOCTOU attack. Please try again.".to_string(),
+    }
+}
+
+/// Opens a path already validated by [`validate_and_get_metadata`] and checks
+/// that the opened file is still the one that was validated.
+///
+/// On unix the file is opened with `O_NOFOLLOW` (a symlink swapped in after
+/// validation is rejected instead of followed) and `O_NONBLOCK` (a swapped-in
+/// FIFO does not block `open`), and the opened file's device and inode must
+/// match `initial` (#1414). On every platform the opened file must still be a
+/// regular file of the validated size.
+///
+/// # Errors
+/// Returns `SbomError::SecurityError` if the path is now a symlink (unix), the
+/// opened file is not a regular file, or it differs in size (or, on unix,
+/// device/inode) from `initial`; `SbomError::FileReadError` if opening or
+/// reading the opened file's metadata fails
+fn open_validated(path: &Path, file_description: &str, initial: &Metadata) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+
+    let file = options.open(path).map_err(|e| {
+        // ELOOP: the final component is a symlink (O_NOFOLLOW). It can also
+        // mean too many symlink levels in a parent; both are rejections.
+        #[cfg(unix)]
+        if e.raw_os_error() == Some(libc::ELOOP) {
+            return symlink_error(path, file_description);
+        }
+        SbomError::FileReadError {
+            path: path.to_path_buf(),
+            details: format!("Failed to open {}: {}", file_description, e),
+        }
     })?;
 
     // TOCTOU mitigation: Re-check metadata on the opened file descriptor
@@ -130,26 +180,25 @@ pub fn read_file_with_security(
     })?;
 
     // Verify file hasn't changed (same size indicates likely same file)
-    if fd_metadata.len() != initial_size {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: "File changed between validation and reading".to_string(),
-            hint: "This may indicate a TOCTOU attack. Please try again.".to_string(),
-        }
-        .into());
+    if fd_metadata.len() != initial.len() {
+        return Err(file_changed_error(path).into());
     }
 
     // The opened file must still be a regular file
     if !fd_metadata.is_file() {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: format!("{} is not a regular file", file_description),
-            hint: "Please specify a regular file, not a directory or special file.".to_string(),
-        }
-        .into());
+        return Err(not_regular_file_error(path, file_description).into());
     }
 
-    read_bounded_to_string(file, path, file_description, max_size)
+    // The opened file must be the very file that was validated
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fd_metadata.dev() != initial.dev() || fd_metadata.ino() != initial.ino() {
+            return Err(file_changed_error(path).into());
+        }
+    }
+
+    Ok(file)
 }
 
 /// Reads at most `max_size` bytes from `reader` as UTF-8.
@@ -710,6 +759,94 @@ mod tests {
         assert!(result.is_err());
         let err_string = format!("{}", result.unwrap_err());
         assert!(err_string.contains("not a regular file"));
+    }
+
+    fn assert_security_error_containing(err: anyhow::Error, needle: &str) {
+        match err.downcast_ref::<SbomError>() {
+            Some(SbomError::SecurityError { reason, .. }) => assert!(
+                reason.contains(needle),
+                "expected reason containing {needle:?}, got: {reason}"
+            ),
+            _ => panic!("expected SecurityError, got: {err}"),
+        }
+    }
+
+    #[test]
+    fn test_open_validated_accepts_unchanged_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        fs::write(&file_path, "same").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        assert!(open_validated(&file_path, "test file", &validation.metadata).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_validated_rejects_symlink_swapped_in_after_validation() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        let target = temp_dir.path().join("target.txt");
+        // Same length, so the size-equality check alone would not catch the swap
+        fs::write(&file_path, "same").unwrap();
+        fs::write(&target, "evil").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        fs::remove_file(&file_path).unwrap();
+        std::os::unix::fs::symlink(&target, &file_path).unwrap();
+
+        let err = open_validated(&file_path, "test file", &validation.metadata).unwrap_err();
+        assert_security_error_containing(err, "symbolic link");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_validated_rejects_fifo_swapped_in_without_blocking() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        // Empty, so the swapped-in FIFO passes the size check and reaches is_file()
+        fs::write(&file_path, "").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        fs::remove_file(&file_path).unwrap();
+        let created = std::process::Command::new("mkfifo")
+            .arg(&file_path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if !created {
+            return;
+        }
+
+        let (tx, rx) = mpsc::channel();
+        let path = file_path.clone();
+        let metadata = validation.metadata;
+        std::thread::spawn(move || {
+            let _ = tx.send(open_validated(&path, "test file", &metadata));
+        });
+        let result = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("open blocked on FIFO");
+        assert_security_error_containing(result.unwrap_err(), "not a regular file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_validated_rejects_regular_file_replaced_same_size() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        let other = temp_dir.path().join("other.txt");
+        fs::write(&file_path, "same").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        fs::write(&other, "evil").unwrap();
+        fs::rename(&other, &file_path).unwrap();
+
+        let err = open_validated(&file_path, "test file", &validation.metadata).unwrap_err();
+        assert_security_error_containing(err, "File changed between validation and reading");
     }
 
     #[test]
