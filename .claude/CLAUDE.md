@@ -289,7 +289,7 @@ role, wiring, or history matters.
 | `IncidentReport` / `IncidentFinding` / `IncidentVerdictView` / `ReleaseStatusView` / `IncidentGuidance` / `WorkspaceIncidentReport` / `MemberIncidentResult` | `src/application/read_models/incident_report.rs` | Read model for `--incident` |
 | `IncidentMarkdownFormatter` / `IncidentJsonFormatter` | `src/adapters/outbound/formatters/incident_markdown_formatter/` (`mod.rs`, `workspace.rs` since #969), `incident_json_formatter.rs` | Standalone formatters for `IncidentReport` |
 | `incident_exit_code` / `resolve_incident_format` / `parse_incident_target` / `ExitCode::AffectedNoReleasedFix` | `src/cli/incident.rs`, `src/shared/error.rs` | CLI-layer pure helpers for `--incident` |
-| `Severity::Unknown` / `scan_exit_code` | `src/sbom_generation/domain/vulnerability.rs`, `src/cli/exit_code.rs` | Keeps a vulnerability whose OSV details could not be fetched |
+| `Severity::Unknown` / `ScanFindings` | `src/sbom_generation/domain/vulnerability.rs`, `src/cli/exit_code.rs` | Keeps a vulnerability whose OSV details could not be fetched; `ScanFindings` maps all scan-mode results to exit codes (#1285) |
 | `resolve_exclude_groups` | `src/cli/exclude_groups.rs` | CLI-layer resolution of the groups to exclude |
 | `project_scope` helpers | `src/application/use_cases/project_scope.rs` | `pub(crate)` scope helpers shared by the generate and incident use cases |
 | `ProjectConfigError` | `src/ports/outbound/project_config_reader.rs` | Typed port-level error returned by `ProjectConfigReader` implementations |
