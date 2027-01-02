@@ -19,6 +19,8 @@ uv-sbom provides security and supply chain checks that run alongside SBOM genera
 - [Non-PyPI Source Detection](#non-pypi-source-detection)
 - [Python Version Compatibility Check](#python-version-compatibility-check)
 - [Exploitability Prioritization (`--check-exploitability`)](#exploitability-prioritization---check-exploitability)
+- [Minimum Elements Validation (`--check-minimum-elements`)](#minimum-elements-validation---check-minimum-elements)
+- [VEX Export (`--export-vex`)](#vex-export---export-vex)
 - [PyPI Link Verification](#pypi-link-verification)
 - [Exclude Pattern Input Validation](#exclude-pattern-input-validation)
 - [Scanning Untrusted Repositories](#scanning-untrusted-repositories)
@@ -332,7 +334,7 @@ uv-sbom --check-fresh-releases --check-yanked --check-abandoned
 
 **Output:**
 - **Summary table row**: `| Fresh releases | N | ⚠️ |`, shown only when at least one fresh release is found. When nothing is found, neither the row nor the section appears
-- **Fresh Releases section**: Table with Package, Version, Upload Date (UTC), and Days Since Release, followed by a short note on why recent releases deserve review
+- **Fresh Releases section**: Table with Package, Version, Type (direct or transitive dependency), Upload Date (UTC), and Days Since Release, followed by a short note on why recent releases deserve review
 - With `--workspace`, each member's SBOM lists its own fresh releases, and the aggregate summary names the affected members (`Members with fresh releases: ...`)
 
 **Warning-only:** fresh releases never change the exit code. A run whose only findings are fresh releases exits with code **0**.
@@ -348,10 +350,10 @@ fresh_release_days: 3  # optional, default: 7
 Because the result depends on the current date, no example project produces output with the default 7-day window permanently. To see the section with real data, widen the window:
 
 ```bash
-uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 30 --no-check-cve -f markdown
+uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 60 --no-check-cve -f markdown
 ```
 
-**Example output** (run on 2026-12-20; your dates and results will differ):
+**Example output** (run on 2026-12-31; your dates and results will differ):
 
 ```markdown
 | Fresh releases | 2 | ⚠️ |
@@ -360,12 +362,12 @@ uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-relea
 ```markdown
 ## ⚠️ Fresh Releases
 
-2 locked package version(s) were published to PyPI within the last 30 day(s).
+2 locked package version(s) were published to PyPI within the last 60 day(s).
 
-| Package | Version | Upload Date (UTC) | Days Since Release |
-|---------|---------|-------------------|--------------------|
-| charset-normalizer | 3.5.3 | 2026-11-23 | 27 |
-| certifi | 2026.11.20 | 2026-11-20 | 29 |
+| Package | Version | Type | Upload Date (UTC) | Days Since Release |
+|---------|---------|------|-------------------|--------------------|
+| charset-normalizer | 3.5.3 | Transitive dependencies | 2026-11-23 | 37 |
+| certifi | 2026.11.20 | Transitive dependencies | 2026-11-20 | 39 |
 
 > Newly published versions have had little time for community review, and supply-chain attacks such as compromised maintainer accounts are often discovered within days of a release. Consider waiting until these versions pass the threshold, or review their changes before deploying to production.
 ```
@@ -528,6 +530,260 @@ check_exploitability: true
 ```
 
 > **Note:** `--check-exploitability` requires CVE checking to be enabled and conflicts with `--no-check-cve`. It adds two network requests (FIRST.org EPSS API and CISA KEV catalog feed) per SBOM generation.
+
+## Minimum Elements Validation (`--check-minimum-elements`)
+
+Use `--check-minimum-elements <PROFILE>` to validate whether the SBOM data uv-sbom collected contains the fields that a regulatory profile requires. The check compares the data written to the CycloneDX JSON output (`--format json`) against a built-in checklist for the selected profile.
+
+This check is **informational only** — it does not change the exit code.
+
+```bash
+# Validate against the CISA 2026 minimum elements profile
+uv-sbom -p . --check-minimum-elements cisa2026 -f markdown
+
+# Validate against the BSI TR-03183-2 profile
+uv-sbom -p . --check-minimum-elements bsi -f markdown
+
+# Validate against the EU Cyber Resilience Act profile
+uv-sbom -p . --check-minimum-elements cra -f markdown
+```
+
+### Available Profiles
+
+| Profile | Standard | Fields Checked |
+|---------|----------|----------------|
+| `cisa2026` | CISA Minimum Elements (2026) | 7 |
+| `bsi` | BSI TR-03183-2 | 9 |
+| `cra` | EU Cyber Resilience Act | 8 |
+
+### Output
+
+Each field is reported as one of:
+
+- **✓** (present) — the field is present for all components
+- **◐** (partial) — the field is present for some but not all components
+- **✗** (missing) — the field is missing entirely
+
+**Example — CISA 2026** (run against [`examples/sample-project`](../examples/sample-project)):
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown
+```
+
+```markdown
+## Minimum Elements Check (CISA 2026)
+
+7 fields checked: 0 partial, 2 missing.
+
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
+- ✓ **Component Name**: name of each component
+- ✓ **Component Version**: version of each component
+- ✓ **Unique Identifier**: Package URL (PURL) of each component
+- ✓ **Dependency Relationship**: dependency graph between components
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
+- ✓ **Timestamp**: time the SBOM was generated
+```
+
+**Example — BSI TR-03183-2** (additional fields beyond CISA 2026):
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown
+```
+
+```markdown
+## Minimum Elements Check (BSI TR-03183-2)
+
+9 fields checked: 2 partial, 2 missing.
+
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
+- ✓ **Component Name**: name of each component
+- ✓ **Component Version**: version of each component
+- ✓ **Unique Identifier**: Package URL (PURL) of each component
+- ✓ **Dependency Relationship**: dependency graph between components
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
+- ✓ **Timestamp**: time the SBOM was generated
+- ◐ **Component Hash** (partial: not all components): SHA-256 hash of each component
+- ◐ **License Information** (partial: not all components): license of each component
+```
+
+**Example — EU CRA** (run against [`examples/sample-project`](../examples/sample-project)):
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cra -f markdown
+```
+
+```markdown
+## Minimum Elements Check (EU CRA)
+
+8 fields checked: 1 partial, 2 missing.
+
+- ✗ **Supplier Name**: supplier of each component; uv-sbom does not collect supplier information, so this is always reported as missing
+- ✓ **Component Name**: name of each component
+- ✓ **Component Version**: version of each component
+- ✓ **Unique Identifier**: Package URL (PURL) of each component
+- ✓ **Dependency Relationship**: dependency graph between components
+- ✗ **Author of SBOM Data**: person or organization that authored the SBOM data; uv-sbom records only the generating tool, so this is always reported as missing
+- ✓ **Timestamp**: time the SBOM was generated
+- ◐ **Component Hash** (partial: not all components): SHA-256 hash of each component
+```
+
+### Localization
+
+When `--lang ja` is set, the section heading and field labels are rendered in Japanese:
+
+```bash
+uv-sbom -p . --check-minimum-elements cisa2026 -f markdown --lang ja
+```
+
+**Config file equivalent:**
+```yaml
+check_minimum_elements: cisa2026
+```
+
+> **Note:** The validation checks the data that uv-sbom writes to the CycloneDX JSON output. The Markdown report does not display every checked field (e.g., dependency relationships are in the JSON `dependencies` array, not the Markdown table). A ◐ (partial) status means some components lack the field — this is common for Component Hash and License Information, where PyPI metadata may be incomplete for certain packages.
+
+## VEX Export (`--export-vex`)
+
+`--export-vex` exports a [CycloneDX VEX](https://cyclonedx.org/capabilities/vex/) (Vulnerability Exploitability eXchange) document built from your project's vulnerability suppressions — the config file's `ignore_cves`, `--ignore-cve` flags, and the `--baseline` file — instead of an SBOM. The mode performs no dependency scan and makes no network requests.
+
+```bash
+# Export VEX from config-file suppressions
+uv-sbom --export-vex -p examples/sample-project -c examples/sample-project/config/uv-sbom.config.yml
+
+# Export VEX with CLI-level suppressions
+uv-sbom --export-vex --ignore-cve GHSA-xxxx-yyyy-zzzz
+
+# Combine config suppressions and baseline
+uv-sbom --export-vex --baseline .uv-sbom-baseline.json
+
+# Write to file instead of stdout
+uv-sbom --export-vex --output vex.json
+```
+
+### How it works
+
+1. Reads `ignore_cves` entries (with optional `reason` fields) from the config file
+2. Reads `--ignore-cve` IDs from the command line
+3. Reads suppressed CVE IDs from the `--baseline` file (if provided)
+4. Maps each suppression's `reason` text to a CycloneDX VEX analysis state and justification (see the mapping table below)
+5. Writes CycloneDX 1.7 VEX JSON to stdout or `--output`
+
+The VEX document's `metadata.component` matches the SBOM generated for the same project, so external tools can correlate the two documents. A missing baseline file produces a warning, not an error. The command always exits 0 on success: a VEX export reports assessments, not findings.
+
+### Justification mapping
+
+uv-sbom maps the free-text `reason` of each suppression to a CycloneDX VEX analysis state and justification category. Matching is case-insensitive, and `_` / `-` are treated as spaces (so `code_not_present` and `code-not-present` both match). The first matching rule wins.
+
+| Reason keyword | VEX analysis state | VEX justification |
+|----------------|-------------------|-------------------|
+| (none or blank) | `not_affected` | — |
+| "false positive" | `false_positive` | — |
+| "code not present", "not present", "not installed", "not included" | `not_affected` | `code_not_present` |
+| "not reachable", "unreachable", "never called", "not called", "not invoked" | `not_affected` | `code_not_reachable` |
+| "requires configuration", "non default configuration", "not configured" | `not_affected` | `requires_configuration` |
+| "requires dependency" | `not_affected` | `requires_dependency` |
+| "requires environment" | `not_affected` | `requires_environment` |
+| "protected by compiler" | `not_affected` | `protected_by_compiler` |
+| "protected at runtime", "runtime protection" | `not_affected` | `protected_at_runtime` |
+| "firewall", "WAF", "perimeter", "web application firewall" | `not_affected` | `protected_at_perimeter` |
+| "mitigated by", "mitigation", "compensating control", "mitigating control" | `not_affected` | `protected_by_mitigating_control` |
+| (any other non-empty text) | `not_affected` | — (detail preserved) |
+
+The original reason text is always preserved in the `analysis.detail` field, so a reader can check the category against the team's rationale.
+
+### Example config
+
+```yaml
+ignore_cves:
+  - id: GHSA-8vj2-vxx3-667w
+    reason: "Pillow buffer overflow - accepted risk for demo project"
+  - id: GHSA-2xpw-w6gg-jr37
+    reason: "urllib3 SSRF via redirect - mitigated by network policy"
+```
+
+### Example output
+
+The following output was generated from the sample project:
+
+```bash
+uv-sbom --export-vex -p examples/sample-project -c examples/sample-project/config/uv-sbom.config.yml
+```
+
+```json
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "serialNumber": "urn:uuid:...",
+  "metadata": {
+    "timestamp": "2026-12-30T00:24:56+00:00",
+    "tools": [
+      {
+        "name": "uv-sbom",
+        "version": "4.4.0"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "name": "sample-project",
+      "bom-ref": "sample-project-0.1.0"
+    }
+  },
+  "vulnerabilities": [
+    {
+      "id": "GHSA-8vj2-vxx3-667w",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Pillow buffer overflow - accepted risk for demo project"
+      }
+    },
+    {
+      "id": "GHSA-2xpw-w6gg-jr37",
+      "analysis": {
+        "state": "not_affected",
+        "justification": "protected_by_mitigating_control",
+        "detail": "urllib3 SSRF via redirect - mitigated by network policy"
+      }
+    },
+    {
+      "id": "GHSA-q2x7-8rv6-6q7h",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Jinja2 XSS in xmlattr - xmlattr filter not used in templates"
+      }
+    },
+    {
+      "id": "GHSA-2g68-c3qc-8985",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Werkzeug debugger RCE - debugger disabled in production"
+      }
+    },
+    {
+      "id": "GHSA-9wx4-h78v-vm56",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Requests proxy auth leak - no proxy used in this project"
+      }
+    },
+    {
+      "id": "GHSA-jjg7-2v4v-x38h",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "IDNA DoS - input length validated at application layer"
+      }
+    }
+  ]
+}
+```
+
+The second entry (`GHSA-2xpw-w6gg-jr37`) shows the justification mapping in action: the reason text "mitigated by network policy" matched the `protected_by_mitigating_control` justification.
+
+### Compatible flags
+
+`--export-vex` is compatible with `--path`, `--output`, `--config`, `--no-config`, `--ignore-cve`, `--baseline`, and `--lang`. It conflicts with all SBOM scan and check flags (`--format`, `--diff`, `--incident`, `--workspace`, `--check-license`, etc.).
+
+> **Note:** `--export-vex` has no config-file equivalent. A config key would turn every run into a VEX export, suppressing the SBOM that most users expect.
 
 ## PyPI Link Verification
 

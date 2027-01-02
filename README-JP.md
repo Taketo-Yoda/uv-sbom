@@ -10,7 +10,7 @@
 
 **[uv](https://github.com/astral-sh/uv) で管理された Python プロジェクト向けの SBOM 生成ツール。読みやすい出力と、すぐ対応に使えるサプライチェーン分析を提供します。**
 
-uv-sbom は `uv.lock` を読み取り、本番ランタイムの依存関係に絞った SBOM を Markdown または CycloneDX 1.6 JSON で生成します。脆弱性スキャン、ライセンス検査、インシデント対応など、サプライチェーンの各種チェックもコマンド1つで実行できます。
+uv-sbom は `uv.lock` を読み取り、本番ランタイムの依存関係に絞った SBOM を Markdown または CycloneDX 1.7 JSON で生成します。脆弱性スキャン、ライセンス検査、インシデント対応など、サプライチェーンの各種チェックもコマンド1つで実行できます。
 
 ## 機能概要
 
@@ -112,7 +112,7 @@ uv-sbom --format markdown --lang ja
 
 ### SBOM 生成
 
-`uv.lock` から Markdown または CycloneDX 1.6 JSON 形式の SBOM（Software Bill of Materials）を生成します。Markdown 出力では直接依存と間接依存を明確に分離し、全パッケージのライセンス、説明、SHA-256 データを含みます。[出力例 →](docs/ja/cli-reference.md#出力例)
+`uv.lock` から Markdown または CycloneDX 1.7 JSON 形式の SBOM（Software Bill of Materials）を生成します。Markdown 出力では直接依存と間接依存を明確に分離し、全パッケージのライセンス、説明、SHA-256 データを含みます。[出力例 →](docs/ja/cli-reference.md#出力例)
 
 ### セキュリティスキャン
 
@@ -131,6 +131,8 @@ uv-sbom --format markdown --lang ja
 - 非 PyPI ソース検出（`--check-non-pypi`）：git、URL、プライベートレジストリからのソースを識別。[詳細 →](docs/ja/security-checks.md#非-pypi-ソース検出)
 - Python バージョン互換性（`--target-python`）：ターゲット Python バージョンに対する `Requires-Python` 制約を検査。[詳細 →](docs/ja/security-checks.md#python-バージョン互換性チェック)
 - 悪用可能性の優先順位付け（`--check-exploitability`）：EPSS スコアと CISA KEV ステータスで CVE を補強。[詳細 →](docs/ja/security-checks.md#悪用可能性の優先順位付け---check-exploitability)
+- 最小要素バリデーション（`--check-minimum-elements`）：CISA 2026、BSI、EU CRA プロファイルに対して SBOM の完全性を検証。[詳細 →](docs/ja/security-checks.md#最小要素バリデーション---check-minimum-elements)
+- VEX エクスポート（`--export-vex`）：脆弱性の抑制情報から依存関係のスキャンなしで CycloneDX VEX JSON を出力。[詳細 →](docs/ja/security-checks.md#vex-エクスポート---export-vex)
 
 ### 依存関係インサイト
 
@@ -192,7 +194,7 @@ uv-sbom は本番アプリケーションに同梱されないビルド時依存
 
 | ドキュメント | 説明 |
 |-------------|------|
-| [セキュリティチェック](docs/ja/security-checks.md) | CVE スキャン、しきい値、ベースライン、ライセンス、放置、取り下げ、新規リリース、非 PyPI、Python 互換性、悪用可能性 |
+| [セキュリティチェック](docs/ja/security-checks.md) | CVE スキャン、しきい値、ベースライン、ライセンス、放置、取り下げ、新規リリース、非 PyPI、Python 互換性、悪用可能性、最小要素 |
 | [インシデント対応](docs/ja/incident-response.md) | `--incident` モード：アドバイザリ検索、ワークスペース、手動範囲、終了コード、パッチ待ち |
 | [依存関係インサイト](docs/ja/dependency-insight.md) | `--explain`、`--show-dependency-tree`、`--diff`、解決ガイド、アップグレードアドバイザー |
 | [設定](docs/ja/configuration.md) | 設定ファイル、スキーマリファレンス、マージルール、除外パターン、依存グループ |

@@ -180,7 +180,7 @@ pub struct CheckVulnerabilitiesUseCase<R: VulnerabilityRepository> {
 - `PyPiLicenseRepository`: リトライロジック付きLicenseRepositoryを実装
 
 **Formatterアダプター:**
-- `CycloneDxFormatter`: CycloneDX 1.6 JSON形式を生成
+- `CycloneDxFormatter`: CycloneDX 1.7 JSON形式を生成
 - `MarkdownFormatter`: 依存セクション付きMarkdownを生成
 
 **Consoleアダプター:**

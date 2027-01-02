@@ -216,7 +216,7 @@ Hexagonal Architecture (Ports & Adapters) with Domain-Driven Design principles.
 
 | Path | Responsibility |
 |------|----------------|
-| `src/cli/` | CLI entrypoint, argument parsing, config resolution; `entrypoint.rs` (#1375, parent #1357) holds all orchestration functions formerly in `main.rs` (`run_cli`, `run`, `run_workspace`, `run_diff`, `run_incident`, `run_workspace_incident`, `build_use_case`, etc.) — `main.rs` is a thin 10-line wrapper that calls `run_cli()`; `startup_warnings.rs` (#1389) holds `print_startup_warnings`, `warn_if_format_defaulted`, `warn_if_no_license_policy` and their predicates — startup-time CLI warnings extracted from `entrypoint.rs` and `runner.rs`; `locale.rs` (#1235, parent #1190) detects the `--help` language before clap runs (raw `--lang` > `LC_MESSAGES` > `LANG` > `en`) — the only env read in the CLI, and a presentation concern, not a config-resolution layer; `run_cli` passes that locale to `cli::try_parse_args_from` → `build_command` (#1236), and it affects `--help` only — report output keeps `resolve_lang` (CLI > config > default) |
+| `src/cli/` | CLI entrypoint, argument parsing, config resolution; `entrypoint.rs` (#1375, parent #1357) holds all orchestration functions formerly in `main.rs` (`run_cli`, `run`, `run_workspace`, `run_diff`, `run_incident`, `run_workspace_incident`, `build_use_case`, etc.) — `main.rs` is a thin 10-line wrapper that calls `run_cli()`; `startup_warnings.rs` (#1389) holds `print_startup_warnings`, `warn_if_format_defaulted`, `warn_if_no_license_policy` and their predicates — startup-time CLI warnings extracted from `entrypoint.rs` and `runner.rs`; `export_vex.rs` (#1412, parent #1247) runs `--export-vex` mode (VEX from suppressions, no dependency scan); `locale.rs` (#1235, parent #1190) detects the `--help` language before clap runs (raw `--lang` > `LC_MESSAGES` > `LANG` > `en`) — the only env read in the CLI, and a presentation concern, not a config-resolution layer; `run_cli` passes that locale to `cli::try_parse_args_from` → `build_command` (#1236), and it affects `--help` only — report output keeps `resolve_lang` (CLI > config > default) |
 | `src/cli/config_resolver/` | Merges CLI args / config file into `MergedConfig` (no environment-variable layer — `uv-sbom` reads no environment variables during config resolution); split into `mod.rs` (struct + orchestrator only) since #788, `loader.rs` (config file I/O), `list_merge.rs` (generic list-merge helpers), `field_resolvers.rs` (the eight simple per-field resolvers + `DEFAULT_ABANDONED_THRESHOLD_DAYS`, extracted from `mod.rs` in #789), `license_policy_resolver.rs` (`resolve_unknown_license_handling`, `resolve_license_policy`, extracted from `mod.rs` in #790); `MergedConfig`, `merge_config`, `load_config`, and `resolve_lang` are the only items visible outside the module; `resolve_lang` is `pub` (elevated from `pub(crate)` in #1374 when `cli` moved to `lib.rs`; not on `MergedConfig`) because `lang` is a presentation concern resolved in `entrypoint.rs` after config load (#1188) |
 | `src/application/` | Use cases, DTOs, read models |
 | `src/sbom_generation/` | Pure domain logic (no I/O dependencies) |
@@ -227,7 +227,7 @@ Hexagonal Architecture (Ports & Adapters) with Domain-Driven Design principles.
 | `src/adapters/inbound/` | Inbound adapter implementations |
 | `src/adapters/outbound/factories/` | Formatter and presenter factories (construct concrete outbound adapters from application configuration); moved from `src/application/factories/` in #1151 to fix application→adapters layer violations |
 | `src/adapters/outbound/network/` | PyPI and OSV HTTP clients |
-| `src/adapters/outbound/formatters/` | CycloneDX, Markdown, Diff (Markdown/JSON), Incident (Markdown/JSON), and SARIF output formatters; `sarif_formatter/` (#1313, parent #1253) maps findings (vulnerabilities, license, yanked, abandoned, Python compatibility, non-PyPI; per-type modules added in #1314) to SARIF 2.1.0 results and is not selectable with `--format` until #1315; `advisory_url.rs` maps an advisory ID to its web page for the Markdown and SARIF formatters |
+| `src/adapters/outbound/formatters/` | CycloneDX, Markdown, Diff (Markdown/JSON), Incident (Markdown/JSON), SARIF, and VEX (CycloneDX JSON) output formatters; `sarif_formatter/` (#1313, parent #1253) maps findings (vulnerabilities, license, yanked, abandoned, Python compatibility, non-PyPI; per-type modules added in #1314) to SARIF 2.1.0 results and is not selectable with `--format` until #1315; `vex_formatter.rs` (#1411, parent #1247) serializes `VexDocument` into CycloneDX 1.7 VEX JSON (standalone, not behind `SbomFormatter`); `advisory_url.rs` maps an advisory ID to its web page for the Markdown and SARIF formatters |
 | `src/adapters/outbound/filesystem/` | File read/write adapters |
 | `src/adapters/outbound/uv/` | uv.lock file parsing |
 | `src/adapters/outbound/console/` | Console/progress reporter adapter |
@@ -262,12 +262,20 @@ role, wiring, or history matters.
 | `SimulateUpgradesUseCase<'a, S: UvLockSimulator>` | `src/application/use_cases/simulate_upgrades.rs` | Deduplicates direct dependencies across resolution entries |
 | `GroupReachabilityAnalyzer` | `src/sbom_generation/domain/services/group_reachability_analyzer.rs` | Pure domain service for BFS-based group reachability traversal |
 | `GroupRoots` | `src/ports/outbound/lockfile_reader.rs` | Type alias mapping dependency group name → root package names |
+| `GenerationContext` | `src/application/read_models/sbom_read_model.rs` | Read model carrying SBOM generation provenance (git commit, lockfile SHA-256, uv version); emitted as CycloneDX `metadata.properties` (#1404, parent #1248) |
+| `MinimumElementsProfile` / `RequiredField` | `src/sbom_generation/domain/minimum_elements_profile.rs` | Domain enum (Cisa2026/Bsi/Cra) with per-profile required SBOM field sets for regulatory compliance validation (#1405, parent #1248) |
+| `FieldStatus` / `MinimumElementsFieldEntry` / `MinimumElementsReport` | `src/application/read_models/minimum_elements_report.rs` | Read model for minimum-elements validation; per-field Present/Partial/Missing status (#1406, parent #1248) |
+| `check_minimum_elements` | `src/application/use_cases/check_minimum_elements.rs` | Pure function validating `SbomReadModel` against a `MinimumElementsProfile` (#1406, parent #1248) |
 | `NonPyPiPackageView` / `NonPyPiPackagesReport` | `src/application/read_models/non_pypi_package.rs` | Read model for packages sourced from non-PyPI origins |
 | `PythonIncompatibilityView` / `PythonCompatibilityReport` | `src/application/read_models/python_compatibility.rs` | Read model for packages incompatible with a target Python version |
 | `CheckPythonCompatibilityUseCase` | `src/application/use_cases/check_python_compatibility.rs` | Fetches `requires_python` for all packages concurrently |
 | `PythonCompatibilityChecker` | `src/sbom_generation/domain/services/python_compatibility_checker.rs` | Stateless domain service evaluating PEP 440 `Requires-Python` constraints |
 | `ProgressBarHandle` | `src/application/use_cases/progress_bar.rs` | Shared indicatif progress-bar helper |
 | `VersionJumpMagnitude` / `classify` / `VersionJumpView` / `version_jump_label` | `src/sbom_generation/domain/services/version_jump_classifier.rs`, `src/application/read_models/version_jump_view.rs`, `src/adapters/outbound/formatters/version_jump_label.rs` | Version jump labels (parent #1191) |
+| `VexAnalysisState` / `VexJustification` / `VexAnalysis` / `map_reason` | `src/sbom_generation/domain/services/vex_justification_mapper.rs` | Domain mapping of a suppression reason to a VEX analysis (#1409, parent #1247) |
+| `VexStatement` / `VexDocument` / `VexStatementSource` | `src/application/read_models/vex.rs` | Read model for VEX document generation (#1410, parent #1247) |
+| `GenerateVexUseCase` / `VexInput` | `src/application/use_cases/generate_vex.rs` | Collects ignore_cves and baseline suppressions into a `VexDocument` (#1410, parent #1247) |
+| `VexFormatter` | `src/adapters/outbound/formatters/vex_formatter.rs` | Serializes `VexDocument` into CycloneDX 1.7 VEX JSON (#1411, parent #1247) |
 | `ExplainView` | `src/application/read_models/explain_view.rs` | Read model for the `--explain <PACKAGE>` dependency-path query |
 | `DependencyTreeBuilder` / `TreeNode` | `src/sbom_generation/domain/services/dependency_tree_builder.rs` | Pure domain service building a depth-limited, cycle-safe dependency tree |
 | `DependencyTreeView` / `DependencyTreeNodeView` | `src/application/read_models/dependency_tree_view.rs` | Read model for the `--show-dependency-tree` visualization |
@@ -397,13 +405,12 @@ When a type is re-exported with `pub use`, follow these rules:
    code to route through the re-export, or delete the re-export if nothing
    needs it.
 
-**Why**: This project has both a library and a binary target. `src/main.rs`
-declares its own module tree, so `cargo clippy --all-targets` compiles each
-module separately for each target. A `pub use` that is consumed only via the
-full module path (or only by tests) triggers `unused_imports` in the binary
-build. Adding `#[allow(unused_imports)]` silences the lint, but then the lint
-can no longer report when the re-export truly becomes unused — the same
-problem the speculative `#[allow(dead_code)]` ban prevents. In
+**Why**: A `pub use` that nothing imports through is flagged by the
+`unused_imports` lint — a useful signal that the re-export has no consumers
+and should be removed or that production code should be routed through it.
+Adding `#[allow(unused_imports)]` silences this lint, so it can no longer
+report when the re-export truly becomes unused — the same problem the
+speculative `#[allow(dead_code)]` ban prevents. In
 `src/application/read_models/mod.rs`, roughly half of the 15 such attributes
 silence nothing, misleading readers into thinking the re-exports are unused.
 

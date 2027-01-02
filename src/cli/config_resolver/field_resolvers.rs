@@ -2,6 +2,7 @@ use crate::application::dto::OutputFormat;
 use crate::config::ConfigError;
 use crate::i18n::Locale;
 use crate::sbom_generation::domain::vulnerability::Severity;
+use crate::sbom_generation::domain::MinimumElementsProfile;
 use crate::shared::Result;
 use pep440_rs::Version;
 use std::str::FromStr;
@@ -164,7 +165,7 @@ pub(super) fn validate_config_lang(
     config_value: Option<&str>,
 ) -> std::result::Result<(), ConfigError> {
     if let Some(value) = config_value {
-        if Locale::from_str(value).is_none() {
+        if value.parse::<Locale>().is_err() {
             return Err(ConfigError::InvalidLang {
                 value: value.to_string(),
             });
@@ -180,8 +181,39 @@ pub(super) fn validate_config_lang(
 /// `validate_config_lang` before this function is called; the safety-net
 /// fallback is kept for defence-in-depth.
 pub fn resolve_lang(cli: Option<Locale>, config: Option<&str>) -> Locale {
-    cli.or_else(|| config.and_then(Locale::from_str))
+    cli.or_else(|| config.and_then(|c| c.parse::<Locale>().ok()))
         .unwrap_or(Locale::En)
+}
+
+/// Validates that a config-file `check_minimum_elements` value matches a known
+/// `MinimumElementsProfile` variant.
+///
+/// Returns `Ok(())` when the value is `None` (absent from config) or matches
+/// a known variant. Returns `Err(ConfigError::InvalidCheckMinimumElements)`
+/// otherwise. Called from `merge_config` before `resolve_check_minimum_elements`.
+pub(super) fn validate_config_check_minimum_elements(
+    config_value: Option<&str>,
+) -> std::result::Result<(), ConfigError> {
+    if let Some(value) = config_value {
+        if value.parse::<MinimumElementsProfile>().is_err() {
+            return Err(ConfigError::InvalidCheckMinimumElements {
+                value: value.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Resolve `check_minimum_elements`: CLI > config > `None`.
+///
+/// Config values are validated by `validate_config_check_minimum_elements`
+/// before this function is called; the `None` fallback from `from_str` is
+/// kept as a safety net.
+pub(super) fn resolve_check_minimum_elements(
+    cli: Option<&str>,
+    config: Option<&str>,
+) -> Option<MinimumElementsProfile> {
+    cli.or(config).and_then(|s| s.parse().ok())
 }
 
 /// Resolve `exclude_groups`: CLI overrides config entirely (not merged/deduplicated
@@ -560,5 +592,63 @@ mod tests {
     #[test]
     fn test_resolve_lang_unparseable_config_falls_back_to_default() {
         assert_eq!(resolve_lang(None, Some("not-a-lang")), Locale::En);
+    }
+
+    // --- validate_config_check_minimum_elements ---
+
+    #[test]
+    fn test_validate_config_check_minimum_elements_none_ok() {
+        assert!(validate_config_check_minimum_elements(None).is_ok());
+    }
+
+    #[test]
+    fn test_validate_config_check_minimum_elements_valid() {
+        for value in ["cisa2026", "bsi", "cra"] {
+            assert!(
+                validate_config_check_minimum_elements(Some(value)).is_ok(),
+                "expected {value} to be valid"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validate_config_check_minimum_elements_invalid() {
+        let result = validate_config_check_minimum_elements(Some("nist"));
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(
+            matches!(err, ConfigError::InvalidCheckMinimumElements { value } if value == "nist")
+        );
+    }
+
+    // --- resolve_check_minimum_elements ---
+
+    #[test]
+    fn test_resolve_check_minimum_elements_none() {
+        assert_eq!(resolve_check_minimum_elements(None, None), None);
+    }
+
+    #[test]
+    fn test_resolve_check_minimum_elements_from_cli() {
+        assert_eq!(
+            resolve_check_minimum_elements(Some("bsi"), None),
+            Some(MinimumElementsProfile::Bsi)
+        );
+    }
+
+    #[test]
+    fn test_resolve_check_minimum_elements_from_config() {
+        assert_eq!(
+            resolve_check_minimum_elements(None, Some("cra")),
+            Some(MinimumElementsProfile::Cra)
+        );
+    }
+
+    #[test]
+    fn test_resolve_check_minimum_elements_cli_wins_over_config() {
+        assert_eq!(
+            resolve_check_minimum_elements(Some("cisa2026"), Some("bsi")),
+            Some(MinimumElementsProfile::Cisa2026)
+        );
     }
 }

@@ -19,6 +19,8 @@ uv-sbom は SBOM 生成と同時にセキュリティおよびサプライチェ
 - [非 PyPI ソース検出](#非-pypi-ソース検出)
 - [Python バージョン互換性チェック](#python-バージョン互換性チェック)
 - [悪用可能性の優先順位付け (`--check-exploitability`)](#悪用可能性の優先順位付け---check-exploitability)
+- [最小要素バリデーション (`--check-minimum-elements`)](#最小要素バリデーション---check-minimum-elements)
+- [VEX エクスポート (`--export-vex`)](#vex-エクスポート---export-vex)
 - [PyPI リンク検証](#pypi-リンク検証)
 - [除外パターンの入力バリデーション](#除外パターンの入力バリデーション)
 
@@ -346,7 +348,7 @@ uv-sbom --check-fresh-releases --check-yanked --check-abandoned
 出力
 
 - サマリーテーブル行：新規リリースが1件以上見つかった場合だけ `| 新規リリース | N | ⚠️ |` を表示します（英語出力では `| Fresh releases | N | ⚠️ |`）。見つからない場合は、行もセクションも表示しません。
-- 新規リリースセクション：パッケージ、バージョン、公開日（UTC）、経過日数のテーブルと、公開直後のリリースを確認すべき理由の短い注記
+- 新規リリースセクション：パッケージ、バージョン、種別（直接依存か間接依存か）、公開日（UTC）、経過日数のテーブルと、公開直後のリリースを確認すべき理由の短い注記
 - `--workspace` と併用した場合、各メンバーの SBOM にそのメンバーの新規リリースを表示し、集計サマリーに該当するメンバーを表示します（`新規リリースがあるメンバー: ...`）。
 
 警告のみ
@@ -365,10 +367,10 @@ fresh_release_days: 3  # オプション、デフォルト：7
 結果は実行日によって変わるため、デフォルトの7日で常に出力が得られるサンプルプロジェクトはありません。実データでセクションを確認するには、期間を広げて実行してください。
 
 ```bash
-uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 30 --no-check-cve -f markdown --lang ja
+uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-release-days 60 --no-check-cve -f markdown --lang ja
 ```
 
-出力例（2026-12-20 に実行。日付と結果は実行日によって異なります）
+出力例（2026-12-31 に実行。日付と結果は実行日によって異なります）
 
 ```markdown
 | 新規リリース | 2 | ⚠️ |
@@ -377,12 +379,12 @@ uv-sbom -p examples/yanked-versions-project --check-fresh-releases --fresh-relea
 ```markdown
 ## ⚠️ 新規リリース
 
-ロックされた2件のパッケージバージョンが過去30日以内にPyPIで公開されています。
+ロックされた2件のパッケージバージョンが過去60日以内にPyPIで公開されています。
 
-| パッケージ | バージョン | 公開日（UTC） | 経過日数 |
-|-------|-------|----------|------|
-| charset-normalizer | 3.5.3 | 2026-11-23 | 27 |
-| certifi | 2026.11.20 | 2026-11-20 | 29 |
+| パッケージ | バージョン | 種別 | 公開日（UTC） | 経過日数 |
+|-------|-------|----|----------|------|
+| charset-normalizer | 3.5.3 | 間接依存パッケージ | 2026-11-23 | 37 |
+| certifi | 2026.11.20 | 間接依存パッケージ | 2026-11-20 | 39 |
 
 > 公開されたばかりのバージョンはコミュニティによる検証期間が短く、メンテナーアカウントの乗っ取りなどのサプライチェーン攻撃はリリース後数日以内に発覚することが少なくありません。しきい値の期間が経過するまで待つか、本番環境へのデプロイ前に変更内容を確認してください。
 ```
@@ -550,6 +552,253 @@ check_exploitability: true
 ```
 
 > `--check-exploitability` は CVE チェックが有効である必要があり、`--no-check-cve` と併用できません。SBOM 生成ごとに2つのネットワークリクエスト（FIRST.org EPSS API と CISA KEV カタログフィード）が追加されます。
+
+## 最小要素バリデーション (`--check-minimum-elements`)
+
+`--check-minimum-elements <PROFILE>` を使用して、uv-sbom が収集した SBOM データが規制プロファイルで必須とされるフィールドを含んでいるかを検証します。このチェックは CycloneDX JSON 出力（`--format json`）に書き出されるデータを対象に、選択したプロファイルの組み込みチェックリストと比較します。
+
+このチェックは情報提供のみであり、終了コードには影響しません。
+
+```bash
+# CISA 2026 最小要素プロファイルに対して検証
+uv-sbom -p . --check-minimum-elements cisa2026 -f markdown
+
+# BSI TR-03183-2 プロファイルに対して検証
+uv-sbom -p . --check-minimum-elements bsi -f markdown
+
+# EU サイバーレジリエンス法プロファイルに対して検証
+uv-sbom -p . --check-minimum-elements cra -f markdown
+```
+
+### 利用可能なプロファイル
+
+| プロファイル | 規格 | チェック項目数 |
+|---------|----------|----------------|
+| `cisa2026` | CISA Minimum Elements (2026) | 7 |
+| `bsi` | BSI TR-03183-2 | 9 |
+| `cra` | EU Cyber Resilience Act | 8 |
+
+### 出力
+
+各フィールドは以下のいずれかで報告されます。
+
+- **✓**（あり）：すべてのコンポーネントにフィールドが存在
+- **◐**（一部のみ）：一部のコンポーネントにのみフィールドが存在
+- **✗**（なし）：フィールドが完全に欠落
+
+**例: CISA 2026**（[`examples/sample-project`](../../examples/sample-project) に対して実行）
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cisa2026 -f markdown --lang ja
+```
+
+```markdown
+## 最小要素チェック (CISA 2026)
+
+7 項目を確認：一部のみ 0 件、なし 2 件。
+
+- ✗ **サプライヤー名**: 各コンポーネントのサプライヤー。uv-sbom はサプライヤー情報を収集しないため、常に「なし」と表示されます
+- ✓ **コンポーネント名**: 各コンポーネントの名前
+- ✓ **コンポーネントのバージョン**: 各コンポーネントのバージョン
+- ✓ **一意な識別子**: 各コンポーネントのPackage URL（PURL）
+- ✓ **依存関係**: コンポーネント間の依存関係グラフ
+- ✗ **SBOMデータの作成者**: SBOMデータを作成した個人または組織。uv-sbom は生成ツールしか記録しないため、常に「なし」と表示されます
+- ✓ **タイムスタンプ**: SBOMの生成日時
+```
+
+**例: BSI TR-03183-2**（CISA 2026 に加えて追加フィールドあり）
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements bsi -f markdown --lang ja
+```
+
+```markdown
+## 最小要素チェック (BSI TR-03183-2)
+
+9 項目を確認：一部のみ 2 件、なし 2 件。
+
+- ✗ **サプライヤー名**: 各コンポーネントのサプライヤー。uv-sbom はサプライヤー情報を収集しないため、常に「なし」と表示されます
+- ✓ **コンポーネント名**: 各コンポーネントの名前
+- ✓ **コンポーネントのバージョン**: 各コンポーネントのバージョン
+- ✓ **一意な識別子**: 各コンポーネントのPackage URL（PURL）
+- ✓ **依存関係**: コンポーネント間の依存関係グラフ
+- ✗ **SBOMデータの作成者**: SBOMデータを作成した個人または組織。uv-sbom は生成ツールしか記録しないため、常に「なし」と表示されます
+- ✓ **タイムスタンプ**: SBOMの生成日時
+- ◐ **コンポーネントのハッシュ** （一部のみ：全コンポーネントではありません）: 各コンポーネントのSHA-256ハッシュ
+- ◐ **ライセンス情報** （一部のみ：全コンポーネントではありません）: 各コンポーネントのライセンス
+```
+
+**例: EU CRA**（[`examples/sample-project`](../../examples/sample-project) に対して実行）
+
+```bash
+uv-sbom -p examples/sample-project --check-minimum-elements cra -f markdown --lang ja
+```
+
+```markdown
+## 最小要素チェック (EU CRA)
+
+8 項目を確認：一部のみ 1 件、なし 2 件。
+
+- ✗ **サプライヤー名**: 各コンポーネントのサプライヤー。uv-sbom はサプライヤー情報を収集しないため、常に「なし」と表示されます
+- ✓ **コンポーネント名**: 各コンポーネントの名前
+- ✓ **コンポーネントのバージョン**: 各コンポーネントのバージョン
+- ✓ **一意な識別子**: 各コンポーネントのPackage URL（PURL）
+- ✓ **依存関係**: コンポーネント間の依存関係グラフ
+- ✗ **SBOMデータの作成者**: SBOMデータを作成した個人または組織。uv-sbom は生成ツールしか記録しないため、常に「なし」と表示されます
+- ✓ **タイムスタンプ**: SBOMの生成日時
+- ◐ **コンポーネントのハッシュ** （一部のみ：全コンポーネントではありません）: 各コンポーネントのSHA-256ハッシュ
+```
+
+設定ファイルでの指定
+
+```yaml
+check_minimum_elements: cisa2026
+```
+
+> バリデーションは uv-sbom が CycloneDX JSON 出力に書き出すデータを対象としています。Markdown レポートにはチェック対象のすべてのフィールドが表示されるわけではありません（例：依存関係は JSON の `dependencies` 配列にあり、Markdown テーブルには含まれません）。◐（一部のみ）ステータスは、一部のコンポーネントにフィールドがないことを意味します。コンポーネントのハッシュやライセンス情報では、PyPI メタデータが特定のパッケージで不完全な場合に一般的です。
+
+## VEX エクスポート (`--export-vex`)
+
+`--export-vex` は、プロジェクトの脆弱性抑制情報（設定ファイルの `ignore_cves`、`--ignore-cve` フラグ、`--baseline` ファイル）から [CycloneDX VEX](https://cyclonedx.org/capabilities/vex/)（Vulnerability Exploitability eXchange）ドキュメントを出力します。SBOM の代わりに VEX を生成するモードで、依存関係のスキャンやネットワーク通信は行いません。
+
+```bash
+# 設定ファイルの抑制情報から VEX を出力
+uv-sbom --export-vex -p examples/sample-project -c examples/sample-project/config/uv-sbom.config.yml
+
+# CLI での抑制指定と組み合わせ
+uv-sbom --export-vex --ignore-cve GHSA-xxxx-yyyy-zzzz
+
+# ベースラインファイルの抑制情報も含める
+uv-sbom --export-vex --baseline .uv-sbom-baseline.json
+
+# ファイルに出力
+uv-sbom --export-vex --output vex.json
+```
+
+### 仕組み
+
+1. 設定ファイルの `ignore_cves` エントリ（オプションの `reason` フィールド付き）を読み取ります
+2. コマンドラインの `--ignore-cve` ID を読み取ります
+3. `--baseline` ファイルの抑制済み CVE ID を読み取ります（指定時）
+4. 各抑制の `reason` テキストを CycloneDX VEX の分析状態と正当化理由にマッピングします（下記マッピング表を参照）
+5. CycloneDX 1.7 VEX JSON を標準出力または `--output` に書き込みます
+
+VEX ドキュメントの `metadata.component` は同一プロジェクトで生成された SBOM と一致し、外部ツールで両ドキュメントを関連付けられます。ベースラインファイルが見つからない場合はエラーでなく警告として扱われ、VEX エクスポートは評価情報の出力であるため成功時は常に終了コード 0 を返します。
+
+### 正当化理由のマッピング
+
+uv-sbom は各抑制の自由記述 `reason` を CycloneDX VEX の分析状態と正当化カテゴリにマッピングします。照合は大文字・小文字を区別せず、`_` と `-` はスペースとして扱います（`code_not_present` や `code-not-present` も一致）。最初に一致したルールが適用されます。
+
+| reason キーワード | VEX 分析状態 | VEX 正当化理由 |
+|------------------|-------------|---------------|
+| （なし、または空白） | `not_affected` | — |
+| "false positive" | `false_positive` | — |
+| "code not present"、"not present"、"not installed"、"not included" | `not_affected` | `code_not_present` |
+| "not reachable"、"unreachable"、"never called"、"not called"、"not invoked" | `not_affected` | `code_not_reachable` |
+| "requires configuration"、"non default configuration"、"not configured" | `not_affected` | `requires_configuration` |
+| "requires dependency" | `not_affected` | `requires_dependency` |
+| "requires environment" | `not_affected` | `requires_environment` |
+| "protected by compiler" | `not_affected` | `protected_by_compiler` |
+| "protected at runtime"、"runtime protection" | `not_affected` | `protected_at_runtime` |
+| "firewall"、"WAF"、"perimeter"、"web application firewall" | `not_affected` | `protected_at_perimeter` |
+| "mitigated by"、"mitigation"、"compensating control"、"mitigating control" | `not_affected` | `protected_by_mitigating_control` |
+| （その他の任意のテキスト） | `not_affected` | —（detail に元テキストを保持） |
+
+元の reason テキストは常に `analysis.detail` フィールドに保持されるため、カテゴリに対してチームの判断根拠を確認できます。
+
+### 設定例
+
+```yaml
+ignore_cves:
+  - id: GHSA-8vj2-vxx3-667w
+    reason: "Pillow buffer overflow - accepted risk for demo project"
+  - id: GHSA-2xpw-w6gg-jr37
+    reason: "urllib3 SSRF via redirect - mitigated by network policy"
+```
+
+### 出力例
+
+サンプルプロジェクトから生成した出力です。
+
+```bash
+uv-sbom --export-vex -p examples/sample-project -c examples/sample-project/config/uv-sbom.config.yml
+```
+
+```json
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "serialNumber": "urn:uuid:...",
+  "metadata": {
+    "timestamp": "2026-12-30T00:24:56+00:00",
+    "tools": [
+      {
+        "name": "uv-sbom",
+        "version": "4.4.0"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "name": "sample-project",
+      "bom-ref": "sample-project-0.1.0"
+    }
+  },
+  "vulnerabilities": [
+    {
+      "id": "GHSA-8vj2-vxx3-667w",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Pillow buffer overflow - accepted risk for demo project"
+      }
+    },
+    {
+      "id": "GHSA-2xpw-w6gg-jr37",
+      "analysis": {
+        "state": "not_affected",
+        "justification": "protected_by_mitigating_control",
+        "detail": "urllib3 SSRF via redirect - mitigated by network policy"
+      }
+    },
+    {
+      "id": "GHSA-q2x7-8rv6-6q7h",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Jinja2 XSS in xmlattr - xmlattr filter not used in templates"
+      }
+    },
+    {
+      "id": "GHSA-2g68-c3qc-8985",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Werkzeug debugger RCE - debugger disabled in production"
+      }
+    },
+    {
+      "id": "GHSA-9wx4-h78v-vm56",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "Requests proxy auth leak - no proxy used in this project"
+      }
+    },
+    {
+      "id": "GHSA-jjg7-2v4v-x38h",
+      "analysis": {
+        "state": "not_affected",
+        "detail": "IDNA DoS - input length validated at application layer"
+      }
+    }
+  ]
+}
+```
+
+2 番目のエントリ（`GHSA-2xpw-w6gg-jr37`）で正当化マッピングの動作が確認できます。reason テキスト "mitigated by network policy" が `protected_by_mitigating_control` にマッピングされています。
+
+### 併用可能なフラグ
+
+`--export-vex` は `--path`、`--output`、`--config`、`--no-config`、`--ignore-cve`、`--baseline`、`--lang` と併用できます。SBOM スキャンおよびチェック関連のフラグ（`--format`、`--diff`、`--incident`、`--workspace`、`--check-license` など）とは併用できません。
+
+> `--export-vex` には設定ファイルでの指定はありません。設定キーを設けると、すべての実行が VEX エクスポートになり、多くのユーザーが期待する SBOM 出力が抑制されてしまうためです。
 
 ## PyPI リンク検証
 

@@ -1,6 +1,6 @@
 use crate::shared::error::SbomError;
 use crate::shared::Result;
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -49,24 +49,12 @@ pub fn validate_and_get_metadata(
 
     // Security check: Reject symbolic links
     if metadata.is_symlink() {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: format!("{} is a symbolic link", file_description),
-            hint:
-                "For security reasons, symbolic links are not allowed. Use a regular file instead."
-                    .to_string(),
-        }
-        .into());
+        return Err(symlink_error(path, file_description).into());
     }
 
     // Security check: Must be a regular file
     if !metadata.is_file() {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: format!("{} is not a regular file", file_description),
-            hint: "Please specify a regular file, not a directory or special file.".to_string(),
-        }
-        .into());
+        return Err(not_regular_file_error(path, file_description).into());
     }
 
     // Security check: File size limit
@@ -92,6 +80,9 @@ pub fn validate_and_get_metadata(
 /// - TOCTOU mitigation by verifying metadata after opening
 /// - A bounded read: at most `max_size` bytes are read, so a file that grows
 ///   after the metadata checks is rejected instead of read without limit (#1301)
+/// - On unix, closing the validation-to-open swap window: the file is opened
+///   with `O_NOFOLLOW | O_NONBLOCK` and its device/inode must match the
+///   validated path (#1414)
 ///
 /// # Arguments
 /// * `path` - The path to the file to read
@@ -112,12 +103,71 @@ pub fn read_file_with_security(
 ) -> Result<String> {
     // Validate and get initial metadata
     let validation = validate_and_get_metadata(path, file_description, max_size)?;
-    let initial_size = validation.metadata.len();
 
-    // Open file
-    let file = File::open(path).map_err(|e| SbomError::FileReadError {
+    let file = open_validated(path, file_description, &validation.metadata)?;
+
+    read_bounded_to_string(file, path, file_description, max_size)
+}
+
+fn symlink_error(path: &Path, file_description: &str) -> SbomError {
+    SbomError::SecurityError {
         path: path.to_path_buf(),
-        details: format!("Failed to open {}: {}", file_description, e),
+        reason: format!("{} is a symbolic link", file_description),
+        hint: "For security reasons, symbolic links are not allowed. Use a regular file instead."
+            .to_string(),
+    }
+}
+
+fn not_regular_file_error(path: &Path, file_description: &str) -> SbomError {
+    SbomError::SecurityError {
+        path: path.to_path_buf(),
+        reason: format!("{} is not a regular file", file_description),
+        hint: "Please specify a regular file, not a directory or special file.".to_string(),
+    }
+}
+
+fn file_changed_error(path: &Path) -> SbomError {
+    SbomError::SecurityError {
+        path: path.to_path_buf(),
+        reason: "File changed between validation and reading".to_string(),
+        hint: "This may indicate a TOCTOU attack. Please try again.".to_string(),
+    }
+}
+
+/// Opens a path already validated by [`validate_and_get_metadata`] and checks
+/// that the opened file is still the one that was validated.
+///
+/// On unix the file is opened with `O_NOFOLLOW` (a symlink swapped in after
+/// validation is rejected instead of followed) and `O_NONBLOCK` (a swapped-in
+/// FIFO does not block `open`), and the opened file's device and inode must
+/// match `initial` (#1414). On every platform the opened file must still be a
+/// regular file of the validated size.
+///
+/// # Errors
+/// Returns `SbomError::SecurityError` if the path is now a symlink (unix), the
+/// opened file is not a regular file, or it differs in size (or, on unix,
+/// device/inode) from `initial`; `SbomError::FileReadError` if opening or
+/// reading the opened file's metadata fails
+fn open_validated(path: &Path, file_description: &str, initial: &Metadata) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+
+    let file = options.open(path).map_err(|e| {
+        // ELOOP: the final component is a symlink (O_NOFOLLOW). It can also
+        // mean too many symlink levels in a parent; both are rejections.
+        #[cfg(unix)]
+        if e.raw_os_error() == Some(libc::ELOOP) {
+            return symlink_error(path, file_description);
+        }
+        SbomError::FileReadError {
+            path: path.to_path_buf(),
+            details: format!("Failed to open {}: {}", file_description, e),
+        }
     })?;
 
     // TOCTOU mitigation: Re-check metadata on the opened file descriptor
@@ -130,26 +180,25 @@ pub fn read_file_with_security(
     })?;
 
     // Verify file hasn't changed (same size indicates likely same file)
-    if fd_metadata.len() != initial_size {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: "File changed between validation and reading".to_string(),
-            hint: "This may indicate a TOCTOU attack. Please try again.".to_string(),
-        }
-        .into());
+    if fd_metadata.len() != initial.len() {
+        return Err(file_changed_error(path).into());
     }
 
     // The opened file must still be a regular file
     if !fd_metadata.is_file() {
-        return Err(SbomError::SecurityError {
-            path: path.to_path_buf(),
-            reason: format!("{} is not a regular file", file_description),
-            hint: "Please specify a regular file, not a directory or special file.".to_string(),
-        }
-        .into());
+        return Err(not_regular_file_error(path, file_description).into());
     }
 
-    read_bounded_to_string(file, path, file_description, max_size)
+    // The opened file must be the very file that was validated
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fd_metadata.dev() != initial.dev() || fd_metadata.ino() != initial.ino() {
+            return Err(file_changed_error(path).into());
+        }
+    }
+
+    Ok(file)
 }
 
 /// Reads at most `max_size` bytes from `reader` as UTF-8.
@@ -493,24 +542,97 @@ pub fn validate_parent_not_symlinked(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Strips userinfo (credentials) from a URL string.
+/// Sensitive URL query keys whose values must be masked.
+const SENSITIVE_QUERY_KEYS: &[&str] = &[
+    "token",
+    "access_token",
+    "key",
+    "api_key",
+    "secret",
+    "password",
+    "passwd",
+    "auth",
+];
+
+/// Removes C0/C1 control characters (except `\n` and `\t`) and Unicode
+/// bidirectional overrides/isolates from untrusted text before it is written
+/// to stderr or rendered output. Legitimate Unicode text is preserved.
+pub fn sanitize_control_chars(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !is_disallowed_control(c))
+        .collect()
+}
+
+fn is_disallowed_control(c: char) -> bool {
+    if matches!(c, '\n' | '\t') {
+        return false;
+    }
+    c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Strips userinfo (credentials), sensitive query values and fragments from a URL string.
 ///
 /// Turns `https://user:pass@host/path` into `https://host/path`.
-/// If parsing fails or the URL has no authority, returns the input unchanged.
+/// Masks values of sensitive query keys such as `token` and `api_key`.
+/// If parsing fails or the URL has no scheme authority, returns the input unchanged.
 pub fn redact_url_credentials(url: &str) -> String {
-    if let Some(scheme_end) = url.find("://") {
-        let after_scheme = &url[scheme_end + 3..];
-        if let Some(at_pos) = after_scheme.find('@') {
-            let after_at = &after_scheme[at_pos + 1..];
-            if !after_at.is_empty()
-                && (after_at.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    || after_at.starts_with('['))
+    let Some(scheme_end) = url.find("://") else {
+        return url.to_string();
+    };
+    let prefix_end = scheme_end + 3;
+    let after_scheme = &url[prefix_end..];
+    let without_fragment = after_scheme
+        .split_once('#')
+        .map_or(after_scheme, |(before, _)| before);
+
+    let authority_end = without_fragment
+        .find(['/', '?'])
+        .unwrap_or(without_fragment.len());
+    let authority = &without_fragment[..authority_end];
+    let rest = &without_fragment[authority_end..];
+
+    // The last `@` separates userinfo from the host, so passwords may contain `@`.
+    let host = authority
+        .rfind('@')
+        .map_or(authority, |at_pos| &authority[at_pos + 1..]);
+
+    let redacted_rest = redact_query_values(rest);
+    format!("{}{}{}", &url[..prefix_end], host, redacted_rest)
+}
+
+fn redact_query_values(rest: &str) -> String {
+    let Some((path, query)) = rest.split_once('?') else {
+        return rest.to_string();
+    };
+    let masked = query
+        .split('&')
+        .map(|pair| {
+            let key = pair.split_once('=').map_or(pair, |(key, _)| key);
+            let decoded_key = urlencoding::decode(key)
+                .map(|decoded| decoded.into_owned())
+                .unwrap_or_else(|_| key.to_string());
+            if SENSITIVE_QUERY_KEYS
+                .iter()
+                .any(|sensitive| decoded_key.eq_ignore_ascii_case(sensitive))
             {
-                return format!("{}{}", &url[..scheme_end + 3], after_at);
+                format!("{key}=***")
+            } else {
+                pair.to_string()
             }
-        }
-    }
-    url.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{path}?{masked}")
+}
+
+/// Redacts URL credentials in free-form text such as subprocess stderr.
+///
+/// Splits the text into whitespace-separated chunks and applies
+/// [`redact_url_credentials`] to each chunk, preserving whitespace.
+pub fn redact_url_credentials_in_text(text: &str) -> String {
+    text.split_inclusive(char::is_whitespace)
+        .map(redact_url_credentials)
+        .collect()
 }
 
 #[cfg(test)]
@@ -637,6 +759,94 @@ mod tests {
         assert!(result.is_err());
         let err_string = format!("{}", result.unwrap_err());
         assert!(err_string.contains("not a regular file"));
+    }
+
+    fn assert_security_error_containing(err: anyhow::Error, needle: &str) {
+        match err.downcast_ref::<SbomError>() {
+            Some(SbomError::SecurityError { reason, .. }) => assert!(
+                reason.contains(needle),
+                "expected reason containing {needle:?}, got: {reason}"
+            ),
+            _ => panic!("expected SecurityError, got: {err}"),
+        }
+    }
+
+    #[test]
+    fn test_open_validated_accepts_unchanged_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        fs::write(&file_path, "same").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        assert!(open_validated(&file_path, "test file", &validation.metadata).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_validated_rejects_symlink_swapped_in_after_validation() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        let target = temp_dir.path().join("target.txt");
+        // Same length, so the size-equality check alone would not catch the swap
+        fs::write(&file_path, "same").unwrap();
+        fs::write(&target, "evil").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        fs::remove_file(&file_path).unwrap();
+        std::os::unix::fs::symlink(&target, &file_path).unwrap();
+
+        let err = open_validated(&file_path, "test file", &validation.metadata).unwrap_err();
+        assert_security_error_containing(err, "symbolic link");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_validated_rejects_fifo_swapped_in_without_blocking() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        // Empty, so the swapped-in FIFO passes the size check and reaches is_file()
+        fs::write(&file_path, "").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        fs::remove_file(&file_path).unwrap();
+        let created = std::process::Command::new("mkfifo")
+            .arg(&file_path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if !created {
+            return;
+        }
+
+        let (tx, rx) = mpsc::channel();
+        let path = file_path.clone();
+        let metadata = validation.metadata;
+        std::thread::spawn(move || {
+            let _ = tx.send(open_validated(&path, "test file", &metadata));
+        });
+        let result = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("open blocked on FIFO");
+        assert_security_error_containing(result.unwrap_err(), "not a regular file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_validated_rejects_regular_file_replaced_same_size() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("f.txt");
+        let other = temp_dir.path().join("other.txt");
+        fs::write(&file_path, "same").unwrap();
+
+        let validation = validate_and_get_metadata(&file_path, "test file", MAX_FILE_SIZE).unwrap();
+        fs::write(&other, "evil").unwrap();
+        fs::rename(&other, &file_path).unwrap();
+
+        let err = open_validated(&file_path, "test file", &validation.metadata).unwrap_err();
+        assert_security_error_containing(err, "File changed between validation and reading");
     }
 
     #[test]
@@ -810,6 +1020,63 @@ mod tests {
     #[test]
     fn test_redact_url_credentials_non_url_unchanged() {
         assert_eq!(redact_url_credentials("not a url"), "not a url");
+    }
+
+    #[test]
+    fn test_redact_url_credentials_masks_sensitive_query_params() {
+        assert_eq!(
+            redact_url_credentials(
+                "https://example.com/pkg?token=abc&access_token=def&key=ghi&api_key=jkl&secret=mno&foo=bar"
+            ),
+            "https://example.com/pkg?token=***&access_token=***&key=***&api_key=***&secret=***&foo=bar"
+        );
+    }
+
+    #[test]
+    fn test_sanitize_control_chars_strips_ansi_and_bidi() {
+        assert_eq!(
+            sanitize_control_chars("a\x1b[31mred\x1b[0m\n\tb\u{202E}c\u{2066}d"),
+            "a[31mred[0m\n\tbcd"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_handles_multiple_at_signs() {
+        assert_eq!(
+            redact_url_credentials("https://user:p@ss@example.com/repo"),
+            "https://example.com/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_handles_non_alphanumeric_host() {
+        assert_eq!(
+            redact_url_credentials("https://user:pass@-bad.example/repo"),
+            "https://-bad.example/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_strips_fragment() {
+        assert_eq!(
+            redact_url_credentials("https://example.com/repo#token=abc"),
+            "https://example.com/repo"
+        );
+    }
+
+    #[test]
+    fn test_redact_url_credentials_in_text_preserves_whitespace() {
+        assert_eq!(
+            redact_url_credentials_in_text(
+                "failed: https://user:p@ss@host/path?token=abc&x=1\nnext"
+            ),
+            "failed: https://host/path?token=***&x=1\nnext"
+        );
+    }
+
+    #[test]
+    fn test_sanitize_control_chars_preserves_legitimate_unicode() {
+        assert_eq!(sanitize_control_chars("日本語 café"), "日本語 café");
     }
 
     #[test]

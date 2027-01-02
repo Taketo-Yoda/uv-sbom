@@ -174,19 +174,25 @@ where
         if let Some(result) = vulnerability_check_result.as_ref() {
             let msgs = Messages::for_locale(self.locale);
             for record in &result.ignored_cves {
+                let cve_id = crate::shared::security::sanitize_control_chars(&record.cve_id);
+                let package_name =
+                    crate::shared::security::sanitize_control_chars(&record.package_name);
                 match record.reason.as_deref() {
-                    Some(reason) => eprintln!(
-                        "{}",
-                        Messages::format(
-                            msgs.warn_ignored_cve_with_reason,
-                            &[&record.cve_id, &record.package_name, reason],
-                        )
-                    ),
+                    Some(reason) => {
+                        let reason = crate::shared::security::sanitize_control_chars(reason);
+                        eprintln!(
+                            "{}",
+                            Messages::format(
+                                msgs.warn_ignored_cve_with_reason,
+                                &[&cve_id, &package_name, &reason],
+                            )
+                        );
+                    }
                     None => eprintln!(
                         "{}",
                         Messages::format(
                             msgs.warn_ignored_cve_no_reason,
-                            &[&record.cve_id, &record.package_name],
+                            &[&cve_id, &package_name]
                         )
                     ),
                 }
@@ -235,7 +241,11 @@ where
 
         // Step 11.2: Fresh release check if requested
         let fresh_release_report = self
-            .check_fresh_releases_if_requested(&request, &filtered_packages)
+            .check_fresh_releases_if_requested(
+                &request,
+                &filtered_packages,
+                dependency_graph.as_ref(),
+            )
             .await?;
 
         // Step 11.5: Build the --explain dependency-path view if requested.

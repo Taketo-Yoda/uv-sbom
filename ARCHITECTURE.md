@@ -180,7 +180,7 @@ Currently, the application uses direct use case invocation instead of inbound po
 - `PyPiLicenseRepository`: Implements LicenseRepository with retry logic
 
 **Formatter Adapters:**
-- `CycloneDxFormatter`: Generates CycloneDX 1.6 JSON format
+- `CycloneDxFormatter`: Generates CycloneDX 1.7 JSON format
 - `MarkdownFormatter`: Generates Markdown with dependency sections
 
 **Console Adapters:**

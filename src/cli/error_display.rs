@@ -37,6 +37,10 @@ pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
         ConfigError::InvalidUnknownLicenseHandling { value } => {
             Messages::format(msgs.error_config_invalid_unknown_license_handling, &[value])
         }
+        ConfigError::InvalidLicensePattern { location, pattern } => Messages::format(
+            msgs.error_config_invalid_license_pattern,
+            &[location, pattern],
+        ),
         ConfigError::InvalidFormat { value } => {
             Messages::format(msgs.error_config_invalid_format, &[value])
         }
@@ -58,6 +62,9 @@ pub fn render_config_error(err: &ConfigError, msgs: &Messages) -> String {
                 &max.to_string(),
             ],
         ),
+        ConfigError::InvalidCheckMinimumElements { value } => {
+            Messages::format(msgs.error_config_invalid_check_minimum_elements, &[value])
+        }
     }
 }
 
@@ -173,6 +180,10 @@ mod tests {
             ConfigError::InvalidUnknownLicenseHandling {
                 value: "maybe".to_string(),
             },
+            ConfigError::InvalidLicensePattern {
+                location: "license_policy.deny[0]".to_string(),
+                pattern: "*".to_string(),
+            },
             ConfigError::InvalidFormat {
                 value: "xml".to_string(),
             },
@@ -187,6 +198,9 @@ mod tests {
                 path: PathBuf::from("/tmp/huge.yml"),
                 size: 2_000_000,
                 max: 1_048_576,
+            },
+            ConfigError::InvalidCheckMinimumElements {
+                value: "nist".to_string(),
             },
         ]
     }
@@ -291,6 +305,15 @@ mod tests {
                 msgs
             ),
             "設定が不正です: lang は en, ja のいずれかである必要があります。指定値: \"fr\""
+        );
+        assert_eq!(
+            render_config_error(
+                &ConfigError::InvalidCheckMinimumElements {
+                    value: "nist".to_string(),
+                },
+                msgs
+            ),
+            "設定が不正です: check_minimum_elements は cisa2026, bsi, cra のいずれかである必要があります。指定値: \"nist\""
         );
     }
 

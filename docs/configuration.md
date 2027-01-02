@@ -97,6 +97,9 @@ license_policy:
 
 # Path to vulnerability baseline file for suppressing previously-accepted CVE findings
 # baseline_file: .uv-sbom-baseline.json
+
+# Validate SBOM against a minimum-elements profile (cisa2026/bsi/cra)
+# check_minimum_elements: cisa2026
 ```
 
 ## Config File Schema Reference
@@ -125,6 +128,7 @@ license_policy:
 | `check_exploitability` | bool | No | Enrich CVE results with EPSS scores and CISA KEV status (opt-in, default: false) |
 | `target_python` | string | No | Target Python version for compatibility checking (PEP 440 format, e.g. `"3.8"`). Unset disables the check |
 | `baseline_file` | string | No | Path to a vulnerability baseline JSON file for suppressing previously-accepted findings |
+| `check_minimum_elements` | string | No | Minimum-elements profile for SBOM validation (`cisa2026` / `bsi` / `cra`). Unset disables the check |
 | `lang` | string | No | Output language (`en` / `ja`). CLI `--lang` overrides this value. Default: `en` |
 
 ## Priority and Merge Rules
@@ -136,6 +140,7 @@ license_policy:
 - **`ignore_cves`** are **merged** from both CLI (`--ignore-cve`) and config file, deduplicated by ID (CLI entry takes precedence for duplicates)
 - **`check_license`** is enabled if set via CLI flag OR config file (logical OR, same as `check_cve`)
 - **`--license-allow`** and **`--license-deny`** CLI options **override** config file `license_policy.allow` / `license_policy.deny` entirely (not merged). Config file `license_policy.unknown` still applies when CLI lists are given (default: `warn`)
+- **License patterns** are matched case-insensitively against the license as it appears in PyPI metadata. Compound SPDX expressions are decomposed on `AND` / `OR` (case-insensitive): a deny match on any component is a violation, and an allow list accepts an `OR` branch when all of its `AND` components are allowed. Patterns must use the identifier spelling from PyPI metadata; common aliases such as `GPLv3` are not normalized to `GPL-3.0-only` (use wildcards such as `GPL*` for aliases). Empty patterns and bare `*` are rejected as configuration errors.
 - **`--check-license`** with no allow/deny list (from the CLI or the config file) prints a warning on stderr, because no license is flagged by name. The warning is not printed when `license_policy.unknown` is `deny`, or with JSON output
 - **`check_abandoned`** is opt-in (default: false). Enable via CLI flag `--check-abandoned` or config file `check_abandoned: true`. The `abandoned_threshold_days` value follows CLI > config file > default (730) resolution order.
 - **`check_yanked`** is opt-in (default: false). Enable via CLI flag `--check-yanked` or config file `check_yanked: true`.
@@ -144,6 +149,7 @@ license_policy:
 - **`check_exploitability`** is opt-in (default: false). Enable via CLI flag `--check-exploitability` or config file `check_exploitability: true`. Requires CVE checking (conflicts with `--no-check-cve`).
 - **`exclude_groups`**: CLI `--exclude-groups` **overrides** the config file value entirely (not merged). `--production-only` resolves all group names from the lockfile at runtime and takes precedence over both CLI and config.
 - **`target_python`** is opt-in (default: unset, no check performed). Enable via CLI flag `--target-python 3.8` or config file `target_python: "3.8"`. CLI value takes precedence over the config file.
+- **`check_minimum_elements`** is opt-in (default: unset, no check performed). Enable via CLI flag `--check-minimum-elements cisa2026` or config file `check_minimum_elements: cisa2026`. CLI value takes precedence over the config file. Accepted values: `cisa2026`, `bsi`, `cra`.
 - **`lang`** follows CLI > config file > default (`en`) resolution order. Set `lang: ja` in the config file so you don't need to pass `--lang ja` every time.
 
 ## Excluding Packages

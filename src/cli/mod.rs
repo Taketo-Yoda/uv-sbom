@@ -3,6 +3,7 @@ pub mod entrypoint;
 pub mod error_display;
 pub mod exclude_groups;
 pub mod exit_code;
+pub mod export_vex;
 pub mod incident;
 pub mod locale;
 pub mod runner;
@@ -156,6 +157,16 @@ pub struct Args {
         conflicts_with_all = INCIDENT_CONFLICTS,
     )]
     pub incident: Option<String>,
+
+    #[arg(long, value_name = "PROFILE")]
+    pub check_minimum_elements: Option<String>,
+
+    // A separate output mode (#1412, parent #1247): writes a CycloneDX VEX
+    // document built from suppressions instead of an SBOM, without scanning
+    // dependencies. Intentionally has no config-file key: a config key would
+    // turn every run into a VEX export (same rationale as `--explain`, #767).
+    #[arg(long, conflicts_with_all = EXPORT_VEX_CONFLICTS)]
+    pub export_vex: bool,
 }
 
 /// Builds the clap [`Command`] for [`Args`] with every help string taken from
@@ -225,6 +236,10 @@ pub fn build_command(locale: Locale) -> Command {
         })
         .mut_arg("dependency_tree_depth", |a| a.help(h.dependency_tree_depth))
         .mut_arg("incident", |a| a.help(h.incident))
+        .mut_arg("check_minimum_elements", |a| {
+            a.help(h.check_minimum_elements)
+        })
+        .mut_arg("export_vex", |a| a.help(h.export_vex))
         // Added after every `Args` option, so they render last, help before
         // version, as clap's auto-generated flags did.
         .arg(
@@ -292,7 +307,7 @@ fn help_template(cmd: &Command, h: &HelpMessages) -> String {
 /// Flags rejected together with `--incident`: other modes, and checks or
 /// filters that do not apply to a single-advisory report. `--workspace` is
 /// allowed (#969); it still rejects `--output` on its own.
-const INCIDENT_CONFLICTS: [&str; 20] = [
+const INCIDENT_CONFLICTS: [&str; 21] = [
     "diff",
     "init",
     "dry_run",
@@ -313,6 +328,41 @@ const INCIDENT_CONFLICTS: [&str; 20] = [
     "cvss_threshold",
     "ignore_cve",
     "verify_links",
+    "check_minimum_elements",
+];
+
+/// Flags rejected together with `--export-vex` (#1412): other modes, and scan
+/// checks, filters, and output formats that do not apply to a VEX document,
+/// which is always CycloneDX JSON built from suppressions alone. Allowed:
+/// `--path`, `--output`, `--config`, `--no-config`, `--ignore-cve`,
+/// `--baseline`, and `--lang`. Options that already `require` a listed flag
+/// (e.g. `--license-allow`, `--dependency-tree-depth`) are rejected through it.
+const EXPORT_VEX_CONFLICTS: [&str; 25] = [
+    "diff",
+    "incident",
+    "workspace",
+    "init",
+    "dry_run",
+    "explain",
+    "show_dependency_tree",
+    "no_check_cve",
+    "update_baseline",
+    "suggest_fix",
+    "check_license",
+    "check_abandoned",
+    "check_yanked",
+    "check_fresh_releases",
+    "check_non_pypi",
+    "check_exploitability",
+    "target_python",
+    "severity_threshold",
+    "cvss_threshold",
+    "verify_links",
+    "check_minimum_elements",
+    "format",
+    "exclude",
+    "exclude_groups",
+    "production_only",
 ];
 
 /// Default depth limit for `--show-dependency-tree` when `--dependency-tree-depth`
@@ -320,8 +370,8 @@ const INCIDENT_CONFLICTS: [&str; 20] = [
 pub const DEFAULT_DEPENDENCY_TREE_DEPTH: u32 = 3;
 
 fn parse_lang(s: &str) -> Result<Locale, String> {
-    Locale::from_str(s)
-        .ok_or_else(|| format!("Invalid language: '{}'. Supported languages: en, ja", s))
+    s.parse::<Locale>()
+        .map_err(|_| format!("Invalid language: '{}'. Supported languages: en, ja", s))
 }
 
 fn parse_severity_threshold(s: &str) -> Result<Severity, String> {
@@ -689,7 +739,7 @@ mod tests {
     fn test_incident_conflicts_with_each_listed_flag() {
         use clap::error::ErrorKind;
 
-        let cases: [&[&str]; 20] = [
+        let cases: [&[&str]; 21] = [
             &["--diff", "HEAD"],
             &["--init"],
             &["--dry-run"],
@@ -710,6 +760,7 @@ mod tests {
             &["--cvss-threshold", "7.0"],
             &["--ignore-cve", "CVE-2024-1"],
             &["--verify-links"],
+            &["--check-minimum-elements", "cisa2026"],
         ];
         assert_eq!(cases.len(), INCIDENT_CONFLICTS.len());
         for extra in cases {
@@ -722,6 +773,82 @@ mod tests {
                 "expected a conflict for {extra:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_export_vex_flag_absent_by_default() {
+        let args = Args::parse_from(["uv-sbom"]);
+        assert!(!args.export_vex);
+    }
+
+    #[test]
+    fn test_export_vex_conflicts_with_each_listed_flag() {
+        use clap::error::ErrorKind;
+
+        let cases: [&[&str]; 25] = [
+            &["--diff", "HEAD"],
+            &["--incident", "CVE-2023-32681"],
+            &["--workspace"],
+            &["--init"],
+            &["--dry-run"],
+            &["--explain", "requests"],
+            &["--show-dependency-tree"],
+            &["--no-check-cve"],
+            &["--baseline", "baseline.json", "--update-baseline"],
+            &["--suggest-fix"],
+            &["--check-license"],
+            &["--check-abandoned"],
+            &["--check-yanked"],
+            &["--check-fresh-releases"],
+            &["--check-non-pypi"],
+            &["--check-exploitability"],
+            &["--target-python", "3.13"],
+            &["--severity-threshold", "high"],
+            &["--cvss-threshold", "7.0"],
+            &["--verify-links"],
+            &["--check-minimum-elements", "cisa2026"],
+            &["--format", "json"],
+            &["--exclude", "foo"],
+            &["--exclude-groups", "dev"],
+            &["--production-only"],
+        ];
+        assert_eq!(cases.len(), EXPORT_VEX_CONFLICTS.len());
+        for extra in cases {
+            let mut argv = vec!["uv-sbom", "--export-vex"];
+            argv.extend_from_slice(extra);
+            let result = Args::try_parse_from(&argv);
+            assert_eq!(
+                result.unwrap_err().kind(),
+                ErrorKind::ArgumentConflict,
+                "expected a conflict for {extra:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_export_vex_accepts_suppression_and_output_flags() {
+        let args = Args::try_parse_from([
+            "uv-sbom",
+            "--export-vex",
+            "--path",
+            "proj",
+            "--output",
+            "vex.json",
+            "--config",
+            "cfg.yml",
+            "--ignore-cve",
+            "CVE-2024-1",
+            "--baseline",
+            "baseline.json",
+            "--lang",
+            "ja",
+        ])
+        .unwrap();
+        assert!(args.export_vex);
+        assert_eq!(args.output.as_deref(), Some("vex.json"));
+        assert_eq!(args.baseline.as_deref(), Some("baseline.json"));
+        assert_eq!(args.ignore_cve, vec!["CVE-2024-1".to_string()]);
+        assert!(Args::try_parse_from(["uv-sbom", "--export-vex", "--no-config"]).is_ok());
     }
 
     #[test]
@@ -810,7 +937,7 @@ mod tests {
                 .get_arguments()
                 .filter(|a| !matches!(a.get_id().as_str(), "help" | "version"))
                 .collect();
-            assert_eq!(options.len(), 36, "Args option count changed");
+            assert_eq!(options.len(), 38, "Args option count changed");
             for arg in options {
                 let text = arg.get_help().map(|s| s.to_string()).unwrap_or_default();
                 assert!(!text.is_empty(), "--{} has no help text", arg.get_id());

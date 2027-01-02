@@ -208,8 +208,9 @@ mod tests {
     use super::*;
     use crate::application::read_models::{
         AbandonedPackageView, AbandonedPackagesReport, ComponentView, FreshReleaseReport,
-        FreshReleaseView, LicenseComplianceSummary, LicenseComplianceView, SbomMetadataView,
-        SeverityView, VulnerabilityReportView, VulnerabilityView, YankedPackagesReport,
+        FreshReleaseView, GenerationContext, LicenseComplianceSummary, LicenseComplianceView,
+        SbomMetadataView, SeverityView, VulnerabilityReportView, VulnerabilityView,
+        YankedPackagesReport,
     };
     use crate::i18n::{Locale, Messages};
     use chrono::NaiveDate;
@@ -222,6 +223,7 @@ mod tests {
                 tool_version: String::new(),
                 serial_number: String::new(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![],
             dependencies: None,
@@ -238,6 +240,7 @@ mod tests {
             dependency_tree: None,
             baseline_suppressed_count: 0,
             applied_group_filter: vec![],
+            minimum_elements: None,
         }
     }
 
@@ -713,6 +716,7 @@ mod tests {
                 .map(|i| FreshReleaseView {
                     name: format!("pkg-{}", i),
                     version: "1.0.0".to_string(),
+                    is_direct: false,
                     upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                     days_since_release: 2,
                 })

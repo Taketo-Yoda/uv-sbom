@@ -11,7 +11,7 @@ intentional, permanent limitation — not a gap to be closed later.
 
 | Layer | Error text localized? | Where rendered |
 |-------|----------------------|----------------|
-| `src/main.rs` ad-hoc `bail!` | Yes (#833) | in place; `Messages` already in scope |
+| `src/cli/entrypoint.rs` ad-hoc `bail!` | Yes (#833) | in place; `Messages` already in scope |
 | `src/config.rs` | Yes (#834) | `src/cli/error_display.rs` renders typed `ConfigError` |
 | `src/application/use_cases/generate_sbom/filtering.rs` `bail!` | Yes (#870) | in place; `self.locale` in scope |
 | `src/adapters/outbound/filesystem/file_reader.rs` missing `pyproject.toml` | Yes (#870) | typed `ProjectConfigError`, localized in `filtering.rs` |
@@ -34,10 +34,10 @@ intentional, permanent limitation — not a gap to be closed later.
    (see "Invariant: error text is stringified only in the CLI layer" below). This
    reason does not rest on any external consumer: the library target is internal
    (see `.claude/CLAUDE.md` → "Important Invariants" → the no-library-API invariant).
-4. `src/main.rs` declares its own `mod shared;` while also importing `uv_sbom::config`,
-   so `shared::error::SbomError` (binary copy) and `uv_sbom::shared::error::SbomError`
-   (library copy) are distinct types. Downcast-based rendering of `SbomError` would
-   silently fail depending on which copy raised the error.
+4. *(Historical, resolved by #1374/#1375.)* `main.rs` formerly declared its own
+   `mod shared;`, creating distinct binary and library copies of `SbomError` that
+   would break downcast-based rendering. Since #1375, `main.rs` is a thin wrapper;
+   this concern no longer applies. Reasons 1–3 independently sustain the policy.
 
 **Why domain-layer `bail!` text stays English**
 

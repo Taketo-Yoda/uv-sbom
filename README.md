@@ -10,7 +10,7 @@
 
 **Human-readable SBOMs with actionable supply chain insights for Python projects managed by [uv](https://github.com/astral-sh/uv).**
 
-uv-sbom reads your `uv.lock` and generates a Markdown or CycloneDX 1.6 JSON SBOM focused on production runtime dependencies. It also provides vulnerability scanning, license compliance checks, incident response, and supply chain health checks.
+uv-sbom reads your `uv.lock` and generates a Markdown or CycloneDX 1.7 JSON SBOM focused on production runtime dependencies. It also provides vulnerability scanning, license compliance checks, incident response, and supply chain health checks.
 
 ## What It Does
 
@@ -112,7 +112,7 @@ Supported values: `en` (default), `ja`. Set `lang: ja` in your [config file](doc
 
 ### SBOM Generation
 
-Generate a complete Software Bill of Materials from your `uv.lock` in Markdown or CycloneDX 1.6 JSON. The Markdown output clearly separates direct and transitive dependencies with license, description, and SHA-256 data for every package. [Output examples →](docs/cli-reference.md#output-examples)
+Generate a complete Software Bill of Materials from your `uv.lock` in Markdown or CycloneDX 1.7 JSON. The Markdown output clearly separates direct and transitive dependencies with license, description, and SHA-256 data for every package. [Output examples →](docs/cli-reference.md#output-examples)
 
 ### Security Scanning
 
@@ -131,6 +131,8 @@ When a new advisory drops, one command tells you whether your project is affecte
 - **Non-PyPI source detection** (`--check-non-pypi`) — Identifies git, URL, and private registry sources. [Details →](docs/security-checks.md#non-pypi-source-detection)
 - **Python version compatibility** (`--target-python`) — Checks `Requires-Python` constraints against a target version. [Details →](docs/security-checks.md#python-version-compatibility-check)
 - **Exploitability prioritization** (`--check-exploitability`) — Enriches CVEs with EPSS scores and CISA KEV status. [Details →](docs/security-checks.md#exploitability-prioritization---check-exploitability)
+- **Minimum elements validation** (`--check-minimum-elements`) — Validates SBOM completeness against CISA 2026, BSI, or EU CRA profiles. [Details →](docs/security-checks.md#minimum-elements-validation---check-minimum-elements)
+- **VEX export** (`--export-vex`) — Exports CycloneDX VEX JSON from vulnerability suppressions without scanning dependencies. [Details →](docs/security-checks.md#vex-export---export-vex)
 
 ### Dependency Insight
 
@@ -190,7 +192,7 @@ The focused approach of `uv-sbom` reduces noise in security vulnerability scanni
 
 | Document | Description |
 |----------|-------------|
-| [Security Checks](docs/security-checks.md) | CVE scanning, thresholds, baseline, license, abandoned, yanked, fresh releases, non-PyPI, Python compat, exploitability |
+| [Security Checks](docs/security-checks.md) | CVE scanning, thresholds, baseline, license, abandoned, yanked, fresh releases, non-PyPI, Python compat, exploitability, minimum elements |
 | [Incident Response](docs/incident-response.md) | `--incident` mode: advisory lookup, workspace, manual range, exit codes, wait-for-patch |
 | [Dependency Insight](docs/dependency-insight.md) | `--explain`, `--show-dependency-tree`, `--diff`, resolution guide, upgrade advisor |
 | [Configuration](docs/configuration.md) | Config file, schema reference, merge rules, exclude patterns, dependency groups |

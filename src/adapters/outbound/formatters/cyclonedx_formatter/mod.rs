@@ -6,7 +6,7 @@ use crate::application::ports::SbomFormatter;
 use crate::application::read_models::SbomReadModel;
 use crate::shared::Result;
 
-/// CycloneDxFormatter adapter for generating CycloneDX 1.6 JSON format
+/// CycloneDxFormatter adapter for generating CycloneDX 1.7 JSON format
 ///
 /// This adapter implements the SbomFormatter port for CycloneDX format.
 pub struct CycloneDxFormatter;
@@ -32,7 +32,7 @@ impl SbomFormatter for CycloneDxFormatter {
 
         let bom = Bom {
             bom_format: "CycloneDX".to_string(),
-            spec_version: "1.6".to_string(),
+            spec_version: "1.7".to_string(),
             version: 1,
             serial_number: model.metadata.serial_number.clone(),
             metadata: builders::metadata::build(&model.metadata),
@@ -56,8 +56,8 @@ impl SbomFormatter for CycloneDxFormatter {
 mod tests {
     use super::*;
     use crate::application::read_models::{
-        ComponentView, DependencyView, LicenseView, SbomMetadataView, SeverityView,
-        VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
+        ComponentView, DependencyView, GenerationContext, LicenseView, SbomMetadataView,
+        SeverityView, VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
     };
     use std::collections::HashMap;
 
@@ -69,6 +69,7 @@ mod tests {
                 tool_version: "1.0.0".to_string(),
                 serial_number: "urn:uuid:test-123".to_string(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![
                 ComponentView {
@@ -109,6 +110,7 @@ mod tests {
             dependency_tree: None,
             baseline_suppressed_count: 0,
             applied_group_filter: vec![],
+            minimum_elements: None,
         }
     }
 
@@ -122,7 +124,7 @@ mod tests {
         assert!(result.is_ok());
         let json = result.unwrap();
         assert!(json.contains("\"bomFormat\": \"CycloneDX\""));
-        assert!(json.contains("\"specVersion\": \"1.6\""));
+        assert!(json.contains("\"specVersion\": \"1.7\""));
         assert!(json.contains("\"serialNumber\": \"urn:uuid:test-123\""));
         assert!(json.contains("\"name\": \"uv-sbom\""));
         assert!(json.contains("requests"));
@@ -187,7 +189,7 @@ mod tests {
         let json = result.unwrap();
         assert!(json.contains("\"vulnerabilities\""));
         assert!(json.contains("CVE-2024-1234"));
-        assert!(json.contains("\"severity\": \"HIGH\""));
+        assert!(json.contains("\"severity\": \"high\""));
         assert!(json.contains("\"score\": 7.5"));
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(
@@ -717,7 +719,7 @@ mod tests {
 
         assert_eq!(
             parsed["vulnerabilities"][0]["ratings"][0]["severity"],
-            "UNKNOWN"
+            "unknown"
         );
     }
 
@@ -737,5 +739,128 @@ mod tests {
         // No guide and not malicious: the properties field is omitted entirely.
         assert!(regular_entry.get("properties").is_none());
         assert_eq!(json.matches("\"uv-sbom:advisory-type\"").count(), 1);
+    }
+
+    // ============================================================
+    // Official CycloneDX 1.7 schema validation (#1420)
+    // ============================================================
+
+    /// The official CycloneDX 1.7 JSON schema and the schemas it references,
+    /// vendored so the tests need no network. Source and version:
+    /// `tests/fixtures/bom-1.7.schema.json.md`.
+    const CYCLONEDX_SCHEMA: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/bom-1.7.schema.json"
+    ));
+    const SPDX_SCHEMA: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/spdx.schema.json"
+    ));
+    const JSF_SCHEMA: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/jsf-0.82.schema.json"
+    ));
+    const CRYPTOGRAPHY_DEFS_SCHEMA: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/cryptography-defs.schema.json"
+    ));
+
+    /// Serves the vendored schemas that `bom-1.7.schema.json` references by
+    /// relative `$ref`, so validation never touches the network.
+    struct VendoredSchemaRetriever;
+
+    impl jsonschema::Retrieve for VendoredSchemaRetriever {
+        fn retrieve(
+            &self,
+            uri: &jsonschema::Uri<String>,
+        ) -> std::result::Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>>
+        {
+            let schema = if uri.as_str().ends_with("spdx.schema.json") {
+                SPDX_SCHEMA
+            } else if uri.as_str().ends_with("jsf-0.82.schema.json") {
+                JSF_SCHEMA
+            } else if uri.as_str().ends_with("cryptography-defs.schema.json") {
+                CRYPTOGRAPHY_DEFS_SCHEMA
+            } else {
+                return Err(format!("unexpected schema reference: {uri}").into());
+            };
+            Ok(serde_json::from_str(schema)?)
+        }
+    }
+
+    /// Fails with every schema violation if `bom` does not conform to the
+    /// official CycloneDX 1.7 schema.
+    fn assert_conforms_to_cyclonedx_schema(bom: &serde_json::Value) {
+        let schema: serde_json::Value = serde_json::from_str(CYCLONEDX_SCHEMA).unwrap();
+        let validator = jsonschema::draft7::options()
+            .with_retriever(VendoredSchemaRetriever)
+            .should_validate_formats(true)
+            .build(&schema)
+            .unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(bom)
+            .map(|e| format!("{}: {e}", e.instance_path()))
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "CycloneDX output violates the 1.7 schema:\n{}",
+            errors.join("\n")
+        );
+    }
+
+    #[test]
+    fn test_output_with_vulnerabilities_conforms_to_cyclonedx_schema() {
+        let mut model = create_test_read_model();
+        // A schema-valid serial number (the shared fixture uses a stub).
+        model.metadata.serial_number = "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79".to_string();
+        let severities = [
+            SeverityView::Critical,
+            SeverityView::High,
+            SeverityView::Medium,
+            SeverityView::Low,
+            SeverityView::None,
+            SeverityView::Unknown,
+        ];
+        let vulnerabilities = severities
+            .iter()
+            .enumerate()
+            .map(|(i, severity)| {
+                let mut vuln = malicious_vulnerability();
+                vuln.bom_ref = format!("vuln-{i}");
+                vuln.id = format!("CVE-2024-{i:04}");
+                vuln.is_malicious = false;
+                vuln.severity = *severity;
+                vuln.cvss_score = Some(7.5);
+                vuln
+            })
+            .collect();
+        model.vulnerabilities = Some(report_with(vulnerabilities));
+
+        let json = CycloneDxFormatter::new().format(&model).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        // Every rating severity is a lowercase CycloneDX enum member (#1420).
+        let emitted: Vec<&str> = parsed["vulnerabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["ratings"][0]["severity"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            emitted,
+            ["critical", "high", "medium", "low", "none", "unknown"]
+        );
+        assert_conforms_to_cyclonedx_schema(&parsed);
+    }
+
+    #[test]
+    fn test_output_without_vulnerabilities_conforms_to_cyclonedx_schema() {
+        let mut model = create_test_read_model();
+        model.metadata.serial_number = "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79".to_string();
+
+        let json = CycloneDxFormatter::new().format(&model).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        assert_conforms_to_cyclonedx_schema(&parsed);
     }
 }

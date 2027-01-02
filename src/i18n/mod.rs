@@ -32,16 +32,29 @@ pub enum Locale {
     Ja,
 }
 
-impl Locale {
+/// Error returned when parsing an unsupported locale string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParseLocaleError;
+
+impl std::fmt::Display for ParseLocaleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unsupported locale")
+    }
+}
+
+impl std::error::Error for ParseLocaleError {}
+
+impl std::str::FromStr for Locale {
+    type Err = ParseLocaleError;
+
     /// Parse a locale from a BCP 47 language tag string.
     ///
-    /// Returns `None` for unsupported locales.
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Option<Self> {
+    /// Returns `Err(ParseLocaleError)` for unsupported locales.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "en" => Some(Self::En),
-            "ja" => Some(Self::Ja),
-            _ => None,
+            "en" => Ok(Self::En),
+            "ja" => Ok(Self::Ja),
+            _ => Err(ParseLocaleError),
         }
     }
 }
@@ -127,11 +140,13 @@ pub struct Messages {
     pub error_config_parse_failed: &'static str,
     pub error_config_empty_ignore_cve_id: &'static str,
     pub error_config_invalid_unknown_license_handling: &'static str,
+    pub error_config_invalid_license_pattern: &'static str,
     pub error_config_invalid_format: &'static str,
     pub error_config_invalid_severity_threshold: &'static str,
     pub error_config_invalid_lang: &'static str,
     pub error_config_invalid_cvss_threshold: &'static str,
     pub error_config_file_too_large: &'static str,
+    pub error_config_invalid_check_minimum_elements: &'static str,
 
     // Progress messages (use case layer)
     pub progress_loading_lockfile: &'static str,
@@ -184,6 +199,8 @@ pub struct Messages {
     pub warn_baseline_not_found: &'static str,
     pub progress_baseline_suppressed: &'static str,
     pub progress_baseline_updated: &'static str,
+    pub progress_generating_vex: &'static str,
+    pub progress_vex_statements: &'static str,
     pub footnote_baseline_suppressed: &'static str,
     pub progress_fetching_abandoned: &'static str,
     pub progress_abandoned_found: &'static str,
@@ -338,6 +355,33 @@ pub struct Messages {
     pub col_yanked_reason: &'static str,
     pub label_yanked_no_reason: &'static str,
 
+    // Minimum-elements check section
+    pub section_minimum_elements: &'static str,
+    pub desc_minimum_elements: &'static str,
+    pub label_minimum_elements_summary: &'static str,
+    pub label_minimum_elements_partial: &'static str,
+    pub label_profile_cisa2026: &'static str,
+    pub label_profile_bsi: &'static str,
+    pub label_profile_cra: &'static str,
+    pub min_elem_field_supplier_name: &'static str,
+    pub min_elem_desc_supplier_name: &'static str,
+    pub min_elem_field_component_name: &'static str,
+    pub min_elem_desc_component_name: &'static str,
+    pub min_elem_field_component_version: &'static str,
+    pub min_elem_desc_component_version: &'static str,
+    pub min_elem_field_unique_identifier: &'static str,
+    pub min_elem_desc_unique_identifier: &'static str,
+    pub min_elem_field_dependency_relationship: &'static str,
+    pub min_elem_desc_dependency_relationship: &'static str,
+    pub min_elem_field_author_name: &'static str,
+    pub min_elem_desc_author_name: &'static str,
+    pub min_elem_field_timestamp: &'static str,
+    pub min_elem_desc_timestamp: &'static str,
+    pub min_elem_field_component_hash: &'static str,
+    pub min_elem_desc_component_hash: &'static str,
+    pub min_elem_field_license: &'static str,
+    pub min_elem_desc_license: &'static str,
+
     // Fresh releases section
     pub section_fresh_releases: &'static str,
     pub summary_fresh_releases: &'static str,
@@ -482,19 +526,19 @@ mod tests {
 
     #[test]
     fn test_locale_from_str_en() {
-        assert_eq!(Locale::from_str("en"), Some(Locale::En));
+        assert_eq!("en".parse::<Locale>(), Ok(Locale::En));
     }
 
     #[test]
     fn test_locale_from_str_ja() {
-        assert_eq!(Locale::from_str("ja"), Some(Locale::Ja));
+        assert_eq!("ja".parse::<Locale>(), Ok(Locale::Ja));
     }
 
     #[test]
     fn test_locale_from_str_unknown() {
-        assert_eq!(Locale::from_str("fr"), None);
-        assert_eq!(Locale::from_str(""), None);
-        assert_eq!(Locale::from_str("EN"), None);
+        assert_eq!("fr".parse::<Locale>(), Err(ParseLocaleError));
+        assert_eq!("".parse::<Locale>(), Err(ParseLocaleError));
+        assert_eq!("EN".parse::<Locale>(), Err(ParseLocaleError));
     }
 
     #[test]
@@ -566,6 +610,11 @@ mod tests {
                 1,
             ),
             (
+                EN_MESSAGES.error_config_invalid_license_pattern,
+                JA_MESSAGES.error_config_invalid_license_pattern,
+                2,
+            ),
+            (
                 EN_MESSAGES.error_config_invalid_format,
                 JA_MESSAGES.error_config_invalid_format,
                 1,
@@ -589,6 +638,11 @@ mod tests {
                 EN_MESSAGES.error_config_file_too_large,
                 JA_MESSAGES.error_config_file_too_large,
                 3,
+            ),
+            (
+                EN_MESSAGES.error_config_invalid_check_minimum_elements,
+                JA_MESSAGES.error_config_invalid_check_minimum_elements,
+                1,
             ),
         ];
         for (en, ja, expected_count) in pairs {
@@ -691,11 +745,13 @@ mod tests {
             error_config_parse_failed,
             error_config_empty_ignore_cve_id,
             error_config_invalid_unknown_license_handling,
+            error_config_invalid_license_pattern,
             error_config_invalid_format,
             error_config_invalid_severity_threshold,
             error_config_invalid_lang,
             error_config_invalid_cvss_threshold,
             error_config_file_too_large,
+            error_config_invalid_check_minimum_elements,
             progress_loading_lockfile,
             progress_detected_packages,
             progress_parsing_deps,
@@ -738,6 +794,8 @@ mod tests {
             warn_baseline_not_found,
             progress_baseline_suppressed,
             progress_baseline_updated,
+            progress_generating_vex,
+            progress_vex_statements,
             footnote_baseline_suppressed,
             progress_fetching_abandoned,
             progress_abandoned_found,
@@ -853,6 +911,31 @@ mod tests {
             label_no_yanked_packages,
             col_yanked_reason,
             label_yanked_no_reason,
+            section_minimum_elements,
+            desc_minimum_elements,
+            label_minimum_elements_summary,
+            label_minimum_elements_partial,
+            label_profile_cisa2026,
+            label_profile_bsi,
+            label_profile_cra,
+            min_elem_field_supplier_name,
+            min_elem_desc_supplier_name,
+            min_elem_field_component_name,
+            min_elem_desc_component_name,
+            min_elem_field_component_version,
+            min_elem_desc_component_version,
+            min_elem_field_unique_identifier,
+            min_elem_desc_unique_identifier,
+            min_elem_field_dependency_relationship,
+            min_elem_desc_dependency_relationship,
+            min_elem_field_author_name,
+            min_elem_desc_author_name,
+            min_elem_field_timestamp,
+            min_elem_desc_timestamp,
+            min_elem_field_component_hash,
+            min_elem_desc_component_hash,
+            min_elem_field_license,
+            min_elem_desc_license,
             section_fresh_releases,
             summary_fresh_releases,
             note_fresh_releases,

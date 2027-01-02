@@ -61,7 +61,7 @@ impl MarkdownFormatter {
     /// Renders the conditional sections when present: dependencies, dependency
     /// tree, dependency explanation, vulnerabilities, license compliance,
     /// abandoned packages, yanked packages, fresh releases, non-PyPI packages,
-    /// Python compatibility, and resolution guide.
+    /// Python compatibility, resolution guide, and minimum-elements check.
     fn render_optional_sections(&self, output: &mut String, model: &SbomReadModel) {
         if let Some(deps) = &model.dependencies {
             sections::dependencies::render(
@@ -119,6 +119,9 @@ impl MarkdownFormatter {
                 );
             }
         }
+        if let Some(report) = &model.minimum_elements {
+            sections::minimum_elements::render(self.messages, output, report);
+        }
     }
 }
 
@@ -140,8 +143,8 @@ mod tests {
 
     mod test_fixtures {
         use crate::application::read_models::{
-            ComponentView, LicenseView, SbomMetadataView, SbomReadModel, SeverityView,
-            VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
+            ComponentView, GenerationContext, LicenseView, SbomMetadataView, SbomReadModel,
+            SeverityView, VulnerabilityReportView, VulnerabilitySummary, VulnerabilityView,
         };
 
         pub(super) fn base_model() -> SbomReadModel {
@@ -152,6 +155,7 @@ mod tests {
                     tool_version: "1.0.0".to_string(),
                     serial_number: "urn:uuid:test-123".to_string(),
                     component: None,
+                    generation_context: GenerationContext::default(),
                 },
                 components: vec![
                     ComponentView {
@@ -195,6 +199,7 @@ mod tests {
                 dependency_tree: None,
                 baseline_suppressed_count: 0,
                 applied_group_filter: vec![],
+                minimum_elements: None,
             }
         }
 
@@ -451,6 +456,7 @@ mod tests {
                 .map(|name| FreshReleaseView {
                     name: name.to_string(),
                     version: "1.0.0".to_string(),
+                    is_direct: false,
                     upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                     days_since_release: 2,
                 })
@@ -481,7 +487,7 @@ mod tests {
         model.fresh_releases = Some(fresh_release_report(&["new-lib"]));
         let markdown = MarkdownFormatter::new(Locale::Ja).format(&model).unwrap();
         assert!(markdown.contains("## ⚠️ 新規リリース"));
-        assert!(markdown.contains("| new-lib | 1.0.0 | 2026-12-18 | 2 |"));
+        assert!(markdown.contains("| new-lib | 1.0.0 | 間接依存パッケージ | 2026-12-18 | 2 |"));
     }
 
     #[test]
@@ -680,12 +686,73 @@ mod tests {
         );
     }
 
+    // ===== Minimum-elements check section tests =====
+
+    #[test]
+    fn test_minimum_elements_section_absent_when_none() {
+        let model = test_fixtures::base_model(); // minimum_elements: None
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        assert!(!markdown.contains("## Minimum Elements Check"));
+    }
+
+    #[test]
+    fn test_minimum_elements_section_rendered_for_each_profile() {
+        use crate::application::use_cases::check_minimum_elements;
+        use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+
+        for (profile, heading) in [
+            (
+                MinimumElementsProfile::Cisa2026,
+                "## Minimum Elements Check (CISA 2026)",
+            ),
+            (
+                MinimumElementsProfile::Bsi,
+                "## Minimum Elements Check (BSI TR-03183-2)",
+            ),
+            (
+                MinimumElementsProfile::Cra,
+                "## Minimum Elements Check (EU CRA)",
+            ),
+        ] {
+            let mut model = test_fixtures::base_model();
+            model.minimum_elements = Some(check_minimum_elements(&model, profile));
+            let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+            assert!(markdown.contains(heading), "missing {heading}:\n{markdown}");
+            // Supplier and author have no data source; base_model has no dependency graph.
+            assert!(markdown.contains("- ✗ **Supplier Name**"));
+            assert!(markdown.contains("- ✗ **Author of SBOM Data**"));
+            assert!(markdown.contains("- ✗ **Dependency Relationship**"));
+            assert!(markdown.contains("- ✓ **Component Name**"));
+        }
+    }
+
+    #[test]
+    fn test_minimum_elements_section_order_after_vulnerabilities() {
+        use crate::application::use_cases::check_minimum_elements;
+        use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
+
+        let mut model = test_fixtures::with_critical_vuln();
+        model.minimum_elements = Some(check_minimum_elements(&model, MinimumElementsProfile::Bsi));
+        let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();
+        // base_model components lack SHA-256 hashes but all carry a license.
+        assert!(markdown.contains("- ✗ **Component Hash**"));
+        assert!(markdown.contains("- ✓ **License Information**"));
+        assert_section_order(
+            &markdown,
+            &[
+                "## Component Inventory",
+                "## Vulnerability Report",
+                "## Minimum Elements Check (BSI TR-03183-2)",
+            ],
+        );
+    }
+
     // ===== Baseline suppression footnote tests =====
 
     #[test]
     fn test_baseline_footnote_present_when_suppressed_count_positive() {
         // Integration check: the formatter must pass the model's count through to
-        // the vulnerability renderer (footnote text itself is tested in vuln_render.rs).
+        // the vulnerability renderer (footnote text itself is tested in vuln_render/).
         let mut model = test_fixtures::with_critical_vuln();
         model.baseline_suppressed_count = 3;
         let markdown = MarkdownFormatter::new(Locale::En).format(&model).unwrap();

@@ -70,6 +70,8 @@ pub struct HelpMessages {
     pub show_dependency_tree: &'static str,
     pub dependency_tree_depth: &'static str,
     pub incident: &'static str,
+    pub check_minimum_elements: &'static str,
+    pub export_vex: &'static str,
 
     // clap's built-in `-h, --help` and `-V, --version` flags (#1259), rendered
     // last, help before version. `help` is shown by `-h`, `help_long` by
@@ -111,9 +113,9 @@ mod tests {
         }};
     }
 
-    /// 36 options + `about` + 2 section headings + 3 built-in flag descriptions
+    /// 38 options + `about` + 2 section headings + 3 built-in flag descriptions
     /// + 2 long-help notes.
-    fn help_fields() -> [(&'static str, &'static str, &'static str); 44] {
+    fn help_fields() -> [(&'static str, &'static str, &'static str); 46] {
         all_help_fields!(
             about,
             usage_heading,
@@ -154,6 +156,8 @@ mod tests {
             show_dependency_tree,
             dependency_tree_depth,
             incident,
+            check_minimum_elements,
+            export_vex,
             help,
             help_long,
             version,

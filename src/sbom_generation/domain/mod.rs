@@ -8,6 +8,7 @@ pub mod exploitability;
 pub mod incident_target;
 pub mod license_info;
 pub mod license_policy;
+pub mod minimum_elements_profile;
 pub mod package;
 pub mod resolution_guide;
 pub mod sbom_metadata;
@@ -28,6 +29,7 @@ pub use enriched_package::EnrichedPackage;
 #[allow(unused_imports)]
 pub use exploitability::ExploitabilityInfo;
 pub use license_info::LicenseInfo;
+pub use minimum_elements_profile::{MinimumElementsProfile, RequiredFieldId};
 // Note: These types are used within the application layer via full paths
 #[allow(unused_imports)]
 pub use license_policy::{

@@ -1,6 +1,6 @@
 [package]
 name = "uv-sbom"
-version = "4.4.0"
+version = "4.5.0"
 edition = "2021"
 authors = ["Taketo Yoda <exhaust7.drs@gmail.com>"]
 description = "SBOM generation tool for uv projects - Generate CycloneDX SBOMs from uv.lock files"
@@ -38,6 +38,9 @@ futures = "0.3"
 pep440_rs = "0.7"
 cvss = { version = "3", default-features = false, features = ["std", "v3", "v4"] }
 sha2 = { version = "0.11", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 archaven = "=1.1.0"

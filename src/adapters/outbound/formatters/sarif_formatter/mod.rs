@@ -97,7 +97,8 @@ impl SbomFormatter for SarifFormatter {
 mod tests {
     use super::*;
     use crate::application::read_models::{
-        SbomMetadataView, SeverityView, VulnerabilityReportView, VulnerabilityView,
+        GenerationContext, SbomMetadataView, SeverityView, VulnerabilityReportView,
+        VulnerabilityView,
     };
     use serde_json::{json, Value};
 
@@ -109,6 +110,7 @@ mod tests {
                 tool_version: "1.0.0".to_string(),
                 serial_number: "urn:uuid:test-123".to_string(),
                 component: None,
+                generation_context: GenerationContext::default(),
             },
             components: vec![],
             dependencies: None,
@@ -125,6 +127,7 @@ mod tests {
             dependency_tree: None,
             baseline_suppressed_count: 0,
             applied_group_filter: vec![],
+            minimum_elements: None,
         }
     }
 
@@ -381,6 +384,7 @@ mod tests {
             findings: vec![FreshReleaseView {
                 name: "new-pkg".to_string(),
                 version: "1.0.0".to_string(),
+                is_direct: false,
                 upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                 days_since_release: 2,
             }],
@@ -488,6 +492,7 @@ mod tests {
             findings: vec![FreshReleaseView {
                 name: "new-pkg".to_string(),
                 version: "1.0.0".to_string(),
+                is_direct: false,
                 upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                 days_since_release: 2,
             }],

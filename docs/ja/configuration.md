@@ -101,6 +101,9 @@ license_policy:
 
 # 以前に受け入れた CVE 検出結果を抑制するための脆弱性ベースラインファイルのパス
 # baseline_file: .uv-sbom-baseline.json
+
+# 最小要素プロファイルに対して SBOM を検証（cisa2026/bsi/cra）
+# check_minimum_elements: cisa2026
 ```
 
 ## 設定ファイルスキーマリファレンス
@@ -129,6 +132,7 @@ license_policy:
 | `check_exploitability` | bool | いいえ | CVE 結果を EPSS スコアと CISA KEV ステータスで強化（オプトイン、デフォルト：false） |
 | `target_python` | string | いいえ | 互換性チェックのターゲット Python バージョン（PEP 440 形式、例：`"3.8"`）。未設定でチェック無効 |
 | `baseline_file` | string | いいえ | 以前に受け入れた検出結果を抑制するための脆弱性ベースライン JSON ファイルのパス |
+| `check_minimum_elements` | string | いいえ | SBOM バリデーション用の最小要素プロファイル（`cisa2026` / `bsi` / `cra`）。未設定でチェック無効 |
 | `lang` | string | いいえ | 出力言語（`en` / `ja`）。CLI の `--lang` が優先。デフォルト：`en` |
 
 ## 優先順位とマージルール
@@ -140,6 +144,7 @@ license_policy:
 - `ignore_cves` は CLI（`--ignore-cve`）と設定ファイルの両方からマージされ、ID で重複排除（重複時は CLI エントリが優先）。
 - `check_license` は CLI フラグまたは設定ファイルで設定されている場合に有効化（論理 OR、`check_cve` と同様）。
 - `--license-allow` と `--license-deny` の CLI オプションは設定ファイルの `license_policy.allow` / `license_policy.deny` を完全に上書き（マージではない）。CLI でリストを指定した場合も、設定ファイルの `license_policy.unknown` は引き続き適用される（デフォルト：`warn`）。
+- **ライセンスパターン**は PyPI メタデータのライセンス表記に対して大文字小文字を区別せずマッチする。複合 SPDX 式は `AND` / `OR`（大文字小文字不問）で分解され、拒否リストはいずれかの要素にマッチした時点で違反、許可リストは `OR` のいずれかの分岐に含まれる `AND` 要素がすべて許可された場合に許可される。パターンは PyPI メタデータでの識別子表記に合わせる必要があり、`GPLv3` のような一般的な別名は `GPL-3.0-only` に正規化されない（別名には `GPL*` などのワイルドカードを使用する）。空のパターンと `*` のみのパターンは設定エラーとして拒否される。
 - 許可/拒否リストが（CLI にも設定ファイルにも）ない状態で `--check-license` を指定すると、ライセンス名による検出が行われないため、標準エラー出力に警告が表示される。`license_policy.unknown` が `deny` の場合と JSON 出力の場合は警告を表示しない。
 - `check_abandoned` はオプトイン（デフォルト：false）。CLI フラグ `--check-abandoned` または設定ファイル `check_abandoned: true` で有効化。`abandoned_threshold_days` の値は CLI > 設定ファイル > デフォルト（730）の解決順序に従う。
 - `check_yanked` はオプトイン（デフォルト：false）。CLI フラグ `--check-yanked` または設定ファイル `check_yanked: true` で有効化。
@@ -148,6 +153,7 @@ license_policy:
 - `check_exploitability` はオプトイン（デフォルト：false）。CLI フラグ `--check-exploitability` または設定ファイル `check_exploitability: true` で有効化。CVE チェックが必要（`--no-check-cve` と競合）。
 - `exclude_groups`：CLI `--exclude-groups` は設定ファイルの値を完全に上書き（マージではない）。`--production-only` は実行時にロックファイルからすべてのグループ名を解決し、CLI と設定の両方より優先される。
 - `target_python` はオプトイン（デフォルト：未設定、チェックなし）。CLI フラグ `--target-python 3.8` または設定ファイル `target_python: "3.8"` で有効化。CLI 値が設定ファイルより優先。
+- `check_minimum_elements` はオプトイン（デフォルト：未設定、チェックなし）。CLI フラグ `--check-minimum-elements cisa2026` または設定ファイル `check_minimum_elements: cisa2026` で有効化。CLI 値が設定ファイルより優先。指定可能な値：`cisa2026`、`bsi`、`cra`。
 - `lang` は CLI > 設定ファイル > デフォルト（`en`）の解決順序に従う。設定ファイルに `lang: ja` を設定すると、毎回 `--lang ja` を指定する必要がなくなる。
 
 ## パッケージの除外

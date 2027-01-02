@@ -75,6 +75,11 @@ pub enum ConfigError {
     )]
     InvalidUnknownLicenseHandling { value: String },
 
+    /// `validate_config` or config resolution found an empty or wildcard-only
+    /// entry in a license allow/deny list.
+    #[error("Invalid license pattern in {location}: must not be empty or '*'. Got: \"{pattern}\"")]
+    InvalidLicensePattern { location: String, pattern: String },
+
     /// `validate_config` found a top-level `format` value that `OutputFormat`'s
     /// `FromStr` would reject (accepted: `json`, `markdown`, `md`, case-insensitive).
     #[error("Invalid config: format must be one of: json, markdown, sarif. Got: \"{value}\"")]
@@ -85,7 +90,7 @@ pub enum ConfigError {
     #[error("Invalid config: severity_threshold must be one of: low, medium, high, critical. Got: \"{value}\"")]
     InvalidSeverityThreshold { value: String },
 
-    /// `validate_config` found a top-level `lang` value that `Locale::from_str`
+    /// `validate_config` found a top-level `lang` value that `Locale`'s `FromStr` impl
     /// would reject (accepted: `en`, `ja`).
     #[error("Invalid config: lang must be one of: en, ja. Got: \"{value}\"")]
     InvalidLang { value: String },
@@ -99,6 +104,11 @@ pub enum ConfigError {
     /// maximum size.
     #[error("Config file too large: {path} ({size} bytes exceeds {max} byte limit)")]
     FileTooLarge { path: PathBuf, size: u64, max: u64 },
+
+    /// `resolve_check_minimum_elements` found a value that does not match any
+    /// `MinimumElementsProfile` variant (accepted: `cisa2026`, `bsi`, `cra`).
+    #[error("Invalid config: check_minimum_elements must be one of: cisa2026, bsi, cra. Got: \"{value}\"")]
+    InvalidCheckMinimumElements { value: String },
 }
 
 /// Template content for `uv-sbom.config.yml`.
@@ -183,6 +193,9 @@ const CONFIG_TEMPLATE: &str = r#"# uv-sbom configuration file
 
 # Path to vulnerability baseline file for suppressing previously-accepted CVE findings
 # baseline_file: .uv-sbom-baseline.json
+
+# Validate SBOM against a minimum-elements profile: cisa2026 | bsi | cra
+# check_minimum_elements: cisa2026
 "#;
 
 /// Generate a config template file in the specified directory.
@@ -236,6 +249,7 @@ pub struct ConfigFile {
     pub exclude_groups: Option<Vec<String>>,
     pub target_python: Option<String>,
     pub baseline_file: Option<String>,
+    pub check_minimum_elements: Option<String>,
     /// Captures unknown fields for warnings.
     #[serde(flatten)]
     pub unknown_fields: HashMap<String, serde_yaml_ng::Value>,
@@ -339,10 +353,10 @@ pub fn discover_config(dir: &Path) -> Result<Option<ConfigFile>, ConfigError> {
 
 /// Validate the loaded configuration.
 ///
-/// Checks `ignore_cves` and `license_policy.unknown` only. Format and
-/// severity_threshold validation has been moved to `config_resolver`'s
-/// `merge_config` (#1113), where the domain value objects (`OutputFormat`,
-/// `Severity`) are in scope.
+/// Checks `ignore_cves`, license allow/deny patterns, and
+/// `license_policy.unknown` only. Format and severity_threshold validation has
+/// been moved to `config_resolver`'s `merge_config` (#1113), where the domain
+/// value objects (`OutputFormat`, `Severity`) are in scope.
 fn validate_config(config: &ConfigFile) -> Result<(), ConfigError> {
     if let Some(ref ignore_cves) = config.ignore_cves {
         for (i, entry) in ignore_cves.iter().enumerate() {
@@ -353,6 +367,19 @@ fn validate_config(config: &ConfigFile) -> Result<(), ConfigError> {
     }
 
     if let Some(ref lp) = config.license_policy {
+        for (field, patterns) in [("allow", lp.allow.as_deref()), ("deny", lp.deny.as_deref())] {
+            if let Some(patterns) = patterns {
+                for (index, pattern) in patterns.iter().enumerate() {
+                    let trimmed = pattern.trim();
+                    if trimmed.is_empty() || trimmed == "*" {
+                        return Err(ConfigError::InvalidLicensePattern {
+                            location: format!("license_policy.{field}[{index}]"),
+                            pattern: pattern.clone(),
+                        });
+                    }
+                }
+            }
+        }
         if let Some(ref unknown) = lp.unknown {
             let valid = ["warn", "deny", "allow"];
             if !valid.contains(&unknown.to_lowercase().as_str()) {
@@ -728,6 +755,36 @@ exclude_groups:
             ),
             other => panic!("expected ReadFailed, got: {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_license_policy_rejects_wildcard_deny_pattern() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        fs::write(&config_path, "license_policy:\n  deny:\n    - \"*\"\n").unwrap();
+
+        let err = load_config_from_path(&config_path).unwrap_err();
+        assert!(
+            err.to_string().contains("license_policy.deny"),
+            "unexpected config error: {err}"
+        );
+    }
+
+    #[test]
+    fn test_license_policy_rejects_empty_allow_pattern() {
+        let dir = TempDir::new().unwrap();
+        let config_path = dir.path().join("config.yml");
+        fs::write(
+            &config_path,
+            "license_policy:\n  allow:\n    - \"MIT\"\n    - \"  \"\n",
+        )
+        .unwrap();
+
+        let err = load_config_from_path(&config_path).unwrap_err();
+        assert!(
+            err.to_string().contains("license_policy.allow[1]"),
+            "unexpected config error: {err}"
+        );
     }
 
     #[test]

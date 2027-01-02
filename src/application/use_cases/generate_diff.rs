@@ -3,6 +3,7 @@ use crate::application::read_models::cve_delta_view::{CveDeltaEntry, CveDeltaVie
 use crate::application::read_models::vulnerability_view::SeverityView;
 use crate::application::use_cases::CheckVulnerabilitiesUseCase;
 use crate::i18n::{Locale, Messages};
+use crate::ports::outbound::lockfile_reader::{is_pypi_sourced, PackageSourceMap};
 use crate::ports::outbound::{
     DiffLockfileReader, DiffSource, LockfileReader, VulnerabilityRepository,
 };
@@ -89,7 +90,27 @@ where
         let cve_delta = if request.check_cve {
             match &self.vulnerability_repository {
                 Some(repo) => {
-                    Some(compute_cve_delta(repo, &base, &current, &threshold, self.locale).await?)
+                    // Non-PyPI packages (git, URL, path, private registry) must not be
+                    // sent to OSV: it leaks internal names and risks name-collision
+                    // false positives. The diff itself above still lists them.
+                    let current_sources = self
+                        .lockfile_reader
+                        .read_and_parse_package_sources(&request.project_path)?;
+                    let base_sources = self
+                        .diff_reader
+                        .read_base_package_sources(&request.source, &request.project_path)?;
+                    let base_queryable = retain_pypi_sourced(&base, &base_sources);
+                    let current_queryable = retain_pypi_sourced(&current, &current_sources);
+                    Some(
+                        compute_cve_delta(
+                            repo,
+                            &base_queryable,
+                            &current_queryable,
+                            &threshold,
+                            self.locale,
+                        )
+                        .await?,
+                    )
                 }
                 None => None,
             }
@@ -99,6 +120,15 @@ where
 
         Ok(DiffResult { diff, cve_delta })
     }
+}
+
+/// Keeps only packages sourced from PyPI or absent from `sources`.
+fn retain_pypi_sourced(packages: &[Package], sources: &PackageSourceMap) -> Vec<Package> {
+    packages
+        .iter()
+        .filter(|p| is_pypi_sourced(sources, p.name()))
+        .cloned()
+        .collect()
 }
 
 /// Fetches OSV vulnerability data for `base` and `current` package sets sequentially
@@ -209,7 +239,7 @@ mod tests {
     use crate::application::use_cases::test_doubles::PairedMockVulnerabilityRepository;
     use crate::i18n::Locale;
     use crate::ports::outbound::lockfile_reader::{
-        GroupRoots, LockfileParseResult, PackageSourceMap,
+        GroupRoots, LockfileParseResult, PackageSourceKind,
     };
     use crate::sbom_generation::domain::dependency_diff::ChangeType;
     use crate::sbom_generation::domain::vulnerability::Severity;
@@ -235,6 +265,7 @@ mod tests {
 
     struct StubLockfileReader {
         packages: Vec<Package>,
+        sources: PackageSourceMap,
     }
 
     impl LockfileReader for StubLockfileReader {
@@ -274,12 +305,13 @@ mod tests {
         }
 
         fn read_and_parse_package_sources(&self, _project_path: &Path) -> Result<PackageSourceMap> {
-            Ok(HashMap::new())
+            Ok(self.sources.clone())
         }
     }
 
     struct StubDiffLockfileReader {
         packages: Vec<Package>,
+        sources: PackageSourceMap,
     }
 
     impl DiffLockfileReader for StubDiffLockfileReader {
@@ -290,6 +322,14 @@ mod tests {
         ) -> Result<Vec<Package>> {
             Ok(self.packages.clone())
         }
+
+        fn read_base_package_sources(
+            &self,
+            _source: &DiffSource,
+            _project_path: &Path,
+        ) -> Result<PackageSourceMap> {
+            Ok(self.sources.clone())
+        }
     }
 
     fn make_use_case(
@@ -297,8 +337,14 @@ mod tests {
         base: Vec<Package>,
     ) -> GenerateDiffUseCase<StubLockfileReader, StubDiffLockfileReader, ()> {
         GenerateDiffUseCase::new(
-            StubLockfileReader { packages: current },
-            StubDiffLockfileReader { packages: base },
+            StubLockfileReader {
+                packages: current,
+                sources: HashMap::new(),
+            },
+            StubDiffLockfileReader {
+                packages: base,
+                sources: HashMap::new(),
+            },
             None,
             Locale::En,
         )
@@ -314,8 +360,14 @@ mod tests {
         PairedMockVulnerabilityRepository,
     > {
         GenerateDiffUseCase::new(
-            StubLockfileReader { packages: current },
-            StubDiffLockfileReader { packages: base },
+            StubLockfileReader {
+                packages: current,
+                sources: HashMap::new(),
+            },
+            StubDiffLockfileReader {
+                packages: base,
+                sources: HashMap::new(),
+            },
             Some(repo),
             Locale::En,
         )
@@ -712,5 +764,71 @@ mod tests {
         .await;
         assert_eq!(delta.new.len(), 2);
         assert_eq!(delta.unevaluated_new_count(), 1);
+    }
+
+    /// Records the package names of every `fetch_vulnerabilities` call.
+    #[derive(Clone, Default)]
+    struct RecordingVulnerabilityRepository {
+        queried: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl VulnerabilityRepository for RecordingVulnerabilityRepository {
+        async fn fetch_vulnerabilities(
+            &self,
+            packages: Vec<Package>,
+        ) -> Result<Vec<PackageVulnerabilities>> {
+            self.queried
+                .lock()
+                .unwrap()
+                .extend(packages.iter().map(|p| p.name().to_string()));
+            Ok(vec![])
+        }
+    }
+
+    #[tokio::test]
+    async fn test_cve_delta_excludes_non_pypi_packages_from_both_snapshots() {
+        let git = || PackageSourceKind::Git("https://example.com/r.git".to_string());
+        let repo = RecordingVulnerabilityRepository::default();
+        let uc = GenerateDiffUseCase::new(
+            StubLockfileReader {
+                packages: vec![pkg("requests", "2.31.0"), pkg("cur-git", "1.0")],
+                sources: HashMap::from([
+                    ("requests".to_string(), PackageSourceKind::PyPi),
+                    ("cur-git".to_string(), git()),
+                ]),
+            },
+            StubDiffLockfileReader {
+                packages: vec![
+                    pkg("requests", "2.30.0"),
+                    pkg("base-priv", "1.0"),
+                    pkg("no-source", "1.0"),
+                ],
+                sources: HashMap::from([
+                    ("requests".to_string(), PackageSourceKind::PyPi),
+                    (
+                        "base-priv".to_string(),
+                        PackageSourceKind::PrivateRegistry("https://priv.example".to_string()),
+                    ),
+                ]),
+            },
+            Some(repo.clone()),
+            Locale::En,
+        );
+
+        let result = uc.execute(git_ref_request_with_cve("main")).await.unwrap();
+
+        let mut queried = repo.queried.lock().unwrap().clone();
+        queried.sort();
+        assert_eq!(queried, vec!["no-source", "requests", "requests"]);
+        // The dependency diff still lists the non-PyPI packages.
+        let names: Vec<_> = result
+            .diff
+            .changes
+            .iter()
+            .map(|c| c.package_name.as_str())
+            .collect();
+        assert!(names.contains(&"cur-git"));
+        assert!(names.contains(&"base-priv"));
     }
 }

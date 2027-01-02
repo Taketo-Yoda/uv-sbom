@@ -19,20 +19,23 @@ use crate::application::dto::{
     DiffRequest, IncidentRequest, OutputFormat, SbomRequest, SbomResponse, WorkspaceIncidentRequest,
 };
 use crate::application::read_models::incident_report::IncidentVerdictView;
-use crate::application::read_models::SbomReadModelBuilder;
+use crate::application::read_models::{GenerationContext, SbomReadModelBuilder};
 use crate::application::use_cases::{
-    GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
+    check_minimum_elements, GenerateDiffUseCase, GenerateSbomUseCase, OptionalPorts, RequiredPorts,
     RespondToIncidentUseCase,
 };
 use crate::cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use crate::cli::error_display::{render_config_error, render_error_chain};
 use crate::cli::exclude_groups::resolve_exclude_groups;
 use crate::cli::exit_code::scan_exit_code;
+use crate::cli::export_vex::run_export_vex;
 use crate::cli::incident::{
     incident_exit_code, parse_incident_target, resolve_incident_format, IncidentFormatError,
 };
 use crate::cli::locale::detect_locale;
-use crate::cli::runner::{display_banner, resolve_suggest_fix, validate_project_path};
+use crate::cli::runner::{
+    display_banner, load_baseline, presenter_type_for, resolve_suggest_fix, validate_project_path,
+};
 use crate::cli::sarif_location::resolve_lockfile_uri;
 use crate::cli::startup_warnings::{
     print_startup_warnings, warn_if_format_defaulted, warn_if_no_license_policy,
@@ -48,6 +51,7 @@ use crate::ports::outbound::{
     PackageSourceMap, ProjectConfigReader, WorkspaceMember, WorkspaceReader,
 };
 use crate::sbom_generation::domain::incident_target::IncidentTarget;
+use crate::sbom_generation::domain::minimum_elements_profile::MinimumElementsProfile;
 use crate::sbom_generation::domain::CveIgnoreRule;
 use crate::shared::error::ExitCode;
 use crate::shared::Result;
@@ -286,14 +290,6 @@ fn build_sbom_request(merged: &MergedConfig, context: SbomRequestContext) -> Res
         .build()
 }
 
-/// Builds the `PresenterType` for `--output`: a file when given, else stdout.
-fn presenter_type_for(output: Option<String>) -> PresenterType {
-    match output {
-        Some(path) => PresenterType::File(PathBuf::from(path)),
-        None => PresenterType::Stdout,
-    }
-}
-
 /// Resolves the project's own name/version from the lockfile response, for use
 /// as CycloneDX metadata.
 fn resolve_project_component(
@@ -314,18 +310,78 @@ fn resolve_project_component(
         })
 }
 
-/// Builds the read model, optionally verifies PyPI links, formats, and writes
-/// the output via the given presenter. Returns whether vulnerabilities,
-/// license violations, or abandoned packages were detected above threshold.
-async fn render_and_present(
-    response: SbomResponse,
+fn gather_generation_context(project_path: &Path) -> GenerationContext {
+    GenerationContext {
+        git_commit: gather_git_commit(project_path),
+        lockfile_sha256: gather_lockfile_sha256(project_path),
+        uv_version: gather_uv_version(),
+    }
+}
+
+fn gather_git_commit(project_path: &Path) -> Option<String> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["rev-parse", "HEAD"]).current_dir(project_path);
+    crate::shared::security::sanitize_command_env(&mut cmd);
+    cmd.output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let s = String::from_utf8(o.stdout).ok()?;
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        })
+}
+
+fn gather_lockfile_sha256(project_path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+
+    let lockfile_path = project_path.join("uv.lock");
+    crate::shared::security::validate_and_get_metadata(
+        &lockfile_path,
+        "lockfile",
+        crate::shared::security::MAX_FILE_SIZE,
+    )
+    .ok()?;
+    let content = std::fs::read(&lockfile_path).ok()?;
+    let hash = Sha256::digest(&content);
+    Some(hash.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn gather_uv_version() -> Option<String> {
+    let mut cmd = std::process::Command::new("uv");
+    cmd.arg("--version");
+    crate::shared::security::sanitize_uv_command_env(&mut cmd);
+    cmd.output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let s = String::from_utf8(o.stdout).ok()?;
+            let trimmed = s.trim();
+            // Output format: "uv 0.6.14 (abcdef 2026-01-01)"
+            trimmed.split_whitespace().nth(1).map(String::from)
+        })
+}
+
+/// Presentation-layer parameters for [`render_and_present`].
+struct RenderContext<'a> {
     project_component_info: Option<(String, String)>,
     presenter_type: PresenterType,
     format: OutputFormat,
     verify_links: bool,
     locale: Locale,
-    lockfile_uri: &str,
-) -> Result<ExitCode> {
+    lockfile_uri: &'a str,
+    generation_context: GenerationContext,
+    check_minimum_elements: Option<MinimumElementsProfile>,
+}
+
+/// Builds the read model, optionally verifies PyPI links, formats, and writes
+/// the output via the given presenter. Returns whether vulnerabilities,
+/// license violations, or abandoned packages were detected above threshold.
+async fn render_and_present(response: SbomResponse, ctx: RenderContext<'_>) -> Result<ExitCode> {
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
     let applied_group_filter = response.applied_group_filter;
@@ -343,20 +399,26 @@ async fn render_and_present(
         baseline_suppressed_count: response.baseline_suppressed_count,
     };
 
-    let read_model = SbomReadModelBuilder::build_with_project(
+    let mut read_model = SbomReadModelBuilder::build_with_project(
         response.enriched_packages,
         &response.metadata,
         response.dependency_graph.as_ref(),
-        project_component_info
+        ctx.project_component_info
             .as_ref()
             .map(|(n, v)| (n.as_str(), v.as_str())),
         response.upgrade_recommendations.as_deref(),
         &check_results,
         &applied_group_filter,
+        ctx.generation_context,
     );
 
-    let verified_packages = if verify_links && format == OutputFormat::Markdown {
-        let msgs = Messages::for_locale(locale);
+    if let Some(profile) = ctx.check_minimum_elements {
+        let report = check_minimum_elements(&read_model, profile);
+        read_model.minimum_elements = Some(report);
+    }
+
+    let verified_packages = if ctx.verify_links && ctx.format == OutputFormat::Markdown {
+        let msgs = Messages::for_locale(ctx.locale);
         eprintln!("{}", msgs.progress_verifying_links);
         let pypi_verifier = PyPiLicenseRepository::new()?;
         let package_names: Vec<String> = read_model
@@ -369,10 +431,11 @@ async fn render_and_present(
         None
     };
 
-    let formatter = FormatterFactory::create(format, verified_packages, locale, lockfile_uri);
+    let formatter =
+        FormatterFactory::create(ctx.format, verified_packages, ctx.locale, ctx.lockfile_uri);
     let formatted_output = formatter.format(&read_model)?;
 
-    let presenter = PresenterFactory::create(presenter_type, locale);
+    let presenter = PresenterFactory::create(ctx.presenter_type, ctx.locale);
     presenter.present(&formatted_output)?;
 
     let has_abandoned = check_results
@@ -515,6 +578,17 @@ pub async fn run_cli() -> ExitCode {
         }
     }
 
+    // Handle --export-vex before normal flow (#1412)
+    if args.export_vex {
+        return match run_export_vex(args) {
+            Ok(exit_code) => exit_code,
+            Err(e) => {
+                print_error_chain(&e, msgs);
+                ExitCode::ApplicationError
+            }
+        };
+    }
+
     // Run the main application logic
     match run(args).await {
         Ok(exit_code) => exit_code,
@@ -589,28 +663,14 @@ async fn run(args: Args) -> Result<ExitCode> {
 
     // Load vulnerability baseline if --baseline is set
     let baseline_repo = BaselineFileRepository;
-    let baseline = if let Some(ref baseline_path) = merged.baseline_file {
-        match baseline_repo.load(Path::new(baseline_path))? {
-            Some(b) => {
-                eprintln!(
-                    "{}",
-                    Messages::format(msgs.progress_baseline_loaded, &[baseline_path])
-                );
-                Some(b)
-            }
-            None => {
-                eprintln!(
-                    "{}",
-                    Messages::format(msgs.warn_baseline_not_found, &[baseline_path])
-                );
-                None
-            }
-        }
+    let baseline = load_baseline(merged.baseline_file.as_deref(), msgs)?;
+
+    let update_baseline = args.update_baseline;
+    let existing_baseline = if update_baseline {
+        baseline.clone()
     } else {
         None
     };
-
-    let update_baseline = args.update_baseline;
 
     // Create request using shared builder helper
     let request = build_sbom_request(
@@ -644,8 +704,12 @@ async fn run(args: Args) -> Result<ExitCode> {
             let mut all_vulns = vuln_result.above_threshold.clone();
             all_vulns.extend(vuln_result.below_threshold.clone());
             let new_baseline = VulnerabilityBaseline::from_report(&all_vulns);
-            baseline_repo.save(Path::new(baseline_path), &new_baseline)?;
-            let count_str = new_baseline.len().to_string();
+            let merged_baseline = match existing_baseline {
+                Some(existing) => existing.merge(&new_baseline),
+                None => new_baseline,
+            };
+            baseline_repo.save(Path::new(baseline_path), &merged_baseline)?;
+            let count_str = merged_baseline.len().to_string();
             eprintln!(
                 "{}",
                 Messages::format(msgs.progress_baseline_updated, &[baseline_path, &count_str])
@@ -674,14 +738,19 @@ async fn run(args: Args) -> Result<ExitCode> {
     let unevaluated_count = response.unevaluated_vulnerability_count();
 
     let lockfile_uri = resolve_lockfile_uri(&project_path);
+    let generation_context = gather_generation_context(&project_path);
     let exit_code = render_and_present(
         response,
-        project_component_info,
-        presenter_type,
-        merged.format,
-        verify_links,
-        locale,
-        &lockfile_uri,
+        RenderContext {
+            project_component_info,
+            presenter_type,
+            format: merged.format,
+            verify_links,
+            locale,
+            lockfile_uri: &lockfile_uri,
+            generation_context,
+            check_minimum_elements: merged.check_minimum_elements,
+        },
     )
     .await?;
     warn_if_unevaluated(unevaluated_count, msgs);
@@ -765,6 +834,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     let mut summary: Vec<(String, PathBuf)> = Vec::new();
     let mut member_findings: Vec<MemberFindings> = Vec::new();
     let mut any_has_issues = false;
+    let generation_context = gather_generation_context(&workspace_root);
 
     for member in &members {
         if crate::shared::security::validate_path_containment(
@@ -778,7 +848,12 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
         eprintln!(
             "{}",
-            Messages::format(msgs.workspace_processing_member, &[&member.name])
+            Messages::format(
+                msgs.workspace_processing_member,
+                &[&crate::shared::security::sanitize_control_chars(
+                    &member.name
+                )]
+            )
         );
 
         let lockfile_reader = MemberScopedLockfileReader::new(workspace_root.clone());
@@ -820,12 +895,16 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         // "workspace"; clap rejects the combination at parse time.
         let member_exit_code = render_and_present(
             response,
-            None,
-            presenter_type,
-            merged.format,
-            false,
-            locale,
-            "uv.lock",
+            RenderContext {
+                project_component_info: None,
+                presenter_type,
+                format: merged.format,
+                verify_links: false,
+                locale,
+                lockfile_uri: "uv.lock",
+                generation_context: generation_context.clone(),
+                check_minimum_elements: merged.check_minimum_elements,
+            },
         )
         .await?;
         // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
@@ -844,7 +923,11 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
     );
     eprintln!("{}", "─".repeat(60));
     for (name, path) in &summary {
-        eprintln!("{:<20} {}", name, path.display());
+        eprintln!(
+            "{:<20} {}",
+            crate::shared::security::sanitize_control_chars(name),
+            crate::shared::security::sanitize_control_chars(&path.display().to_string())
+        );
     }
     eprintln!("{}", "─".repeat(60));
 

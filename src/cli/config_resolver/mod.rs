@@ -4,16 +4,18 @@ mod list_merge;
 mod loader;
 
 use crate::application::dto::OutputFormat;
-use crate::config::{ConfigFile, IgnoreCve};
+use crate::config::{ConfigError, ConfigFile, IgnoreCve};
 use crate::sbom_generation::domain::license_policy::LicensePolicy;
 use crate::sbom_generation::domain::vulnerability::Severity;
+use crate::sbom_generation::domain::MinimumElementsProfile;
 use crate::shared::Result;
 pub use field_resolvers::resolve_lang;
 use field_resolvers::{
     resolve_abandoned_threshold_days, resolve_baseline_file, resolve_check_cve,
-    resolve_cvss_threshold, resolve_exclude_groups, resolve_flag, resolve_format,
-    resolve_fresh_release_days, resolve_severity_threshold, resolve_target_python,
-    validate_config_format, validate_config_lang, validate_config_severity_threshold,
+    resolve_check_minimum_elements, resolve_cvss_threshold, resolve_exclude_groups, resolve_flag,
+    resolve_format, resolve_fresh_release_days, resolve_severity_threshold, resolve_target_python,
+    validate_config_check_minimum_elements, validate_config_format, validate_config_lang,
+    validate_config_severity_threshold,
 };
 use license_policy_resolver::resolve_license_policy;
 use list_merge::{merge_ignore_cves, merge_string_lists};
@@ -59,6 +61,23 @@ pub struct MergedConfig {
     /// Path to a vulnerability baseline file.
     /// Populated from `--baseline` (CLI) or `baseline_file` (config file).
     pub baseline_file: Option<String>,
+    /// Minimum-elements compliance profile for SBOM validation.
+    /// Populated from `--check-minimum-elements` (CLI) or `check_minimum_elements` (config file).
+    pub check_minimum_elements: Option<MinimumElementsProfile>,
+}
+
+fn validate_license_patterns(patterns: &[String], location_prefix: &str) -> Result<()> {
+    for (index, pattern) in patterns.iter().enumerate() {
+        let trimmed = pattern.trim();
+        if trimmed.is_empty() || trimmed == "*" {
+            return Err(ConfigError::InvalidLicensePattern {
+                location: format!("{location_prefix}[{index}]"),
+                pattern: pattern.clone(),
+            }
+            .into());
+        }
+    }
+    Ok(())
 }
 
 /// Merge CLI arguments with config file values.
@@ -80,6 +99,7 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     validate_config_format(cfg.and_then(|c| c.format.as_deref()))?;
     validate_config_severity_threshold(cfg.and_then(|c| c.severity_threshold.as_deref()))?;
     validate_config_lang(cfg.and_then(|c| c.lang.as_deref()))?;
+    validate_config_check_minimum_elements(cfg.and_then(|c| c.check_minimum_elements.as_deref()))?;
 
     let target_python = resolve_target_python(
         args.target_python.as_ref(),
@@ -110,6 +130,16 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
     let cvss_threshold =
         resolve_cvss_threshold(args.cvss_threshold, cfg.and_then(|c| c.cvss_threshold));
     let check_license = resolve_flag(args.check_license, cfg.and_then(|c| c.check_license));
+    validate_license_patterns(&args.license_allow, "--license-allow")?;
+    validate_license_patterns(&args.license_deny, "--license-deny")?;
+    if let Some(lp) = cfg.and_then(|c| c.license_policy.as_ref()) {
+        if let Some(allow) = lp.allow.as_deref() {
+            validate_license_patterns(allow, "license_policy.allow")?;
+        }
+        if let Some(deny) = lp.deny.as_deref() {
+            validate_license_patterns(deny, "license_policy.deny")?;
+        }
+    }
     let license_policy = resolve_license_policy(
         check_license,
         &args.license_allow,
@@ -150,6 +180,10 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         args.baseline.as_ref(),
         cfg.and_then(|c| c.baseline_file.as_ref()),
     );
+    let check_minimum_elements = resolve_check_minimum_elements(
+        args.check_minimum_elements.as_deref(),
+        cfg.and_then(|c| c.check_minimum_elements.as_deref()),
+    );
 
     Ok(MergedConfig {
         format,
@@ -172,6 +206,7 @@ pub fn merge_config(args: &Args, config: &Option<ConfigFile>) -> Result<MergedCo
         exclude_groups,
         target_python,
         baseline_file,
+        check_minimum_elements,
     })
 }
 
@@ -1003,6 +1038,18 @@ mod tests {
         let err = format!("{}", result.unwrap_err());
         assert!(err.starts_with("Invalid Python version: '3.x': "));
         assert!(err.ends_with("Example: --target-python 3.13"));
+    }
+
+    #[test]
+    fn test_merge_config_rejects_wildcard_cli_license_pattern() {
+        let args = Args::parse_from(["uv-sbom", "--check-license", "--license-deny", "*"]);
+        let result = merge_config(&args, &None);
+
+        let err = result.expect_err("wildcard CLI license pattern must be rejected");
+        assert!(
+            err.to_string().contains("--license-deny"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

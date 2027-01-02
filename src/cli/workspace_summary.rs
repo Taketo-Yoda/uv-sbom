@@ -116,7 +116,11 @@ fn format_member_list(names: &[&str], msgs: &Messages) -> String {
     if names.is_empty() {
         msgs.workspace_aggregate_none.to_string()
     } else {
-        names.join(", ")
+        names
+            .iter()
+            .map(|name| crate::shared::security::sanitize_control_chars(name))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 
@@ -240,7 +244,11 @@ pub fn render_uncovered_root_groups_warning(
         return None;
     }
 
-    let names = uncovered.into_iter().collect::<Vec<_>>().join(", ");
+    let names = uncovered
+        .into_iter()
+        .map(crate::shared::security::sanitize_control_chars)
+        .collect::<Vec<_>>()
+        .join(", ");
     Some(format!(
         "{}\n{}",
         Messages::format(msgs.warn_workspace_root_groups_uncovered, &[&names]),
@@ -284,6 +292,25 @@ mod tests {
             non_pypi: false,
             python_compatibility: false,
         }
+    }
+
+    #[test]
+    fn test_render_sanitizes_control_chars_in_member_names() {
+        let msgs = Messages::for_locale(Locale::En);
+        let members = vec![findings("api\x1b[31m\u{202E}", 0, true)];
+        let enabled = EnabledChecks {
+            license: true,
+            ..disabled_checks()
+        };
+
+        let joined = render_workspace_aggregate(&members, &enabled, msgs).join("\n");
+
+        assert!(!joined.contains('\x1b'), "ANSI escape leaked: {joined:?}");
+        assert!(
+            !joined.contains('\u{202E}'),
+            "bidi override leaked: {joined:?}"
+        );
+        assert!(joined.contains("api"));
     }
 
     #[test]
@@ -441,6 +468,7 @@ mod tests {
                 findings: vec![FreshReleaseView {
                     name: "new-lib".to_string(),
                     version: "1.0.0".to_string(),
+                    is_direct: false,
                     upload_time: Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap(),
                     days_since_release: 2,
                 }],
