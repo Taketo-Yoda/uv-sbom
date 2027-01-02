@@ -27,7 +27,7 @@ use crate::application::use_cases::{
 use crate::cli::config_resolver::{load_config, merge_config, resolve_lang, MergedConfig};
 use crate::cli::error_display::{render_config_error, render_error_chain};
 use crate::cli::exclude_groups::resolve_exclude_groups;
-use crate::cli::exit_code::scan_exit_code;
+use crate::cli::exit_code::ScanFindings;
 use crate::cli::export_vex::run_export_vex;
 use crate::cli::incident::{
     incident_exit_code, parse_incident_target, resolve_incident_format, IncidentFormatError,
@@ -379,10 +379,13 @@ struct RenderContext<'a> {
 }
 
 /// Builds the read model, optionally verifies PyPI links, formats, and writes
-/// the output via the given presenter. Returns whether vulnerabilities,
-/// license violations, or abandoned packages were detected above threshold.
-async fn render_and_present(response: SbomResponse, ctx: RenderContext<'_>) -> Result<ExitCode> {
-    let unevaluated_count = response.unevaluated_vulnerability_count();
+/// the output via the given presenter. Returns the [`ScanFindings`] so callers
+/// can derive the exit code or merge across workspace members.
+async fn render_and_present(
+    response: SbomResponse,
+    ctx: RenderContext<'_>,
+) -> Result<ScanFindings> {
+    let findings = ScanFindings::from_scan_response(&response);
 
     let applied_group_filter = response.applied_group_filter;
 
@@ -438,22 +441,7 @@ async fn render_and_present(response: SbomResponse, ctx: RenderContext<'_>) -> R
     let presenter = PresenterFactory::create(ctx.presenter_type, ctx.locale);
     presenter.present(&formatted_output)?;
 
-    let has_abandoned = check_results
-        .abandoned_packages_report
-        .as_ref()
-        .map(|r| !r.is_empty())
-        .unwrap_or(false);
-    let has_yanked = check_results
-        .yanked_packages_report
-        .as_ref()
-        .map(|r| !r.is_empty())
-        .unwrap_or(false);
-    let has_issues = response.has_vulnerabilities_above_threshold
-        || response.has_license_violations
-        || has_abandoned
-        || has_yanked;
-
-    Ok(scan_exit_code(has_issues, unevaluated_count))
+    Ok(findings)
 }
 
 /// Warns on stderr that the vulnerability check is incomplete, if any finding
@@ -601,7 +589,7 @@ pub async fn run_cli() -> ExitCode {
 
 /// Runs the main application logic.
 ///
-/// Returns the exit code decided by the findings (see `scan_exit_code`), or
+/// Returns the exit code decided by the findings (see [`ScanFindings`]), or
 /// `Err` for application errors.
 async fn run(args: Args) -> Result<ExitCode> {
     // Display startup banner
@@ -735,11 +723,9 @@ async fn run(args: Args) -> Result<ExitCode> {
 
     let verify_links = args.verify_links && merged.format == OutputFormat::Markdown;
 
-    let unevaluated_count = response.unevaluated_vulnerability_count();
-
     let lockfile_uri = resolve_lockfile_uri(&project_path);
     let generation_context = gather_generation_context(&project_path);
-    let exit_code = render_and_present(
+    let findings = render_and_present(
         response,
         RenderContext {
             project_component_info,
@@ -753,9 +739,9 @@ async fn run(args: Args) -> Result<ExitCode> {
         },
     )
     .await?;
-    warn_if_unevaluated(unevaluated_count, msgs);
+    warn_if_unevaluated(findings.unevaluated_count, msgs);
 
-    Ok(exit_code)
+    Ok(findings.exit_code())
 }
 
 /// Runs workspace mode: generates one SBOM per workspace member.
@@ -833,7 +819,10 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
     let mut summary: Vec<(String, PathBuf)> = Vec::new();
     let mut member_findings: Vec<MemberFindings> = Vec::new();
-    let mut any_has_issues = false;
+    let mut workspace_scan = ScanFindings {
+        has_confirmed_issues: false,
+        unevaluated_count: 0,
+    };
     let generation_context = gather_generation_context(&workspace_root);
 
     for member in &members {
@@ -893,7 +882,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
 
         // verify_links (the `false`): --verify-links is conflicts_with =
         // "workspace"; clap rejects the combination at parse time.
-        let member_exit_code = render_and_present(
+        let member_scan = render_and_present(
             response,
             RenderContext {
                 project_component_info: None,
@@ -907,9 +896,7 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
             },
         )
         .await?;
-        // Only a confirmed issue counts here; an unevaluated finding (exit 3) is
-        // already summed through `unevaluated_cve_count` below.
-        any_has_issues |= member_exit_code == ExitCode::VulnerabilitiesDetected;
+        workspace_scan = workspace_scan.merge(member_scan);
 
         summary.push((member.name.clone(), output_path));
     }
@@ -947,13 +934,9 @@ async fn run_workspace(args: Args, workspace_root: PathBuf) -> Result<ExitCode> 
         eprintln!("\n{}", warning);
     }
 
-    let unevaluated_count = member_findings
-        .iter()
-        .map(|f| f.unevaluated_cve_count)
-        .sum();
-    warn_if_unevaluated(unevaluated_count, msgs);
+    warn_if_unevaluated(workspace_scan.unevaluated_count, msgs);
 
-    Ok(scan_exit_code(any_has_issues, unevaluated_count))
+    Ok(workspace_scan.exit_code())
 }
 
 /// Validates the workspace root, reads `[manifest].members` from its uv.lock,
@@ -1075,7 +1058,7 @@ async fn run_workspace_incident(
 /// Runs --diff mode: compares the current uv.lock against a base source.
 ///
 /// Returns the exit code decided by the newly introduced vulnerabilities (see
-/// `scan_exit_code`); without CVE checking it is always success.
+/// [`ScanFindings`]); without CVE checking it is always success.
 async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     display_banner();
 
@@ -1144,14 +1127,13 @@ async fn run_diff(args: Args, source: DiffSource) -> Result<ExitCode> {
     let presenter = PresenterFactory::create(presenter_type_for(args.output), locale);
     presenter.present(&formatted)?;
 
-    let new_count = cve_delta.map_or(0, |d| d.new.len());
-    let unevaluated_count = cve_delta.map_or(0, |d| d.unevaluated_new_count());
-    warn_if_unevaluated(unevaluated_count, msgs);
+    let findings = ScanFindings::from_diff_delta(
+        cve_delta.map_or(0, |d| d.new.len()),
+        cve_delta.map_or(0, |d| d.unevaluated_new_count()),
+    );
+    warn_if_unevaluated(findings.unevaluated_count, msgs);
 
-    Ok(scan_exit_code(
-        new_count > unevaluated_count,
-        unevaluated_count,
-    ))
+    Ok(findings.exit_code())
 }
 
 /// Runs --incident mode: evaluates one advisory against the project, or a
