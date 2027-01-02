@@ -50,12 +50,12 @@ jobs:
     name: Lint Japanese docs (yomiyasu)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
 
       # Third-party code is fetched here, never vendored. Pinned by full commit
       # SHA; keep the release tag comment in sync when bumping.
       - name: Check out yomiyasu
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           repository: nanaism/yomiyasu
           ref: 028c9d3cd138be6d899b40e5d7c2f251cb15eb71 # v3.1.0

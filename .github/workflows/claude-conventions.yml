@@ -43,7 +43,7 @@ jobs:
     name: Lint .claude/ conventions
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
 
       - name: ShellCheck the lint script
         run: shellcheck scripts/check-claude-conventions.sh
